@@ -64,6 +64,40 @@ def _require_enabled(plugin_id:str):
     if plugin is None or not plugin["enabled"]:
         raise HTTPException(403,"This capability plugin is disabled in Productivity → Plugins.")
 
+def _as_datetime(value:str):
+    parsed=datetime.fromisoformat(str(value).replace("Z","+00:00"))
+    if parsed.tzinfo is None: parsed=parsed.replace(tzinfo=timezone.utc)
+    return parsed
+
+def _expand_calendar_events(rows:list[dict],start:datetime,end:datetime,limit:int=500)->list[dict]:
+    expanded=[]
+    for event in rows:
+        try:
+            first=_as_datetime(event["start_at"])
+            finish=_as_datetime(event["end_at"]) if event.get("end_at") else first
+        except (ValueError,TypeError,KeyError):
+            continue
+        duration=finish-first
+        recurrence=event.get("recurrence","none")
+        current=first
+        while current<=end and len(expanded)<limit:
+            if current>=start:
+                occurrence={**event,"series_id":event["id"],"id":event["id"] if recurrence=="none" else event["id"]+"@"+current.isoformat(),
+                            "occurrence_at":current.isoformat(),"start_at":current.isoformat(),
+                            "end_at":(current+duration).isoformat()}
+                expanded.append(occurrence)
+            if recurrence=="none": break
+            if recurrence=="daily": current=current+timedelta(days=1)
+            elif recurrence=="weekly": current=current+timedelta(weeks=1)
+            elif recurrence=="monthly":
+                import calendar as _calendar
+                month=current.month%12+1
+                year=current.year+(1 if current.month==12 else 0)
+                current=current.replace(year=year,month=month,day=min(current.day,_calendar.monthrange(year,month)[1]))
+            else: break
+    expanded.sort(key=lambda item:item["start_at"])
+    return expanded[:limit]
+
 class TodoIn(BaseModel):
     title:str=Field(min_length=1,max_length=180); details:str=Field(default="",max_length=4000)
     priority:Literal["low","normal","high","urgent"]="normal"; due_at:str|None=None
@@ -107,7 +141,7 @@ class ExternalPluginGrant(BaseModel):
 @router.get("/overview")
 def overview():
     return {"todos":db.rows("SELECT * FROM todos ORDER BY CASE priority WHEN 'urgent' THEN 0 WHEN 'high' THEN 1 WHEN 'normal' THEN 2 ELSE 3 END,due_at LIMIT 8"),
-      "events":db.rows("SELECT * FROM events WHERE start_at>=? ORDER BY start_at LIMIT 8",(now_iso(),)),
+      "events":_expand_calendar_events(db.rows("SELECT * FROM events ORDER BY start_at LIMIT 500"),datetime.now(timezone.utc),datetime.now(timezone.utc)+timedelta(days=30),8),
       "reminders":db.rows("SELECT * FROM reminders WHERE status='pending' ORDER BY due_at LIMIT 8"),
       "notes":db.rows("SELECT id,title,updated_at,tags FROM notes ORDER BY updated_at DESC LIMIT 6"),
       "widgets":db.rows("SELECT * FROM dashboard_widgets ORDER BY position"),"plugins":db.rows("SELECT * FROM plugins ORDER BY category,name")}
@@ -200,8 +234,16 @@ def delete_note(ident:str):
 @router.get("/calendar")
 def calendar(start:str|None=None,end:str|None=None):
     _require_enabled("calendar.local")
-    if start and end: return {"items":db.rows("SELECT * FROM events WHERE start_at>=? AND start_at<=? ORDER BY start_at",(start,end))}
-    return {"items":db.rows("SELECT * FROM events ORDER BY start_at LIMIT 200")}
+    now=datetime.now(timezone.utc)
+    try:
+        range_start=_as_datetime(start) if start else now-timedelta(days=7)
+        range_end=_as_datetime(end) if end else now+timedelta(days=180)
+    except ValueError as exc:
+        raise HTTPException(422,"Calendar range must use ISO date/time values.") from exc
+    if range_end<range_start or (range_end-range_start)>timedelta(days=730):
+        raise HTTPException(422,"Calendar range must be positive and no longer than two years.")
+    rows=db.rows("SELECT * FROM events ORDER BY start_at LIMIT 500")
+    return {"items":_expand_calendar_events(rows,range_start,range_end)}
 @router.post("/calendar")
 def add_event(body:EventIn):
     _require_enabled("calendar.local")
