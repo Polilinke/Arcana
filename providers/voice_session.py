@@ -114,7 +114,7 @@ class VoiceSession:
             match = WAKE_PATTERN.match(text.strip())
             if not match:
                 return
-            remainder = text.strip()[match.end():].strip(" ,.:;!?-")
+            remainder = re.sub(r"^[\\s,.:;!?-]+", "", text.strip()[match.end():])
             with self._lock:
                 self._active = True
                 self._last_activity = time.monotonic()
