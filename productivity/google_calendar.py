@@ -93,16 +93,22 @@ class GoogleCalendar:
                 self.store.write("INSERT INTO events(id,title,details,start_at,end_at,all_day,source,created_at,recurrence,google_event_id) VALUES(?,?,?,?,?,?, 'google',?,'none',?)",
                     (new_id(),values[0],values[1],values[2],values[3],values[4],now_iso(),google_id))
                 imported+=1
-        local=self.store.rows("SELECT * FROM events WHERE source='local' AND google_event_id IS NULL ORDER BY start_at LIMIT 100")
+        local=self.store.rows("SELECT * FROM events WHERE source='local' ORDER BY start_at LIMIT 100")
         for event in local:
             payload={"summary":event["title"],"description":event["details"],
                 "start":{"dateTime":event["start_at"]},"end":{"dateTime":event["end_at"] or event["start_at"]}}
             if event["all_day"]:
                 payload["start"]={"date":event["start_at"][:10]}
                 payload["end"]={"date":event["end_at"][:10] if event["end_at"] else event["start_at"][:10]}
-            created=self._request("POST","https://www.googleapis.com/calendar/v3/calendars/primary/events",json=payload)
-            if created.get("id"):
-                self.store.write("UPDATE events SET google_event_id=? WHERE id=?",(created["id"],event["id"]))
+            recurrence=event.get("recurrence","none")
+            if recurrence!="none":
+                payload["recurrence"]=["RRULE:FREQ="+{"daily":"DAILY","weekly":"WEEKLY","monthly":"MONTHLY"}[recurrence]]
+            if event.get("google_event_id"):
+                remote=self._request("PATCH","https://www.googleapis.com/calendar/v3/calendars/primary/events/"+event["google_event_id"],json=payload)
+            else:
+                remote=self._request("POST","https://www.googleapis.com/calendar/v3/calendars/primary/events",json=payload)
+            if remote.get("id"):
+                self.store.write("UPDATE events SET google_event_id=? WHERE id=?",(remote["id"],event["id"]))
                 uploaded+=1
         return {"imported":imported,"updated":updated,"uploaded":uploaded,"remote_count":len(remote.get("items",[]))}
 
