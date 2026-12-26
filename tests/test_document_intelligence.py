@@ -52,3 +52,10 @@ def test_extractive_summary_is_deterministic_and_bounded():
     second = extractive_summary(text, max_sentences=4)
     assert first == second
     assert first.count("• ") <= 4
+
+
+def test_cloud_provider_is_not_called_when_cloud_processing_is_disabled():
+    provider = FakeProvider()
+    result = summarise_document(sample_document(), provider=provider, allow_cloud=False)
+    assert result["cloud_used"] is False
+    assert provider.calls == []
