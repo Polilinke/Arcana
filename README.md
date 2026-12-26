@@ -307,3 +307,14 @@ Planned capabilities:
 - Voice-driven questions and follow-up tasks over the local library.
 
 Privacy remains central: imports and indexing stay local; any future cloud analysis must be explicitly enabled and clearly disclose which document text will leave the computer. Phase 6 is a plan, not implemented functionality.
+
+
+## Productivity workspace and capability plugins
+
+Arcana now includes a separate local-first productivity database (`productivity.db`) and a modular capability registry. Built-in modules provide a private local calendar, to-do list, notes, reminders, reusable routines, and the existing Arcana Music capability. The Productivity workspace includes a configurable dashboard with visibility, titles, and ordering controls, plus safe arithmetic tools.
+
+The routine engine accepts only a small allow-list of declarative actions (open a workspace, create a to-do, start a bounded study timer, or show a message). It does not run shell commands, scripts, or arbitrary code. Routine execution and task creation are local. Calendar events, notes, reminders, routines, and to-dos persist locally.
+
+Google Calendar is represented as a connector plugin slot but remains disabled until an authorised Google account integration is configured in the Arcana app. The local calendar is not a Google Calendar sync. Reminders are stored locally; native Windows notifications and delivery while Arcana is closed still require a native scheduler/notification integration. Event-triggered conditional automation is not yet implemented. The calculator parses a restricted arithmetic grammar and never uses `eval`.
+
+Productivity API routes are under `/productivity`: `/overview`, `/plugins`, `/todos`, `/notes`, `/calendar`, `/reminders`, `/routines`, `/widgets`, and `/calculate`.
