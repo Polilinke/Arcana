@@ -1,0 +1,10 @@
+import { createRoot } from "react-dom/client";
+import App from "./App";
+
+const rootElement = document.getElementById("root");
+
+if (!rootElement) {
+  throw new Error("Arcana could not find its root element.");
+}
+
+createRoot(rootElement).render(<App />);

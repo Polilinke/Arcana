@@ -1,0 +1,212 @@
+# Arcana
+
+Arcana is a Windows desktop assistant with a React interface hosted by Tauri 2 and a local Python service for Gemini chat, on-device speech recognition, conversation history, and persistent memory.
+
+The Tauri interface uses a unified chat workspace with a macOS-inspired animated top dock, local conversation history, saved memories, accent-colour customisation, microphone input, and selectable British male / Russian male Windows speech voices.
+
+## Tauri desktop setup (Windows 11)
+
+Install:
+
+- Node.js 20 or newer
+- Python 3.11
+- Rust with the MSVC toolchain
+- Microsoft C++ Build Tools and Windows SDK
+- WebView2 Runtime
+
+From the repository root (the folder containing `package.json`), open **Command Prompt** and install the frontend and Python sidecar dependencies:
+
+```cmd
+py -3.11 -m venv .venv-tauri
+.venv-tauri\Scripts\activate.bat
+python -m pip install --upgrade pip
+python -m pip install -r requirements-tauri.txt
+npm install
+```
+
+Create your private `.env` file by copying `.env.example` and replacing the placeholder with your own Gemini API key:
+
+```text
+GEMINI_API_KEY=your_key_here
+```
+
+Never commit `.env` or share its contents. If a key was ever committed to a repository, revoke/rotate it in the provider dashboard.
+
+Launch Arcana:
+
+```cmd
+npm run tauri:dev
+```
+
+The development command automatically generates the Tauri icon set from the tracked `app-icon.svg`, builds the Python sidecar, and starts Tauri. You do not need to create `icon.ico` manually.
+
+Create Windows installers:
+
+```cmd
+npm run tauri:build
+```
+
+Keep `.venv-tauri` activated when running the Tauri commands. This keeps the Tauri sidecar dependencies separate from the terminal environment.
+
+The sidecar build creates `src-tauri/binaries/arcana-service-x86_64-pc-windows-msvc.exe` automatically. It is generated locally and is intentionally not committed. The build script uses the active Python environment, so install `requirements-tauri.txt` into that same environment before running the Tauri commands.
+
+## API key and local data
+
+During development, Arcana reads `GEMINI_API_KEY` from the repository's `.env` file or the process environment. In an installed build, place a `.env` file containing that key in Arcana's per-user application-data directory; the service reads it on startup. Restart Arcana after changing the key.
+
+Tauri stores the local database and settings in its application-data directory rather than the installation folder. Conversation history is kept in `jarvis.db`; preferences are stored in `arcana_settings.json`.
+
+## Current Tauri service endpoints
+
+The local service binds only to `127.0.0.1:8765` and exposes:
+
+- `GET /health` — service and provider readiness
+- `GET /conversations`, `POST /conversations` — list and create separate chats
+- `GET /conversations/{id}/messages` — load one chat
+- `PATCH /conversations/{id}`, `DELETE /conversations/{id}` — rename or delete a chat
+- `GET /messages` — compatibility endpoint for recent messages
+- `POST /chat` — send a message to a selected conversation
+- `POST /listen` — transcribe one phrase locally with Vosk
+- `GET /voices` — report installed Windows speech voices
+- `POST /speak` — test the selected local speech voice
+- `GET /memories` — list saved memories
+- `GET /settings` and `POST /settings` — read and save preferences
+
+Spoken replies use Windows System.Speech locally and do not make an additional Gemini TTS request. Arcana looks for an installed English (United Kingdom) male voice or Russian (Russia) male voice. If one is missing, install the corresponding speech voice under Windows Settings → Time & language → Speech, then restart Arcana. Microphone input uses browser speech recognition when the WebView provides it. The offline fallback uses Vosk with an English (India) model that Arcana downloads from alphacephei.com on first use, so it needs an internet connection once. The offline fallback supports English only, so choose British Male to use it.
+
+## Terminal version
+
+A simple text-only version runs in the terminal:
+
+```powershell
+py -3.11 -m venv venv
+venv\Scripts\python.exe -m pip install -r requirements.txt
+venv\Scripts\python.exe main.py
+```
+
+The older Qt desktop app has been removed. The Tauri app replaces it.
+
+## Privacy
+
+Typed chat sends the message, recent conversation history, and relevant saved memories to Gemini. The local database remains on this device. **LISTEN** captures audio only after it is requested; Vosk performs transcription locally and only the recognized text is sent to Gemini when you submit it. The service binds to the loopback interface and is started and stopped with the Tauri application.
+
+The Tauri interface loads its fonts from the app itself and makes no font requests to external sites.
+
+## Music tab (adapted from Resona)
+
+The Music tab brings Resona's architecture into Arcana:
+
+- **Server-side provider layer.** The UI calls the local sidecar (`/music/search`, `/music/trending`, `/music/status`). The sidecar holds the YouTube key, so it never reaches the frontend. Providers live in `music/providers.py`.
+- **Quota and cache.** A local daily quota estimate (Pacific-time reset) blocks requests before they reach Google, and results are cached for 24 hours. Google's own quota count remains authoritative.
+- **Two sources.** YouTube (needs `YOUTUBE_API_KEY` in `.env`) and Audius (no key needed, with failover between discovery nodes).
+- **Equalizer for local files.** A 10-band Web Audio equalizer with presets, implemented in `src/audio/equalizer.ts`. It works only on audio files you pick from your computer.
+
+Limits: YouTube playback is an embed, so the equalizer and any real audio visualizer can't process it. Audius playback also skips the equalizer, because its streams don't reliably allow the cross-origin audio access that Web Audio needs. The equalizer gets silent output if that access is missing, so it's disabled there rather than risking silence. Resona's Supabase accounts and Android native audio code are not included.
+
+## Voice (redesigned)
+
+- **Speaking** (`providers/speech_output.py`): replies are read by Windows System.Speech through a single queued worker. Text is passed in a temporary file, so long replies and any characters are safe. A new reply cuts off the current one. Voice-selection and playback failures are reported with specific messages.
+- **Listening** (`providers/speech_input.py`): offline Vosk recognition on this computer. The speech model downloads once from the official Vosk site, and is extracted with path and size checks.
+- **Voice check**: the Voice tab's "Run voice check" button tests each step (Windows, PowerShell, installed voices, speech packages, offline model, microphone) and says which one needs fixing.
+- **Stop speaking** cuts off the current reply.
+
+The voice check is the best first step on a new machine. It tells you exactly which requirement is missing.
+
+## Themes
+
+Open **Appearance** to pick a theme:
+
+- **JARVIS**: navy and cyan, with the animated HUD behind everything.
+- **Minimal**: neutral greys with a light accent. The HUD is off by default.
+- **Retro terminal**: amber monospace text with scanlines.
+
+Every colour can be changed on its own (screen, panels, cards, borders, text, accent, HUD and status colours). Use **Reset** to return one colour to its theme value. Applying a theme clears your colour changes.
+
+See [ROADMAP.md](ROADMAP.md) for what's next.
+
+## Installing Arcana (one-click installer)
+
+1. Download `Arcana_<version>_x64-setup.exe` from the build's **Arcana-Setup** artifact, or from the Releases page once it's published.
+2. Double-click it. It installs just for your user account, so no administrator password is needed.
+3. If Microsoft's WebView2 runtime is missing, the installer adds it automatically.
+4. Create a file named exactly `.env` in `%APPDATA%\com.polilinke.arcana` (paste that into File Explorer's address bar). Put `GEMINI_API_KEY=your_key` in it, then start Arcana from the Start menu.
+
+To build the installer yourself on Windows, run `npm run tauri:build`. The file appears in `src-tauri\target\release\bundle\nsis\`.
+
+## Local API (endpoints)
+
+Arcana's Python service listens only on `127.0.0.1:8765`, so these endpoints are reachable only from this computer. The window uses all of them.
+
+**Chat and conversations**
+
+| Method | Path | What it does |
+|---|---|---|
+| POST | `/chat` | Send a message and get the full reply at once |
+| POST | `/chat/stream` | Send a message, or edit or regenerate one, and stream the reply |
+| GET | `/conversations` | List conversations, newest first |
+| POST | `/conversations` | Start a new conversation |
+| PATCH | `/conversations/{id}` | Rename a conversation |
+| DELETE | `/conversations/{id}` | Delete a conversation and its messages |
+| GET | `/conversations/{id}/messages` | Messages of one conversation, with their IDs |
+| GET | `/messages` | Recent messages across the newest conversation |
+
+**Quick actions**
+
+| Method | Path | What it does |
+|---|---|---|
+| POST | `/actions/propose` | Describe a quick action for you to confirm. Nothing runs yet |
+| POST | `/actions/{id}/confirm` | Run a confirmed action once |
+| POST | `/actions/{id}/cancel` | Cancel a waiting action |
+
+**Memory and export**
+
+| Method | Path | What it does |
+|---|---|---|
+| GET | `/memories` | Search memories (`q`, optional `tag`, `limit`) |
+| GET | `/memories/tags` | Every tag in use, with counts |
+| PATCH | `/memories/{id}` | Edit a memory's text and tags |
+| DELETE | `/memories/{id}` | Delete a memory |
+| GET | `/export` | Download all chats and memories as JSON |
+
+**Voice**
+
+| Method | Path | What it does |
+|---|---|---|
+| POST | `/listen` | Record one phrase from the microphone and transcribe it offline |
+| POST | `/speak` | Speak a short test sentence |
+| POST | `/voice/stop` | Stop the current reply |
+| GET | `/voice/state` | Whether Arcana is speaking or listening, and the last speech error |
+| GET | `/voice/diagnostics` | The voice check: Windows, PowerShell, voices, packages, model and microphone |
+| GET | `/voices` | Installed Windows voices, and which one matches each profile |
+
+**Music**
+
+| Method | Path | What it does |
+|---|---|---|
+| GET | `/music/search` | Search YouTube or Audius (`source`, `q`) |
+| GET | `/music/trending` | Popular tracks (`source`, `region`) |
+| GET | `/music/status` | Which sources are ready, and the local quota estimate |
+| GET | `/music/library` | Saved tracks and playlists |
+| POST | `/music/saved` | Save a track |
+| DELETE | `/music/saved/{source}/{track_id}` | Remove a saved track |
+| POST | `/music/playlists` | Create a playlist |
+| GET | `/music/playlists/{id}` | Tracks in a playlist |
+| DELETE | `/music/playlists/{id}` | Delete a playlist |
+| POST | `/music/playlists/{id}/tracks` | Add a track to a playlist |
+| DELETE | `/music/playlists/{id}/tracks/{item_id}` | Remove a track from a playlist |
+
+**Settings, keys and reports**
+
+| Method | Path | What it does |
+|---|---|---|
+| GET | `/health` | Whether Gemini is ready, and which `.env` files were found |
+| GET | `/settings` | Current settings |
+| POST | `/settings` | Save settings (validated) |
+| GET | `/keys` | Whether each key is set, with only its last four characters |
+| GET | `/reports` | How many local error reports exist |
+| GET | `/reports/text` | Download the error reports as text, with keys removed |
+| POST | `/reports/client` | Save an error reported by the window |
+| DELETE | `/reports` | Clear the error reports |
+| GET | `/openapi.json` | The machine-readable description of all endpoints |
+
+**Privacy:** error reports and exports stay on this computer. Keys are removed from reports, and `/keys` never returns a full key.

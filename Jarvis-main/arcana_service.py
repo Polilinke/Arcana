@@ -1,0 +1,751 @@
+"""Local FastAPI bridge between the Tauri UI and Arcana's Python core."""
+from __future__ import annotations
+
+import asyncio
+import re
+import sqlite3
+from datetime import datetime
+from contextlib import asynccontextmanager
+import json
+import os
+import sys
+import threading
+from pathlib import Path
+from typing import Any, Literal
+
+from dotenv import load_dotenv
+from fastapi import FastAPI, HTTPException, Query
+from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import StreamingResponse
+from pydantic import BaseModel, Field, field_validator
+
+from voice_state import VoiceState
+from actions.quick import QuickActions
+from diagnostics.reports import ErrorReports
+import traceback
+from fastapi.responses import JSONResponse
+from fastapi import Request
+from providers.speech_output import SpeechOutput, choose_voice
+from providers.voice_diagnostics import run_diagnostics
+
+ROOT = Path(__file__).resolve().parent
+DATA_DIR = Path(os.environ.get("ARCANA_DATA_DIR", ROOT / "data")).expanduser()
+SETTINGS_FILE = DATA_DIR / "arcana_settings.json"
+DATABASE_FILE = DATA_DIR / "jarvis.db"
+
+DEFAULT_SETTINGS: dict[str, Any] = {
+    "accent": "#b49aff",
+    "voice_profile": "British Male",
+    "voice_style": "Natural",
+    "response_style": "Balanced",
+    "voice_enabled": True,
+    "hud_enabled": True,
+    "theme_preset": "jarvis",
+    "theme_overrides": {},
+    "voice_rate": 0,
+    "voice_volume": 100,
+    "auto_memory": True,
+    "schema_version": 2,
+}
+
+store = None
+assistant = None
+settings: dict[str, Any] = dict(DEFAULT_SETTINGS)
+speech = None
+env_report: dict[str, Any] = {"checked": [], "found": []}
+music = None
+music_library = None
+chat_lock = threading.Lock()
+voice_state = VoiceState()
+
+@asynccontextmanager
+async def lifespan(_app: FastAPI):
+    await startup()
+    yield
+    await shutdown()
+
+
+app = FastAPI(title="Arcana local service", docs_url=None, redoc_url=None, lifespan=lifespan)
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=[
+        "tauri://localhost", "http://tauri.localhost",
+        "http://localhost:1420", "http://127.0.0.1:1420",
+    ],
+    allow_credentials=False,
+    allow_methods=["GET", "POST", "OPTIONS", "DELETE"],
+    allow_headers=["content-type"],
+)
+
+
+MAX_MESSAGE_LENGTH = 8000
+HEX_COLOR_PATTERN = r"^#([0-9a-fA-F]{6}|[0-9a-fA-F]{8})$"
+VoiceProfile = Literal["British Male", "Russian Male"]
+VoiceStyle = Literal["Natural", "Warm & relaxed", "Bright & expressive"]
+ResponseStyle = Literal["Concise", "Balanced", "Detailed"]
+
+
+class ChatRequest(BaseModel):
+    text: str = Field(min_length=1, max_length=MAX_MESSAGE_LENGTH)
+    conversation_id: int | None = None
+
+
+class ConversationRequest(BaseModel):
+    title: str | None = None
+
+
+class RenameRequest(BaseModel):
+    title: str
+
+
+ThemePreset = Literal["jarvis", "minimal", "retro"]
+THEME_TOKENS = {"bg", "surface", "surface2", "line", "text", "textMuted", "accent", "accent2",
+                "hud", "hudBg", "ok", "warn", "danger", "bubbleUser", "bubbleArcana"}
+
+
+class SettingsRequest(BaseModel):
+    accent: str | None = Field(default=None, pattern=HEX_COLOR_PATTERN)
+    voice_profile: VoiceProfile | None = None
+    voice_style: VoiceStyle | None = None
+    response_style: ResponseStyle | None = None
+    voice_enabled: bool | None = None
+    hud_enabled: bool | None = None
+    voice_rate: int | None = Field(default=None, ge=-10, le=10)
+    voice_volume: int | None = Field(default=None, ge=0, le=100)
+    auto_memory: bool | None = None
+    theme_preset: ThemePreset | None = None
+    theme_overrides: dict[str, str] | None = None
+
+    @field_validator("theme_overrides")
+    @classmethod
+    def _check_overrides(cls, value: dict[str, str] | None) -> dict[str, str] | None:
+        # Only known colour tokens, each a real hex colour, so saved settings can never break the theme.
+        if value is None:
+            return value
+        for token, colour in value.items():
+            if token not in THEME_TOKENS:
+                raise ValueError(f"Unknown colour token: {token}")
+            if not re.fullmatch(HEX_COLOR_PATTERN, colour or ""):
+                raise ValueError(f"'{colour}' is not a hex colour such as #4fd2ff.")
+        return value
+
+
+def _read_settings() -> dict[str, Any]:
+    try:
+        value = json.loads(SETTINGS_FILE.read_text(encoding="utf-8"))
+        if isinstance(value, dict):
+            merged = {**DEFAULT_SETTINGS, **value}
+            if "schema_version" not in value:
+                # Older builds defaulted spoken replies off and exposed a
+                # female-only British profile. Migrate once to voice-enabled
+                # local speech with the requested male British profile.
+                merged["voice_enabled"] = True
+                if merged.get("voice_profile") in ("British Female", "British"):
+                    merged["voice_profile"] = "British Male"
+            merged["schema_version"] = 2
+            return merged
+    except (OSError, ValueError):
+        pass
+    return dict(DEFAULT_SETTINGS)
+
+
+def _save_settings() -> None:
+    DATA_DIR.mkdir(parents=True, exist_ok=True)
+    SETTINGS_FILE.write_text(json.dumps(settings, indent=2), encoding="utf-8")
+
+
+def _speak_reply(text: str, profile: str, style: str = "Natural") -> None:
+    """Queue a reply for speech. Runs in a worker thread; never raises."""
+    if speech is None:
+        voice_state.set_speaking(False, error="Speech output isn't ready yet.")
+        return
+    try:
+        voice_name = speech.voice_for_profile(profile)
+    except Exception as exc:
+        voice_state.set_speaking(False, error=f"Couldn't read the installed voices: {exc}")
+        return
+    if not voice_name:
+        message = f"No installed {profile} Windows voice was found. Add one in Windows Settings."
+        voice_state.set_speaking(False, error=message)
+        reports.record("speech", message)
+        return
+    style_offset = -1 if style == "Warm & relaxed" else (1 if style == "Bright & expressive" else 0)
+    rate = max(-10, min(10, style_offset + int(settings.get("voice_rate", 0))))
+    volume = max(0, min(100, int(settings.get("voice_volume", 100))))
+    speech.enqueue(text, voice_name, rate, volume)
+
+
+async def startup() -> None:
+    global store, assistant, settings, speech
+    DATA_DIR.mkdir(parents=True, exist_ok=True)
+    env_files = [Path.cwd() / ".env"]
+    if getattr(sys, "frozen", False):
+        executable_dir = Path(sys.executable).resolve().parent
+        env_files.extend([
+            executable_dir / ".env", executable_dir.parent / ".env",
+            executable_dir.parent.parent / ".env",
+        ])
+    else:
+        env_files.append(ROOT / ".env")
+    env_files.append(DATA_DIR / ".env")
+    global env_report
+    env_report = {"checked": [str(f) for f in env_files], "found": []}
+    for env_file in env_files:
+        if env_file.is_file():
+            env_report["found"].append(str(env_file))
+            load_dotenv(env_file, override=False)
+    settings = _read_settings()
+
+    from memory.store import MemoryStore
+    store = MemoryStore(str(DATABASE_FILE))
+    speech = SpeechOutput(voice_state, DATA_DIR / "voice")
+    api_key = os.getenv("GEMINI_API_KEY", "").strip()
+    global music, music_library
+    from music.library import MusicLibrary
+    music_library = MusicLibrary(DATA_DIR / "music_library.db")
+    from music.providers import MusicService
+    music = MusicService(os.getenv("YOUTUBE_API_KEY", "").strip(), DATA_DIR / "music_quota.json")
+    if api_key:
+        from brain.assistant import Jarvis
+        from providers.gemini import GeminiProvider
+        provider = GeminiProvider(api_key)
+        provider.response_style = str(settings.get("response_style", "Balanced"))
+        assistant = Jarvis(provider, store)
+        assistant.auto_memory = bool(settings.get("auto_memory", True))
+
+
+async def shutdown() -> None:
+    if store is not None:
+        store.close()
+
+
+def _music_error(exc: Exception) -> HTTPException:
+    from music.providers import MusicError
+    if isinstance(exc, MusicError):
+        return HTTPException(status_code=exc.status, detail={"message": str(exc), "code": exc.code})
+    return HTTPException(status_code=502, detail={"message": "Music search failed.", "code": None})
+
+
+@app.get("/music/status")
+async def music_status() -> dict[str, Any]:
+    if music is None:
+        raise HTTPException(status_code=503, detail="Arcana is still starting.")
+    return music.status()
+
+
+@app.get("/music/search")
+async def music_search(
+    q: str = Query(default="", max_length=100),
+    source: Literal["youtube", "audius"] = "youtube",
+) -> dict[str, Any]:
+    if music is None:
+        raise HTTPException(status_code=503, detail="Arcana is still starting.")
+    try:
+        return {"items": await asyncio.to_thread(music.search, source, q)}
+    except Exception as exc:
+        raise _music_error(exc) from exc
+
+
+@app.get("/music/trending")
+async def music_trending(
+    source: Literal["youtube", "audius"] = "youtube",
+    region: str = Query(default="IN", max_length=2),
+) -> dict[str, Any]:
+    if music is None:
+        raise HTTPException(status_code=503, detail="Arcana is still starting.")
+    try:
+        return {"items": await asyncio.to_thread(music.trending, source, region)}
+    except Exception as exc:
+        raise _music_error(exc) from exc
+
+
+class TrackIn(BaseModel):
+    source: Literal["youtube", "audius"]
+    id: str = Field(min_length=1, max_length=64)
+    title: str = Field(default="", max_length=200)
+    artist: str = Field(default="", max_length=200)
+    thumbnail: str = Field(default="", max_length=500)
+    stream_url: str = Field(default="", max_length=500)
+
+
+class PlaylistIn(BaseModel):
+    name: str = Field(min_length=1, max_length=60)
+
+
+def _library() -> Any:
+    if music_library is None:
+        raise HTTPException(status_code=503, detail="Arcana is still starting.")
+    return music_library
+
+
+def _library_call(func, *args):
+    from music.library import LibraryError
+    try:
+        return func(*args)
+    except LibraryError as exc:
+        raise HTTPException(status_code=exc.status, detail=str(exc)) from exc
+
+
+@app.get("/music/library")
+async def music_library_overview() -> dict[str, Any]:
+    library = _library()
+    return {"saved": await asyncio.to_thread(library.saved_tracks), "playlists": await asyncio.to_thread(library.playlists)}
+
+
+@app.post("/music/saved")
+async def save_track(track: TrackIn) -> dict[str, bool]:
+    library = _library()
+    await asyncio.to_thread(_library_call, library.save_track, track.model_dump())
+    return {"saved": True}
+
+
+@app.delete("/music/saved/{source}/{track_id}")
+async def unsave_track(source: str, track_id: str) -> dict[str, bool]:
+    library = _library()
+    return {"removed": await asyncio.to_thread(library.unsave_track, source, track_id)}
+
+
+@app.post("/music/playlists")
+async def create_playlist(body: PlaylistIn) -> dict[str, Any]:
+    library = _library()
+    playlist_id = await asyncio.to_thread(_library_call, library.create_playlist, body.name)
+    return {"id": playlist_id, "name": " ".join(body.name.split())[:60]}
+
+
+@app.delete("/music/playlists/{playlist_id}")
+async def delete_playlist(playlist_id: int) -> dict[str, bool]:
+    library = _library()
+    return {"deleted": await asyncio.to_thread(library.delete_playlist, playlist_id)}
+
+
+@app.get("/music/playlists/{playlist_id}")
+async def playlist_detail(playlist_id: int) -> dict[str, Any]:
+    library = _library()
+    tracks = await asyncio.to_thread(library.playlist_tracks, playlist_id)
+    if tracks is None:
+        raise HTTPException(status_code=404, detail="That playlist no longer exists.")
+    return {"id": playlist_id, "tracks": tracks}
+
+
+@app.post("/music/playlists/{playlist_id}/tracks")
+async def add_playlist_track(playlist_id: int, track: TrackIn) -> dict[str, int]:
+    library = _library()
+    item_id = await asyncio.to_thread(_library_call, library.add_to_playlist, playlist_id, track.model_dump())
+    return {"item_id": item_id}
+
+
+@app.delete("/music/playlists/{playlist_id}/tracks/{item_id}")
+async def remove_playlist_track(playlist_id: int, item_id: int) -> dict[str, bool]:
+    library = _library()
+    return {"removed": await asyncio.to_thread(library.remove_from_playlist, playlist_id, item_id)}
+
+
+class ActionRequest(BaseModel):
+    text: str = Field(min_length=1, max_length=300)
+
+
+def _timer_finished(label: str) -> None:
+    voice_state.set_speaking(False)
+    if settings.get("voice_enabled"):
+        threading.Thread(target=_speak_reply, args=(label, str(settings.get("voice_profile", "British Male")),
+                                                    str(settings.get("voice_style", "Natural"))), daemon=True).start()
+
+
+quick_actions = QuickActions(on_timer_done=_timer_finished)
+reports = ErrorReports(DATA_DIR / "logs")
+
+
+@app.exception_handler(Exception)
+async def unexpected_error(request: Request, exc: Exception) -> JSONResponse:
+    """Save unexpected failures locally, then answer with a calm message."""
+    await asyncio.to_thread(reports.record, f"{request.method} {request.url.path}", str(exc),
+                            "".join(traceback.format_exception(exc)))
+    return JSONResponse(status_code=500, content={"detail": "Something went wrong inside Arcana. The details were saved to error reports."})
+
+
+class ClientReport(BaseModel):
+    message: str = Field(min_length=1, max_length=2000)
+    trace: str = Field(default="", max_length=6000)
+
+
+@app.get("/reports")
+async def report_summary() -> dict[str, Any]:
+    return await asyncio.to_thread(reports.summary)
+
+
+@app.get("/reports/text")
+async def report_text() -> StreamingResponse:
+    text = await asyncio.to_thread(reports.as_text)
+    return StreamingResponse(iter([text.encode("utf-8")]), media_type="text/plain; charset=utf-8",
+                             headers={"Content-Disposition": 'attachment; filename="arcana-error-reports.txt"'})
+
+
+@app.post("/reports/client")
+async def client_report(body: ClientReport) -> dict[str, bool]:
+    """Errors from the window itself (for example a crash in the interface)."""
+    await asyncio.to_thread(reports.record, "window", body.message, body.trace)
+    return {"saved": True}
+
+
+@app.delete("/reports")
+async def clear_reports() -> dict[str, bool]:
+    await asyncio.to_thread(reports.clear)
+    return {"cleared": True}
+
+
+@app.post("/actions/propose")
+async def propose_action(body: ActionRequest) -> dict[str, Any]:
+    """Describe a quick action for the user to confirm. Nothing runs here."""
+    proposal = await asyncio.to_thread(quick_actions.propose, body.text.strip())
+    return proposal or {"matched": False}
+
+
+@app.post("/actions/{proposal_id}/confirm")
+async def confirm_action(proposal_id: str) -> dict[str, str]:
+    try:
+        message = await asyncio.to_thread(quick_actions.confirm, proposal_id)
+    except ValueError as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
+    return {"message": message}
+
+
+@app.post("/actions/{proposal_id}/cancel")
+async def cancel_action(proposal_id: str) -> dict[str, bool]:
+    return {"cancelled": quick_actions.cancel(proposal_id)}
+
+
+@app.get("/health")
+async def health() -> dict[str, Any]:
+    ready = assistant is not None
+    return {
+        "ready": ready,
+        "message": "Arcana ready" if ready else _gemini_setup_message(),
+        "env_files_found": env_report.get("found", []),
+    }
+
+
+def _gemini_setup_message() -> str:
+    """Say exactly what is wrong with the key, so the fix is obvious."""
+    found = env_report.get("found", [])
+    if not found:
+        places = "\n".join(f"  {path}" for path in env_report.get("checked", [])[:3])
+        return ("No .env file was found. Create a file named exactly .env (not .env.txt) in one of these folders:\n"
+                + places + "\nThen restart Arcana.")
+    return ("A .env file was found, but GEMINI_API_KEY is empty or missing. Open it, add GEMINI_API_KEY=your_key, "
+            "save, and restart Arcana. Found: " + found[0])
+
+
+@app.get("/conversations")
+async def conversations() -> list[dict[str, Any]]:
+    if store is None:
+        return []
+    return await asyncio.to_thread(store.list_conversations, 100)
+
+
+@app.post("/conversations")
+async def create_conversation(request: ConversationRequest) -> dict[str, Any]:
+    if store is None:
+        raise HTTPException(status_code=503, detail="Arcana storage is not ready.")
+    conversation_id = await asyncio.to_thread(store.create_conversation, request.title or "New chat")
+    return {"id": conversation_id, "title": request.title or "New chat"}
+
+
+@app.get("/conversations/{conversation_id}/messages")
+async def conversation_messages(conversation_id: int) -> list[dict[str, Any]]:
+    if store is None or not store.conversation_exists(conversation_id):
+        raise HTTPException(status_code=404, detail="Conversation not found.")
+    rows = await asyncio.to_thread(store.list_messages, conversation_id)
+    return [{"id": row["id"], "role": row["role"], "text": row["content"]} for row in rows]
+
+
+@app.patch("/conversations/{conversation_id}")
+async def rename_conversation(conversation_id: int, request: RenameRequest) -> dict[str, bool]:
+    if store is None or not await asyncio.to_thread(store.rename_conversation, conversation_id, request.title):
+        raise HTTPException(status_code=404, detail="Conversation not found.")
+    return {"success": True}
+
+
+@app.delete("/conversations/{conversation_id}")
+async def delete_conversation(conversation_id: int) -> dict[str, bool]:
+    if store is None or not await asyncio.to_thread(store.delete_conversation, conversation_id):
+        raise HTTPException(status_code=404, detail="Conversation not found.")
+    return {"success": True}
+
+
+@app.get("/messages")
+async def messages(conversation_id: int | None = None) -> list[dict[str, str]]:
+    if store is None:
+        return []
+    rows = await asyncio.to_thread(store.recent_history, 60, conversation_id)
+    return [{"role": role, "text": text} for role, text in rows]
+
+
+class ChatStreamRequest(BaseModel):
+    text: str | None = Field(default=None, max_length=MAX_MESSAGE_LENGTH)
+    conversation_id: int | None = None
+    truncate_from: int | None = None   # delete this message and everything after it first (edit, regenerate)
+    regenerate: bool = False           # answer again to the last user message
+
+
+@app.post("/chat/stream")
+async def chat_stream(request: ChatStreamRequest) -> StreamingResponse:
+    if assistant is None:
+        raise HTTPException(status_code=503, detail=_gemini_setup_message())
+    conversation_id = request.conversation_id
+    if conversation_id is None:
+        conversation_id = await asyncio.to_thread(store.create_conversation, "New chat")
+    elif not await asyncio.to_thread(store.conversation_exists, conversation_id):
+        raise HTTPException(status_code=404, detail="Conversation not found.")
+    if request.truncate_from is not None:
+        if not await asyncio.to_thread(store.truncate_from, conversation_id, request.truncate_from):
+            raise HTTPException(status_code=404, detail="That message no longer exists.")
+    if request.regenerate:
+        text = await asyncio.to_thread(store.last_user_message, conversation_id)
+        if not text:
+            raise HTTPException(status_code=400, detail="There's no message to answer again.")
+        save_user = False
+    else:
+        text = (request.text or "").strip()
+        if not text:
+            raise HTTPException(status_code=400, detail="Message cannot be empty.")
+        save_user = True
+
+    def events():
+        with chat_lock:
+            for event in assistant.stream(text, conversation_id, save_user=save_user):
+                if event["type"] == "done" and not event.get("should_exit") and event.get("reply") and settings.get("voice_enabled"):
+                    threading.Thread(
+                        target=_speak_reply,
+                        args=(event["reply"], str(settings.get("voice_profile", "British Male")), str(settings.get("voice_style", "Natural"))),
+                        daemon=True,
+                    ).start()
+                yield "data: " + json.dumps({**event, "conversation_id": conversation_id}) + "\n\n"
+
+    return StreamingResponse(events(), media_type="text/event-stream",
+                             headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"})
+
+
+@app.post("/chat")
+async def chat(request: ChatRequest) -> dict[str, Any]:
+    if assistant is None:
+        raise HTTPException(status_code=503, detail=_gemini_setup_message())
+    text = request.text.strip()
+    if not text:
+        raise HTTPException(status_code=400, detail="Message cannot be empty.")
+    conversation_id = request.conversation_id
+    if conversation_id is None:
+        # Never write into an unscoped history; a message without a chat starts a new one.
+        conversation_id = await asyncio.to_thread(store.create_conversation, "New chat")
+    elif not await asyncio.to_thread(store.conversation_exists, conversation_id):
+        raise HTTPException(status_code=404, detail="Conversation not found.")
+
+    def respond() -> tuple[str, bool]:
+        with chat_lock:
+            return assistant.respond(text, conversation_id)
+
+    reply, should_exit = await asyncio.to_thread(respond)
+    if settings.get("voice_enabled") and reply:
+        threading.Thread(
+            target=_speak_reply,
+            args=(reply, str(settings.get("voice_profile", "British Male")), str(settings.get("voice_style", "Natural"))),
+            daemon=True,
+        ).start()
+    return {"reply": reply, "should_exit": should_exit}
+
+
+@app.post("/listen")
+async def listen() -> dict[str, str]:
+    try:
+        from providers.voice import listen_once
+    except Exception as exc:
+        raise HTTPException(status_code=500, detail=str(exc)) from exc
+    voice_state.set_listening(True)
+    try:
+        text = await asyncio.to_thread(listen_once)
+        return {"text": text}
+    except Exception as exc:
+        raise HTTPException(status_code=500, detail=str(exc)) from exc
+    finally:
+        voice_state.set_listening(False)
+
+
+@app.get("/voice/state")
+async def get_voice_state() -> dict[str, object]:
+    return voice_state.snapshot()
+
+
+@app.post("/speak")
+async def speak_test() -> dict[str, bool]:
+    profile = str(settings.get("voice_profile", "British Male"))
+    threading.Thread(
+        target=_speak_reply,
+        args=(f"Hello. This is Arcana speaking with the {profile} voice profile.", profile, str(settings.get("voice_style", "Natural"))),
+        daemon=True,
+    ).start()
+    return {"success": True}
+
+
+@app.get("/voices")
+async def voices() -> dict[str, Any]:
+    if speech is None:
+        raise HTTPException(status_code=503, detail="Speech output isn't ready yet.")
+    installed = await asyncio.to_thread(speech.installed_voices, True)
+    return {
+        "voices": installed,
+        "profiles": {
+            profile: {
+                "available": bool(choose_voice(profile, installed)),
+                "voice_name": choose_voice(profile, installed) or None,
+            }
+            for profile in ("British Male", "Russian Male")
+        },
+    }
+
+
+@app.get("/voice/diagnostics")
+async def voice_diagnostics(profile: str = "British Male") -> dict[str, Any]:
+    if profile not in ("British Male", "Russian Male"):
+        raise HTTPException(status_code=422, detail="Unknown voice profile.")
+    voices_list = await asyncio.to_thread(speech.installed_voices) if speech is not None else []
+    checks = await asyncio.to_thread(run_diagnostics, profile, voices_list, DATA_DIR)
+    return {"checks": checks, "speaking": voice_state.snapshot()["speaking"]}
+
+
+@app.post("/voice/stop")
+async def stop_speaking() -> dict[str, bool]:
+    if speech is not None:
+        speech.stop()
+    return {"stopped": True}
+
+
+MAX_MEMORY_LENGTH = 500
+MAX_TAGS = 8
+TAG_PATTERN = r"^[a-z0-9][a-z0-9 _-]{0,23}$"
+
+
+def _normalise_tags(tags: list[str]) -> str:
+    """Lowercase, trim, drop duplicates, and reject anything that isn't a short plain label."""
+    cleaned: list[str] = []
+    for raw in tags:
+        tag = " ".join(raw.lower().split())
+        if not tag:
+            continue
+        if not re.fullmatch(TAG_PATTERN, tag):
+            raise HTTPException(status_code=422, detail=f"'{raw}' isn't a valid tag. Use letters, numbers, spaces, - or _ (up to 24 characters).")
+        if tag not in cleaned:
+            cleaned.append(tag)
+    if len(cleaned) > MAX_TAGS:
+        raise HTTPException(status_code=422, detail=f"A memory can have at most {MAX_TAGS} tags.")
+    return ",".join(cleaned)
+
+
+class MemoryEdit(BaseModel):
+    text: str = Field(min_length=1, max_length=MAX_MEMORY_LENGTH)
+    tags: list[str] | None = Field(default=None, max_length=MAX_TAGS)
+
+
+def _memory_json(item: Any) -> dict[str, Any]:
+    return {"id": item.id, "text": item.content, "created_at": item.created_at,
+            "tags": [tag for tag in item.tags.split(",") if tag]}
+
+
+@app.get("/memories")
+async def memories(q: str = Query(default="", max_length=200), tag: str | None = Query(default=None, max_length=24),
+                   limit: int = Query(default=100, ge=1, le=300)) -> list[dict[str, Any]]:
+    if store is None:
+        return []
+    items = await asyncio.to_thread(store.search_memories, q, limit, (tag or "").strip().lower() or None)
+    return [_memory_json(item) for item in items]
+
+
+@app.get("/memories/tags")
+async def memory_tags() -> list[dict[str, Any]]:
+    if store is None:
+        return []
+    return await asyncio.to_thread(store.list_tags)
+
+
+@app.patch("/memories/{memory_id}")
+async def edit_memory(memory_id: int, body: MemoryEdit) -> dict[str, Any]:
+    if store is None:
+        raise HTTPException(status_code=503, detail="Arcana storage is not ready.")
+    text = " ".join(body.text.split())
+    if not text:
+        raise HTTPException(status_code=422, detail="A memory can't be empty.")
+    tags = _normalise_tags(body.tags) if body.tags is not None else None
+    try:
+        updated = await asyncio.to_thread(store.update_memory, memory_id, text, tags)
+    except sqlite3.IntegrityError as exc:
+        raise HTTPException(status_code=409, detail="Another memory already says exactly that.") from exc
+    if not updated:
+        raise HTTPException(status_code=404, detail="That memory no longer exists.")
+    return {"id": memory_id, "text": text, "tags": [t for t in (tags or "").split(",") if t]}
+
+
+@app.get("/keys")
+async def key_status() -> dict[str, Any]:
+    """Whether each key is set. Only the last four characters are shown, never the key itself."""
+    def describe(name: str) -> dict[str, Any]:
+        value = os.getenv(name, "").strip()
+        return {"configured": bool(value), "hint": value[-4:] if len(value) >= 8 else ""}
+    return {"gemini": describe("GEMINI_API_KEY"), "youtube": describe("YOUTUBE_API_KEY"),
+            "env_files_found": env_report.get("found", [])}
+
+
+@app.get("/export")
+async def export_data() -> StreamingResponse:
+    """Everything Arcana stores on this computer, as one JSON file."""
+    if store is None:
+        raise HTTPException(status_code=503, detail="Arcana storage is not ready.")
+    def build() -> dict[str, Any]:
+        conversations = []
+        for item in store.list_conversations(limit=10000):
+            conversations.append({**item, "messages": [
+                {"role": row["role"], "text": row["content"], "created_at": row.get("created_at")}
+                for row in store.list_messages(item["id"])]})
+        memories_list = [_memory_json(item) for item in store.search_memories("", 100000)]
+        return {"exported_at": datetime.now().isoformat(timespec="seconds"), "app": "Arcana",
+                "conversations": conversations, "memories": memories_list}
+    payload = await asyncio.to_thread(build)
+    body = json.dumps(payload, ensure_ascii=False, indent=2).encode("utf-8")
+    stamp = datetime.now().strftime("%Y%m%d-%H%M")
+    return StreamingResponse(iter([body]), media_type="application/json",
+                             headers={"Content-Disposition": f'attachment; filename="arcana-export-{stamp}.json"'})
+
+
+@app.delete("/memories/{memory_id}")
+async def delete_memory(memory_id: int) -> dict[str, bool]:
+    if store is None:
+        raise HTTPException(status_code=503, detail="Arcana storage is not ready.")
+    return {"deleted": await asyncio.to_thread(store.forget, memory_id)}
+
+
+@app.get("/settings")
+async def get_settings() -> dict[str, Any]:
+    return dict(settings)
+
+
+@app.post("/settings")
+async def update_settings(request: SettingsRequest) -> dict[str, Any]:
+    updates = request.model_dump(exclude_none=True)
+    settings.update(updates)
+    if assistant is not None:
+        assistant.auto_memory = bool(settings.get("auto_memory", True))
+    if assistant is not None and "response_style" in updates:
+        assistant.provider.response_style = str(updates["response_style"])
+    _save_settings()
+    return dict(settings)
+
+
+def main() -> None:
+    import argparse
+    import uvicorn
+    parser = argparse.ArgumentParser(description="Arcana local desktop service")
+    parser.add_argument("--host", default="127.0.0.1")
+    parser.add_argument("--port", type=int, default=8765)
+    args = parser.parse_args()
+    uvicorn.run(app, host=args.host, port=args.port, log_level="warning")
+
+
+if __name__ == "__main__":
+    main()
