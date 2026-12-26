@@ -231,15 +231,14 @@ def deterministic_plan(task: str, context: str = "") -> list[dict[str, Any]]:
             steps.append({"tool": "windows.propose_open_file", "title": f"Find and request permission to open {query[:70]}", "arguments": {"query": query[:80]}})
     if any(word in value for word in ("remember", "what did we decide", "recall", "my preferences", "previous conversation")):
         steps.append({"tool": "memory.search", "title": "Retrieve relevant local memories and prior conversations", "arguments": {"query": task[:200]}})
-    knowledge_intent = any(term in value for term in (
-        "knowledge library", "my notes", "my documents", "my pdf", "my docx",
-        "in the library", "from the library", "document contents", "document content",
-        ".pdf", ".docx", ".txt", ".md", ".csv", ".log",
-    ))
-    if knowledge_intent:
-        steps = [step for step in steps if step["tool"] != "windows.search_files"]
     summary_intent = any(term in value for term in ("summarise", "summarize", "summary of", "make a summary"))
     read_intent = any(term in value for term in ("read the contents", "read contents", "open and read", "read my", "read document", "read "))
+    explicit_library = any(term in value for term in ("knowledge library", "in the library", "from the library", "search my notes", "find in my notes", "in my notes", "from my notes"))
+    document_file = any(ext in value for ext in (".pdf", ".docx", ".txt", ".md", ".csv", ".log"))
+    document_operation = (summary_intent or read_intent) and any(term in value for term in ("notes", "document", "pdf", "docx", "file"))
+    knowledge_intent = explicit_library or document_file or document_operation
+    if knowledge_intent:
+        steps = [step for step in steps if step["tool"] != "windows.search_files"]
     if knowledge_intent and (summary_intent or read_intent):
         query = task
         for prefix in ("please ", "summarise ", "summarize ", "make a summary of ", "summary of ", "read the contents of ", "read contents of ", "read my "):
