@@ -105,10 +105,13 @@ def _radio_info(kind_name: str, enabled: bool | None = None) -> dict[str, Any]:
     _windows_only()
     try:
         import asyncio
-        from winsdk.windows.devices.radios import Radio, RadioState, RadioAccessStatus
+        from winsdk.windows.devices.radios import Radio, RadioState, RadioAccessStatus, RadioKind
         async def operation():
             radios=await Radio.get_radios_async()
-            target=next((radio for radio in radios if kind_name in str(radio.kind).casefold()),None)
+            enum_name="WIFI" if kind_name=="wifi" else "BLUETOOTH"
+            enum_title="WiFi" if kind_name=="wifi" else "Bluetooth"
+            target_kind=getattr(RadioKind,enum_name,None) or getattr(RadioKind,enum_title,None)
+            target=next((radio for radio in radios if (radio.kind==target_kind if target_kind is not None else kind_name in str(radio.kind).casefold())),None)
             if target is None:
                 return {"available":False,"enabled":None,"reason":"No matching radio was found."}
             if enabled is None:
