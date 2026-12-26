@@ -15,8 +15,8 @@ type ControlStatus = {
   available: boolean;
   volume: { available: boolean; percent: number | null; muted: boolean | null; reason?: string };
   brightness: { available: boolean; percent: number | null; reason?: string };
-  wifi: { available: boolean; connected: boolean | null; ssid: string | null };
-  bluetooth: { available: boolean; adapter_present: boolean | null; adapter: string | null; note?: string };
+  wifi: { available: boolean; connected: boolean | null; ssid: string | null; radio_enabled?: boolean | null; radio_control_available?: boolean };
+  bluetooth: { available: boolean; adapter_present: boolean | null; adapter: string | null; radio_enabled?: boolean | null; radio_control_available?: boolean; note?: string };
   battery_health: { available: boolean; health_percent: number | null; design_capacity_mwh: number | null; full_charge_capacity_mwh: number | null; reason?: string };
   power_plan: { available: boolean; name: string | null };
 };
@@ -169,11 +169,11 @@ export default function SystemPanel() {
       </div>
       <div className="settings-card integration-control-card">
         <div><strong><Wifi size={16}/> Wi-Fi</strong><p>{controls?.wifi?.available ? (controls.wifi.connected ? `Connected · ${controls.wifi.ssid || "network"}` : "Not connected") : "Wi-Fi status unavailable"}</p></div>
-        <button className="secondary-button" onClick={() => void confirmWindowsAction({ kind: "system_action", action: "open_wifi_settings" })}>Open Wi-Fi settings</button>
+        {controls?.wifi?.radio_control_available&&<button className="secondary-button" disabled={busy} onClick={() => void confirmWindowsAction({ kind: "system_action", action: "set_wifi_enabled", enabled: !controls.wifi.radio_enabled })}>{controls.wifi.radio_enabled?"Turn Wi-Fi off":"Turn Wi-Fi on"}</button>}<button className="secondary-button" onClick={() => void confirmWindowsAction({ kind: "system_action", action: "open_wifi_settings" })}>Open Wi-Fi settings</button>
       </div>
       <div className="settings-card integration-control-card">
         <div><strong><Bluetooth size={16}/> Bluetooth</strong><p>{controls?.bluetooth?.available ? (controls.bluetooth.adapter_present ? controls.bluetooth.adapter || "Adapter detected" : "No active adapter detected") : "Bluetooth status unavailable"}</p></div>
-        <button className="secondary-button" onClick={() => void confirmWindowsAction({ kind: "system_action", action: "open_bluetooth_settings" })}>Open Bluetooth settings</button>
+        {controls?.bluetooth?.radio_control_available&&<button className="secondary-button" disabled={busy} onClick={() => void confirmWindowsAction({ kind: "system_action", action: "set_bluetooth_enabled", enabled: !controls.bluetooth.radio_enabled })}>{controls.bluetooth.radio_enabled?"Turn Bluetooth off":"Turn Bluetooth on"}</button>}<button className="secondary-button" onClick={() => void confirmWindowsAction({ kind: "system_action", action: "open_bluetooth_settings" })}>Open Bluetooth settings</button>
       </div>
       <div className="settings-card integration-control-card">
         <div><strong><Battery size={16}/> Battery health</strong><p>{controls?.battery_health?.available ? `${controls.battery_health.health_percent}% estimated capacity health` : (controls?.battery_health?.reason || "Battery report unavailable")}</p>
