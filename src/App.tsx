@@ -795,7 +795,7 @@ export default function App() {
     <main className={`app theme-${settings.theme_preset} ${settings.hud_enabled ? "hud-on" : ""} ${pulse ? "egg-pulse" : ""}`}
       style={themeVariables(settings.theme_preset, settings.theme_overrides) as React.CSSProperties}>
       <HudCanvas enabled={settings.hud_enabled} userLevel={micLevel} speaking={speakingRef}
-        listening={listening} statusNote={voiceError || micError || status}
+        listening={listening} thinking={busy} statusNote={voiceError || micError || status}
         palette={(() => { const c = effectiveColors(settings.theme_preset, settings.theme_overrides); return { hud: c.hud, hudBg: c.hudBg, bg: c.bg }; })()} />
       <aside className={`rail ${sidebarOpen ? "open" : ""}`} aria-label="Navigation">
         <div className="rail-brand">
