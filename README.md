@@ -333,7 +333,7 @@ Custom dashboard text widgets can be added from **Productivity → Overview → 
 
 The Advanced workspace exposes optional capabilities and their setup status:
 
-- **Semantic knowledge search and grounded Q&A.** Optional local SentenceTransformers embeddings; the model must already be cached locally. Answers use retrieved document passages and inline numbered citations. Lexical search remains available without the optional model.
+- **Semantic memory and knowledge search.** Optional local SentenceTransformers embeddings index saved memories and document passages. The model must already be cached locally. Document answers use retrieved passages and inline numbered citations; lexical grounded Q&A remains available without the optional model.
 - **Scanned-document OCR.** Optional Pillow, pytesseract, pypdfium2 and the Tesseract Windows executable. OCR output is imported into the local knowledge library.
 - **Automatic folder indexing.** Register folders inside the current Windows user profile. Arcana checks them every two minutes while the service is running, imports supported file types and removes stale source references. Files are not uploaded to a cloud service for indexing.
 - **Research reports.** DuckDuckGo discovery followed by bounded webpage extraction and AI reports with source URLs and inline citations. Private/local IP addresses, non-standard ports, redirects and non-HTML responses are blocked.
