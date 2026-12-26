@@ -5,7 +5,6 @@ import { CalendarDays, Check, ChevronRight, Clock3, LayoutDashboard, ListTodo, N
 type Tab="Dashboard"|"Tasks"|"Calendar"|"Reminders"|"Notes"|"Routines"|"Plugins"|"Tools";
 const request=async(path:string,init?:RequestInit)=>readJson(await fetch(API+path,{...init,headers:{"content-type":"application/json",...(init?.headers||{})}}));
 const send=(method:string,body?:unknown):RequestInit=>({method,...(body===undefined?{}:{body:JSON.stringify(body)})});
-const stamp=()=>new Date().toISOString();
 const dateInput=(date=new Date())=>new Date(date.getTime()-date.getTimezoneOffset()*60000).toISOString().slice(0,16);
 const tabs:{id:Tab;label:string;icon:any}[]=[
  {id:"Dashboard",label:"Overview",icon:LayoutDashboard},{id:"Tasks",label:"To-do",icon:ListTodo},
