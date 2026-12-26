@@ -23,12 +23,15 @@ type Settings = {
   response_style: string; voice_enabled: boolean; hud_enabled: boolean;
   theme_preset: ThemePreset; theme_overrides: Partial<Record<TokenKey, string>>;
   voice_rate: number; voice_volume: number; auto_memory: boolean;
+  cloud_ai_policy: "disabled" | "selective" | "always";
+  local_memory_planning: boolean; fallback_enabled: boolean;
 };
 const DEFAULT_SETTINGS: Settings = {
   accent: "#b49aff", voice_profile: "British Male", voice_style: "Natural",
   response_style: "Balanced", voice_enabled: true, hud_enabled: true,
   theme_preset: "jarvis", theme_overrides: {},
-  voice_rate: 0, voice_volume: 100, auto_memory: true
+  voice_rate: 0, voice_volume: 100, auto_memory: true,
+  cloud_ai_policy: "selective", local_memory_planning: true, fallback_enabled: false
 };
 
 const TABS = [
@@ -1090,6 +1093,24 @@ export default function App() {
               <button className="text-button" onClick={() => void clearReports()}>Clear</button>
             </div>
             {reportText !== null && <pre className="report-text">{reportText}</pre>}
+          </div>
+
+          <h2 className="group-title">Intelligence & API usage</h2>
+          <div className="settings-card appearance-card">
+            <div><strong>Cloud reasoning policy</strong><p>Local commands are handled on this computer. Cloud reasoning is reserved for requests that need flexible understanding or complex planning.</p></div>
+            <select value={settings.cloud_ai_policy} onChange={event => { const next = { ...settings, cloud_ai_policy: event.target.value as Settings["cloud_ai_policy"] }; setSettings(next); void saveSettings(next); }} aria-label="Cloud reasoning policy">
+              <option value="disabled">Disabled for tool execution</option>
+              <option value="selective">Selective (recommended)</option>
+              <option value="always">Cloud-first</option>
+            </select>
+          </div>
+          <div className="settings-card appearance-card">
+            <div><strong>Use local memories when planning</strong><p>Relevant saved memories can inform task planning without sending a separate request to Gemini or Groq.</p></div>
+            <button className={`switch ${settings.local_memory_planning ? "on" : ""}`} onClick={() => { const next = { ...settings, local_memory_planning: !settings.local_memory_planning }; setSettings(next); void saveSettings(next); }} aria-label="Toggle local memory planning"><span/></button>
+          </div>
+          <div className="settings-card appearance-card">
+            <div><strong>Automatic Groq fallback</strong><p>When disabled, Arcana will not contact Groq automatically if Gemini fails.</p></div>
+            <button className={`switch ${settings.fallback_enabled ? "on" : ""}`} onClick={() => { const next = { ...settings, fallback_enabled: !settings.fallback_enabled }; setSettings(next); void saveSettings(next); }} aria-label="Toggle Groq fallback"><span/></button>
           </div>
 
           <h2 className="group-title">Privacy</h2>
