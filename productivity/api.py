@@ -2,7 +2,7 @@
 from __future__ import annotations
 import ast, math, operator, json, threading, time, urllib.request, urllib.parse
 from html.parser import HTMLParser
-from datetime import datetime, timezone
+from datetime import datetime, timezone, timedelta
 from typing import Any, Literal
 from fastapi import APIRouter, HTTPException, Query
 from pydantic import BaseModel, Field
@@ -23,7 +23,7 @@ class NoteIn(BaseModel):
     title:str=Field(min_length=1,max_length=180); body:str=Field(default="",max_length=30000); tags:list[str]=Field(default_factory=list,max_length=20)
 class EventIn(BaseModel):
     title:str=Field(min_length=1,max_length=180); details:str=Field(default="",max_length=4000)
-    start_at:str=Field(min_length=10,max_length=64); end_at:str|None=None; all_day:bool=False
+    start_at:str=Field(min_length=10,max_length=64); end_at:str|None=None; all_day:bool=False; recurrence:Literal['none','daily','weekly','monthly']='none'
 class ReminderIn(BaseModel):
     title:str=Field(min_length=1,max_length=180); due_at:str=Field(min_length=10,max_length=64); details:str=Field(default="",max_length=2000)
 class RoutineIn(BaseModel):
@@ -37,6 +37,12 @@ class TranslationIn(BaseModel):
     target_language:str=Field(min_length=2,max_length=60)
 class ScheduleIn(BaseModel):
     run_at:str=Field(min_length=10,max_length=64)
+    recurrence:Literal['none','daily','weekly','monthly']='none'
+
+class TriggerIn(BaseModel):
+    routine_id:str=Field(min_length=1,max_length=64)
+    kind:Literal['app_running','headphones_connected','network_connected','battery_below','idle_minutes']
+    config:dict[str,Any]=Field(default_factory=dict)
 class CustomWidgetIn(BaseModel):
     title:str=Field(min_length=1,max_length=80)
     content:str=Field(min_length=1,max_length=1000)
@@ -120,7 +126,7 @@ def calendar(start:str|None=None,end:str|None=None):
 @router.post("/calendar")
 def add_event(body:EventIn):
     _require_enabled("calendar.local")
-    ident=new_id(); db.write("INSERT INTO events VALUES(?,?,?,?,?,?,?,?)",(ident,body.title.strip(),body.details,body.start_at,body.end_at,int(body.all_day),"local",now_iso()))
+    ident=new_id(); db.write("INSERT INTO events(id,title,details,start_at,end_at,all_day,source,created_at,recurrence) VALUES(?,?,?,?,?,?,?,?,?)",(ident,body.title.strip(),body.details,body.start_at,body.end_at,int(body.all_day),"local",now_iso(),body.recurrence))
     return db.one("SELECT * FROM events WHERE id=?",(ident,))
 @router.delete("/calendar/{ident}")
 def delete_event(ident:str):
@@ -201,10 +207,13 @@ def schedule_routine(ident:str,body:ScheduleIn):
     _require_enabled("routines.local")
     routine=db.one("SELECT * FROM routines WHERE id=? AND enabled=1",(ident,))
     if not routine: raise HTTPException(404,"Routine not found or disabled.")
-    if any(step["action"]!="create_todo" for step in json.loads(routine["steps"])): raise HTTPException(409,"Only routines that create local tasks can currently be scheduled; UI actions require an active window.")
-    try: datetime.fromisoformat(body.run_at.replace("Z","+00:00"))
+    if any(step["action"]!="create_todo" for step in json.loads(routine["steps"])): raise HTTPException(409,"Background schedules currently support task-creation steps only.")
+    try:
+        run_at=datetime.fromisoformat(body.run_at.replace("Z","+00:00"))
+        if run_at.tzinfo is None: run_at=run_at.replace(tzinfo=timezone.utc)
     except ValueError as exc: raise HTTPException(422,"Enter a valid ISO date and time.") from exc
-    sid=new_id(); db.write("INSERT INTO routine_schedules VALUES(?,?,?,?,?)",(sid,ident,body.run_at,"scheduled",now_iso()))
+    if run_at <= datetime.now(timezone.utc): raise HTTPException(422,"Choose a future schedule time.")
+    sid=new_id(); db.write("INSERT INTO routine_schedules(id,routine_id,run_at,status,created_at,recurrence) VALUES(?,?,?,?,?,?)",(sid,ident,run_at.isoformat(),"scheduled",now_iso(),body.recurrence))
     return db.one("SELECT * FROM routine_schedules WHERE id=?",(sid,))
 @router.get("/schedules")
 def list_schedules():
@@ -328,12 +337,95 @@ def _schedule_worker():
                 db.write("UPDATE routine_schedules SET status='running' WHERE id=? AND status='scheduled'",(item["id"],))
                 try:
                     run_routine(item["routine_id"])
-                    db.write("UPDATE routine_schedules SET status='completed' WHERE id=?",(item["id"],))
+                    if item.get("recurrence","none") != "none":
+                        previous=datetime.fromisoformat(item["run_at"].replace("Z","+00:00"))
+                        if item["recurrence"]=="daily": following=previous+timedelta(days=1)
+                        elif item["recurrence"]=="weekly": following=previous+timedelta(weeks=1)
+                        else:
+                            month=previous.month % 12 + 1
+                            year=previous.year + (1 if previous.month==12 else 0)
+                            import calendar as _calendar
+                            following=previous.replace(year=year,month=month,day=min(previous.day,_calendar.monthrange(year,month)[1]))
+                        db.write("UPDATE routine_schedules SET run_at=?,status='scheduled' WHERE id=?",(following.isoformat(),item["id"]))
+                    else:
+                        db.write("UPDATE routine_schedules SET status='completed' WHERE id=?",(item["id"],))
                 except Exception:
                     db.write("UPDATE routine_schedules SET status='failed' WHERE id=?",(item["id"],))
+            _process_routine_triggers()
         except Exception:
             pass
         time.sleep(10)
+
+def _trigger_condition(kind:str, config:dict[str,Any]) -> bool:
+    try:
+        import psutil
+        if kind=="app_running":
+            target=str(config.get("process","")).casefold().strip()
+            if not target or len(target)>120: return False
+            return any(proc.info.get("name","").casefold()==target for proc in psutil.process_iter(["name"]))
+        if kind=="network_connected":
+            return any(item.isup for item in psutil.net_if_stats().values())
+        if kind=="battery_below":
+            battery=psutil.sensors_battery()
+            threshold=max(5,min(95,int(config.get("percent",25))))
+            return bool(battery and battery.percent<=threshold and not battery.power_plugged)
+        if kind=="idle_minutes":
+            import ctypes
+            from ctypes import wintypes
+            class LASTINPUTINFO(ctypes.Structure):
+                _fields_=[("cbSize",wintypes.UINT),("dwTime",wintypes.DWORD)]
+            info=LASTINPUTINFO(); info.cbSize=ctypes.sizeof(info)
+            if not ctypes.windll.user32.GetLastInputInfo(ctypes.byref(info)): return False
+            elapsed=(ctypes.windll.kernel32.GetTickCount()-info.dwTime)/60000
+            return elapsed>=max(1,min(240,int(config.get("minutes",15))))
+        if kind=="headphones_connected":
+            from pycaw.pycaw import AudioUtilities
+            device=AudioUtilities.GetSpeakers()
+            name=str(getattr(device,"FriendlyName","") or getattr(device,"DeviceFriendlyName","")).casefold()
+            return any(word in name for word in ("headphone","headset","earbud","earphone"))
+    except Exception:
+        return False
+    return False
+
+def _process_routine_triggers():
+    triggers=db.rows("SELECT * FROM routine_triggers WHERE enabled=1")
+    for trigger in triggers:
+        config=json.loads(trigger["config"] or "{}")
+        active=_trigger_condition(trigger["kind"],config)
+        state="1" if active else "0"
+        if active and trigger["last_state"]!="1":
+            routine=db.one("SELECT * FROM routines WHERE id=? AND enabled=1",(trigger["routine_id"],))
+            if routine and all(step["action"]=="create_todo" for step in json.loads(routine["steps"])):
+                run_routine(trigger["routine_id"])
+                db.write("UPDATE routine_triggers SET last_state=?,last_fired_at=? WHERE id=?",(state,now_iso(),trigger["id"]))
+        elif state!=trigger["last_state"]:
+            db.write("UPDATE routine_triggers SET last_state=? WHERE id=?",(state,trigger["id"]))
+
+@router.get("/triggers")
+def list_triggers():
+    _require_enabled("routines.local")
+    return {"items":db.rows("SELECT * FROM routine_triggers ORDER BY created_at DESC")}
+
+@router.post("/triggers")
+def create_trigger(body:TriggerIn):
+    _require_enabled("routines.local")
+    routine=db.one("SELECT * FROM routines WHERE id=? AND enabled=1",(body.routine_id,))
+    if not routine: raise HTTPException(404,"Routine not found or disabled.")
+    if any(step["action"]!="create_todo" for step in json.loads(routine["steps"])):
+        raise HTTPException(409,"Event-triggered routines currently support local task creation only.")
+    cfg=body.config
+    if body.kind=="app_running" and not str(cfg.get("process","")).strip(): raise HTTPException(422,"Set the executable process name, e.g. notepad.exe.")
+    if body.kind=="battery_below" and not 5<=int(cfg.get("percent",25))<=95: raise HTTPException(422,"Battery threshold must be 5–95%.")
+    if body.kind=="idle_minutes" and not 1<=int(cfg.get("minutes",15))<=240: raise HTTPException(422,"Idle threshold must be 1–240 minutes.")
+    ident=new_id()
+    db.write("INSERT INTO routine_triggers(id,routine_id,kind,config,created_at) VALUES(?,?,?,?,?)",(ident,body.routine_id,body.kind,json.dumps(cfg),now_iso()))
+    return db.one("SELECT * FROM routine_triggers WHERE id=?",(ident,))
+
+@router.delete("/triggers/{ident}")
+def delete_trigger(ident:str):
+    _require_enabled("routines.local")
+    db.write("DELETE FROM routine_triggers WHERE id=?",(ident,))
+    return {"deleted":True}
 
 @router.on_event("startup")
 def start_productivity_scheduler():
