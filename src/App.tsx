@@ -25,14 +25,14 @@ type Settings = {
   theme_preset: ThemePreset; theme_overrides: Partial<Record<TokenKey, string>>;
   voice_rate: number; voice_volume: number; auto_memory: boolean;
   cloud_ai_policy: "disabled" | "selective" | "always";
-  local_memory_planning: boolean; fallback_enabled: boolean;
+  local_memory_planning: boolean; cloud_document_processing: boolean; fallback_enabled: boolean;
 };
 const DEFAULT_SETTINGS: Settings = {
   accent: "#b49aff", voice_profile: "British Male", voice_style: "Natural",
   response_style: "Balanced", voice_enabled: true, hud_enabled: true,
   theme_preset: "jarvis", theme_overrides: {},
   voice_rate: 0, voice_volume: 100, auto_memory: true,
-  cloud_ai_policy: "selective", local_memory_planning: true, fallback_enabled: false
+  cloud_ai_policy: "selective", local_memory_planning: true, cloud_document_processing: false, fallback_enabled: false
 };
 
 const TABS = [
@@ -1113,6 +1113,10 @@ export default function App() {
           <div className="settings-card appearance-card">
             <div><strong>Include local memories in task planning</strong><p>When the multi-step planner is enabled, it will retrieve relevant saved memories locally without a separate Gemini or Groq request.</p></div>
             <button className={`switch ${settings.local_memory_planning ? "on" : ""}`} onClick={() => { const next = { ...settings, local_memory_planning: !settings.local_memory_planning }; setSettings(next); void saveSettings(next); }} aria-label="Toggle local memory planning"><span/></button>
+          </div>
+          <div className="settings-card appearance-card">
+            <div><strong>Allow cloud document summarisation</strong><p>When enabled, Arcana may send the text of a selected knowledge-library document to your configured AI provider to create a higher-quality summary. Off by default; local extractive summaries still work.</p></div>
+            <button className={"switch " + (settings.cloud_document_processing ? "on" : "")} onClick={() => { const next = { ...settings, cloud_document_processing: !settings.cloud_document_processing }; setSettings(next); void saveSettings(next); }} aria-label="Toggle cloud document summarisation"><span/></button>
           </div>
           <div className="settings-card appearance-card">
             <div><strong>Automatic Groq fallback</strong><p>When disabled, Arcana will not contact Groq automatically if Gemini fails. This also applies to ordinary AI chat.</p></div>
