@@ -150,6 +150,8 @@ class VoiceSession:
 
             # Model setup and microphone access happen only after the explicit Start action.
             model = load_model()
+            if self._stop.is_set():
+                return
             recognizer = sr.Recognizer()
             recognizer.dynamic_energy_threshold = True
             recognizer.pause_threshold = 0.65
@@ -158,6 +160,8 @@ class VoiceSession:
             microphone = sr.Microphone(sample_rate=SAMPLE_RATE)
             with microphone as source:
                 recognizer.adjust_for_ambient_noise(source, duration=0.5)
+                if self._stop.is_set():
+                    return
 
                 def callback(_recognizer: Any, audio: Any) -> None:
                     if self._stop.is_set():
