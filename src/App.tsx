@@ -400,7 +400,10 @@ export default function App() {
   async function cancelAction(index: number) {
     const action = messages[index]?.action;
     if (!action) return;
-    try { await fetch(`${API}/actions/${action.id}/cancel`, { method: "POST" }); } catch { /* nothing to undo */ }
+    try {
+      const endpoint = action.scope === "windows" ? `${API}/windows/actions/${action.id}/cancel` : `${API}/actions/${action.id}/cancel`;
+      await fetch(endpoint, { method: "POST" });
+    } catch { /* local UI still marks the proposal cancelled */ }
     setActionState(index, "cancelled");
   }
 
