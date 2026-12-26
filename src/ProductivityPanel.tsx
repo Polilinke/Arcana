@@ -69,6 +69,7 @@ export default function ProductivityPanel(){
       :w.kind==="calendar"?overview?.events?.slice(0,3).map((x:any)=><div className="widget-line" key={x.id}>{x.title}<small>{new Date(x.start_at).toLocaleString()}</small></div>)
       :w.kind==="reminders"?overview?.reminders?.slice(0,3).map((x:any)=><div className="widget-line" key={x.id}>{x.title}<small>{new Date(x.due_at).toLocaleString()}</small></div>)
       :w.kind==="notes"?overview?.notes?.slice(0,3).map((x:any)=><div className="widget-line" key={x.id}>{x.title}<small>{new Date(x.updated_at).toLocaleDateString()}</small></div>)
+      :w.kind==="custom"?<div className="widget-line">{JSON.parse(w.config||"{}").content||"Your custom widget."}</div>
       :<div className="widget-line">Open System for live device information.</div>}
       </article>)}</div>
     <details className="productivity-customise"><summary><Settings2 size={15}/> Customise dashboard</summary><p>Choose which widgets appear. Drag ordering is represented by the position controls.</p>
