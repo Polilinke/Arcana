@@ -52,7 +52,7 @@ DEFAULT_SETTINGS: dict[str, Any] = {
     "local_memory_planning": True,
     "gemini_model": "gemini-3.5-flash-lite",
     "groq_model": "llama-3.3-70b-versatile",
-    "schema_version": 2,
+    "schema_version": 3,
 }
 
 store = None
