@@ -65,7 +65,7 @@ def main() -> int:
     # Optional packages are collected only when the builder explicitly installed
     # them. This keeps the default sidecar small while allowing an opt-in rich build.
     for module in ("sentence_transformers", "torch", "PIL", "pytesseract",
-                   "pypdfium2", "google_auth_oauthlib", "winotify"):
+                   "pypdfium2", "google_auth_oauthlib", "winotify", "winsdk"):
         if importlib.util.find_spec(module) is not None:
             command.extend(["--collect-all", module])
 
