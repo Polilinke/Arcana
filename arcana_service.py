@@ -962,11 +962,13 @@ async def plan_intelligence_task(body: TaskPlanRequest):
     context = context_bundle.get("context", "")
     policy = str(settings.get("cloud_ai_policy", "selective"))
     steps = None
+    used_ai = False
     if assistant is not None and policy in {"always", "selective"} and (
         policy == "always" or any(word in body.task.casefold() for word in ("plan", "organise", "prepare", "research", "coordinate", "schedule"))
     ):
         try:
             steps = await asyncio.to_thread(ai_plan, body.task, context, assistant.provider)
+            used_ai = True
         except Exception:
             steps = None
     if steps is None:
@@ -975,7 +977,7 @@ async def plan_intelligence_task(body: TaskPlanRequest):
         created = await asyncio.to_thread(manager.create, body.task, steps, context)
     except TaskError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
-    mode = "ai" if assistant is not None and policy != "disabled" and steps else "local"
+    mode = "ai" if used_ai else "local"
     return {**created, "memory_context_items": context_bundle.get("item_count", 0),
             "planning_mode": mode, "planner": mode}
 
