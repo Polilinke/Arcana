@@ -261,6 +261,10 @@ def deterministic_plan(task: str, context: str = "") -> list[dict[str, Any]]:
                 break
         if title:
             steps.append({"tool":"productivity.create_todo","title":"Add this item to your local task list","arguments":{"title":title[:180]}})
+    if any(phrase in value for phrase in ("turn wifi on","turn wi-fi on","turn wifi off","turn wi-fi off","enable wifi","disable wifi","turn bluetooth on","turn bluetooth off","enable bluetooth","disable bluetooth")):
+        radio="bluetooth" if "bluetooth" in value else "wifi"
+        enabled=not any(word in value for word in ("off","disable"))
+        steps.append({"tool":"windows.propose_radio_state","title":"Request confirmation to change the "+radio.upper()+" radio","arguments":{"radio":radio,"enabled":"true" if enabled else "false"}})
     if any(phrase in value for phrase in ("list my calendar","show my calendar","upcoming events","what is on my calendar")):
         steps.append({"tool":"productivity.list_calendar","title":"Read upcoming events from your local calendar","arguments":{}})
     if value.startswith(("search my notes for ","find in my notes ","search notes for ")):
