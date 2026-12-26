@@ -109,14 +109,14 @@ export default function TasksPanel() {
           <ol className="task-steps">
             {selected.steps.map(step => {
               const proposal = step.result?.id;
-              const isConfirmation = step.result?.requires_confirmation && !step.result?.confirmed && proposal;
+              const isConfirmation = selected.status !== "cancelled" && step.result?.requires_confirmation && !step.result?.confirmed && proposal;
               return <li key={step.position} className={`task-step ${step.status}`}>
                 <div className="task-step-top"><span>{step.position + 1}. {step.title}</span><small>{step.status}</small></div>
                 {step.error && <p className="task-error">{step.error}</p>}
                 {step.result && <pre>{JSON.stringify(step.result, null, 2)}</pre>}
                 {isConfirmation && <button className="primary-button" disabled={busy}
                   onClick={() => void confirm(selected.id, proposal)}><ShieldCheck size={14}/> Confirm Windows action</button>}
-                {step.result?.requires_user && step.status !== "completed" && <button className="secondary-button"
+                {selected.status !== "cancelled" && step.result?.requires_user && step.status !== "completed" && <button className="secondary-button"
                   onClick={async () => {
                     setBusy(true);
                     try {
