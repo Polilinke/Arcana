@@ -259,3 +259,8 @@ API: `GET /windows/system`, `GET /windows/apps`, `GET /windows/files?q=...`,
 Chat now has a bounded natural-language Windows intent router. It recognises a small set of explicit requests such as checking volume/battery/Wi-Fi/brightness, setting volume or brightness, muting audio, searching common user folders, and opening an installed app or matching file. Changes and launches are converted into one-time, expiring confirmation proposals; nothing is executed from raw model output or arbitrary user text. Requests outside this supported grammar continue to the normal Gemini/Groq conversation path.
 
 This is an initial deterministic action layer, not unrestricted autonomous computer control. App/file matching can be ambiguous, file search remains filename-only, and multi-step planning, broad semantic intent parsing, and physical Windows validation remain future work.
+
+
+### Phase 4 defaults and API usage
+
+Arcana now defaults to **selective cloud reasoning**, **Groq automatic fallback off**, and **local memory enabled for future task planning**. Existing settings are migrated to these defaults when the Phase 4 policy is first introduced. The Settings page exposes these preferences. These preferences do not change ordinary chat: normal AI conversations still use the configured primary provider. The current Windows intent grammar and system controls run locally and do not make a Gemini/Groq request. The cloud policy and memory-planning preference are configuration for the next planner milestone; AI-assisted tool selection and memory-aware multi-step planning are not yet implemented.
