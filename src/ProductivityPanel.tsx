@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState, useRef } from "react";
 import { API, errorText, readJson } from "./service";
-import { CalendarDays, Check, ChevronRight, Clock3, LayoutDashboard, ListTodo, NotebookPen, Plus, Plug, Play, Settings2, Sparkles, Trash2, Calculator, Bell, GripVertical } from "lucide-react";
+import { CalendarDays, Check, ChevronRight, Clock3, LayoutDashboard, ListTodo, NotebookPen, Plus, Plug, Play, Search, Settings2, Sparkles, Trash2, Calculator, Bell, GripVertical } from "lucide-react";
 
 type Tab="Dashboard"|"Tasks"|"Calendar"|"Reminders"|"Notes"|"Routines"|"Plugins"|"Tools";
 const request=async(path:string,init?:RequestInit)=>readJson(await fetch(API+path,{...init,headers:{"content-type":"application/json",...(init?.headers||{})}}));
