@@ -237,14 +237,18 @@ Arcana's Python service listens only on `127.0.0.1:8765`, so these endpoints are
 ## Windows integration (Phase 3)
 
 The **System** workspace provides local system telemetry, Start Menu application discovery,
-filename-only search in common user folders, visible-window controls, and clipboard text tools.
+filename-only search in common user folders, visible-window controls, clipboard tools and hardware controls.
 
-- App launching and window changes require a fresh confirmation and use expiring one-time tokens.
-- File search only matches names; it does not index or read file contents.
-- Clipboard access is off by default and must be enabled for the current app session. It resets when Arcana restarts.
-- System telemetry does not collect process names, command lines, or file contents.
-- Windows integrations are local to the desktop sidecar; unsupported platforms return an unavailable/empty result.
+- **Volume:** read system volume and mute state; set volume or mute/unmute through the Windows audio endpoint.
+- **Brightness:** read and set the built-in display brightness where the monitor exposes the Windows WMI interface. Many external monitors do not.
+- **Wi-Fi and Bluetooth:** report adapter/connection information and open the relevant Windows Settings pages. Windows retains control of radio switching; Arcana does not silently disable network adapters or Bluetooth devices.
+- **Battery and power:** show battery percentage, estimated battery health from the Windows battery report, and the active power plan.
+- **Notifications:** open Windows notification settings to manage permissions, banners and quiet hours. Windows does not provide ordinary desktop apps with general access to read or dismiss other apps' notification history.
+- **Files and folders:** filename search includes matching folders as well as files. Search results can be opened directly after confirmation. Search remains filename-only; file contents are not indexed or read.
+
+App launching, window changes, opening search results and hardware changes use fresh, one-time confirmation tokens. Clipboard access remains off by default and resets when Arcana restarts. System telemetry does not collect process names, command lines or file contents. All controls run locally in the desktop sidecar; unsupported hardware reports an unavailable state rather than pretending a control worked.
 
 API: `GET /windows/system`, `GET /windows/apps`, `GET /windows/files?q=...`,
-`GET /windows/windows`, `POST /windows/actions/propose`,
-`POST /windows/actions/{token}/confirm`, and `/windows/clipboard`.
+`GET /windows/windows`, `GET /windows/controls/status`,
+`POST /windows/actions/propose`, `POST /windows/actions/{token}/confirm`,
+`POST /windows/permissions/clipboard`, and `GET/PUT /windows/clipboard`.
