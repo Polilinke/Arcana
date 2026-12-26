@@ -324,7 +324,9 @@ async def confirm_intelligence_task_action(task_id: str, token: str) -> dict[str
     if task is None:
         raise HTTPException(status_code=404, detail="Task not found.")
     belongs_to_task = any(
-        step.get("result", {}).get("id") == token and step.get("result", {}).get("requires_confirmation")
+        isinstance(step.get("result"), dict)
+        and step["result"].get("id") == token
+        and step["result"].get("requires_confirmation")
         for step in task.get("steps", [])
     )
     if not belongs_to_task:
