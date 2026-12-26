@@ -895,6 +895,96 @@ def _knowledge():
     _brain()
     return _knowledge_library
 
+# Unified task engine: task plans can now read and update the same local
+# productivity database used by the Productivity workspace.
+_task_manager_instance = None
+
+def _task_manager():
+    global _task_manager_instance
+    if store is None:
+        raise HTTPException(status_code=503, detail="Arcana storage is not ready.")
+    if _task_manager_instance is None:
+        from intelligence.task_engine import TaskManager
+        _task_manager_instance = TaskManager(store)
+    return _task_manager_instance
+
+class TaskPlanRequest(BaseModel):
+    task: str = Field(min_length=1, max_length=500)
+
+@app.post("/intelligence/tasks/plan")
+async def plan_intelligence_task(body: TaskPlanRequest):
+    from intelligence.task_engine import deterministic_plan, ai_plan, TaskError
+    from intelligence.memory_context import prepare_task_plan
+    manager = _task_manager()
+    context_bundle = await asyncio.to_thread(
+        prepare_task_plan, body.task, store, bool(settings.get("local_memory_planning", True))
+    )
+    context = context_bundle.get("context", "")
+    policy = str(settings.get("cloud_ai_policy", "selective"))
+    steps = None
+    if assistant is not None and policy == "always":
+        steps = await asyncio.to_thread(ai_plan, body.task, context, assistant.provider)
+    elif assistant is not None and policy == "selective" and any(
+        word in body.task.casefold() for word in ("plan", "organise", "prepare", "research", "coordinate", "schedule")
+    ):
+        try:
+            steps = await asyncio.to_thread(ai_plan, body.task, context, assistant.provider)
+        except Exception:
+            steps = None
+    if steps is None:
+        steps = deterministic_plan(body.task, context)
+    try:
+        created = await asyncio.to_thread(manager.create, body.task, steps, context)
+    except TaskError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    return {**created, "memory_context_items": context_bundle.get("item_count", 0),
+            "planning_mode": "ai" if assistant is not None and steps else "local"}
+
+@app.get("/intelligence/tasks")
+async def list_intelligence_tasks():
+    return {"items": await asyncio.to_thread(_task_manager().list, 50)}
+
+@app.get("/intelligence/tasks/{task_id}")
+async def get_intelligence_task(task_id: str):
+    task = await asyncio.to_thread(_task_manager().get, task_id)
+    if task is None:
+        raise HTTPException(status_code=404, detail="Task not found.")
+    return task
+
+@app.post("/intelligence/tasks/{task_id}/execute")
+async def execute_intelligence_task(task_id: str):
+    from intelligence.task_engine import execute_task, TaskError
+    from windows import integration as windows_integration
+    from windows.api import actions as windows_actions
+    from productivity.api import db as productivity_db
+    try:
+        result = await asyncio.to_thread(
+            execute_task, _task_manager(), task_id, store, windows_integration,
+            windows_actions, _knowledge(), getattr(assistant, "provider", None),
+            bool(settings.get("cloud_document_processing", False)), productivity_db
+        )
+        return result
+    except TaskError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+@app.post("/intelligence/tasks/{task_id}/cancel")
+async def cancel_intelligence_task(task_id: str):
+    return {"cancelled": await asyncio.to_thread(_task_manager().cancel, task_id)}
+
+@app.post("/intelligence/tasks/{task_id}/steps/{position}/complete")
+async def complete_intelligence_task_step(task_id: str, position: int, body: dict[str, Any] | None = None):
+    manager = _task_manager()
+    task = await asyncio.to_thread(manager.get, task_id)
+    if task is None:
+        raise HTTPException(status_code=404, detail="Task not found.")
+    if position < 0 or position >= len(task["steps"]):
+        raise HTTPException(status_code=404, detail="Task step not found.")
+    await asyncio.to_thread(manager.step_state, task_id, position, "completed", result=body or {"completed_by_user": True})
+    updated = await asyncio.to_thread(manager.get, task_id)
+    if all(step["status"] == "completed" for step in updated["steps"]):
+        await asyncio.to_thread(manager.run_state, task_id, "completed")
+    return await asyncio.to_thread(manager.get, task_id)
+
 @app.get("/brain/memories")
 async def brain_memories(q: str = Query(default="", max_length=200), category: str | None = Query(default=None, max_length=30), limit: int = Query(default=200, ge=1, le=500)):
     return await asyncio.to_thread(_brain().list_memories, q, category, limit)
