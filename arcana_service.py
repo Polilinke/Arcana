@@ -339,6 +339,23 @@ async def music_library_overview() -> dict[str, Any]:
     return {"saved": await asyncio.to_thread(library.saved_tracks), "playlists": await asyncio.to_thread(library.playlists)}
 
 
+@app.get("/music/history")
+async def music_history() -> dict[str, Any]:
+    return {"items": await asyncio.to_thread(_library().recent_plays)}
+
+@app.post("/music/history")
+async def record_music_play(track: TrackIn) -> dict[str, bool]:
+    await asyncio.to_thread(_library_call, _library().record_play, track.model_dump())
+    return {"recorded": True}
+
+@app.delete("/music/history")
+async def clear_music_history() -> dict[str, bool]:
+    library = _library()
+    await asyncio.to_thread(library._connection.execute, "DELETE FROM recent_plays")
+    await asyncio.to_thread(library._connection.commit)
+    return {"cleared": True}
+
+
 @app.post("/music/saved")
 async def save_track(track: TrackIn) -> dict[str, bool]:
     library = _library()
