@@ -60,6 +60,12 @@ class VoiceSession:
         with self._lock:
             if self._running:
                 return
+            # Drop events from a previous run (especially its "stopped" event).
+            while True:
+                try:
+                    self._events.get_nowait()
+                except queue.Empty:
+                    break
             self._stop.clear()
             self._ready.clear()
             self._error = ""
