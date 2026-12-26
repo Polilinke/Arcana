@@ -250,10 +250,13 @@ async def startup() -> None:
 
 
 async def shutdown() -> None:
-    global _knowledge_library, music_library, store, assistant, voice_session
+    global _knowledge_library, _knowledge_sources, music_library, store, assistant, voice_session
     if voice_session is not None:
         voice_session.stop()
         voice_session = None
+    if _knowledge_sources is not None:
+        _knowledge_sources.close()
+        _knowledge_sources = None
     if _knowledge_library is not None:
         _knowledge_library.close()
         _knowledge_library = None
@@ -879,6 +882,8 @@ def main() -> None:
 # Phase 1 Brain endpoints: local memory intelligence, conversation recall and document library.
 _brain_intelligence = None
 _knowledge_library = None
+_knowledge_sources = None
+_knowledge_watcher_started = False
 
 def _brain():
     global _brain_intelligence, _knowledge_library
@@ -892,7 +897,23 @@ def _brain():
     return _brain_intelligence
 
 def _knowledge():
+    global _knowledge_sources, _knowledge_watcher_started
     _brain()
+    if _knowledge_sources is None:
+        from memory.knowledge_sources import KnowledgeFolderSources
+        _knowledge_sources = KnowledgeFolderSources(_knowledge_library, DATABASE_FILE)
+    if not _knowledge_watcher_started:
+        def watch_sources():
+            while True:
+                try:
+                    if _knowledge_sources is not None:
+                        _knowledge_sources.scan()
+                except Exception:
+                    pass
+                import time
+                time.sleep(120)
+        threading.Thread(target=watch_sources, name="arcana-knowledge-folder-watcher", daemon=True).start()
+        _knowledge_watcher_started = True
     return _knowledge_library
 
 # Unified task engine: task plans can now read and update the same local
@@ -1071,6 +1092,85 @@ async def delete_knowledge_document(document_id: int): return {"deleted": await 
 @app.get("/knowledge/search")
 async def search_knowledge(q: str = Query(min_length=1, max_length=300), limit: int = Query(default=5, ge=1, le=10)):
     return await asyncio.to_thread(_knowledge().search, q, limit)
+
+@app.get("/knowledge/semantic/status")
+async def semantic_knowledge_status():
+    from intelligence.semantic_knowledge import embedding_status
+    return embedding_status()
+
+@app.get("/knowledge/semantic/search")
+async def semantic_knowledge_search(q: str = Query(min_length=1, max_length=500), limit: int = Query(default=8, ge=1, le=12)):
+    from intelligence.semantic_knowledge import semantic_search
+    try:
+        return {"items": await asyncio.to_thread(semantic_search, _knowledge(), q, limit)}
+    except (ImportError, OSError) as exc:
+        raise HTTPException(status_code=503, detail="The optional local embedding model is not installed or cached. See optional-knowledge-requirements.txt.") from exc
+
+class KnowledgeQuestion(BaseModel):
+    question: str = Field(min_length=2, max_length=1000)
+
+@app.post("/knowledge/answer")
+async def answer_from_knowledge(body: KnowledgeQuestion):
+    from intelligence.semantic_knowledge import grounded_answer
+    if assistant is None:
+        raise HTTPException(status_code=503, detail="Configure an AI provider to ask questions about documents.")
+    try:
+        result = await asyncio.to_thread(grounded_answer, _knowledge(), body.question, assistant.provider)
+        return result
+    except (ImportError, OSError) as exc:
+        raise HTTPException(status_code=503, detail="The optional local embedding model is not installed or cached.") from exc
+    except RuntimeError as exc:
+        raise HTTPException(status_code=502, detail=str(exc)) from exc
+
+@app.get("/knowledge/ocr/status")
+async def knowledge_ocr_status():
+    from intelligence.semantic_knowledge import ocr_status
+    return ocr_status()
+
+@app.post("/knowledge/ocr")
+async def ocr_knowledge_document(file: UploadFile = File(...)):
+    from intelligence.semantic_knowledge import extract_ocr
+    name=Path(file.filename or "scan").name
+    data=await file.read(15*1024*1024+1)
+    if len(data)>15*1024*1024:
+        raise HTTPException(status_code=413, detail="OCR import exceeds the 15 MB limit.")
+    try:
+        segments=await asyncio.to_thread(extract_ocr,name,data)
+        extracted="\n\n".join(f"[{ref}]\n{text}" for text,ref in segments)
+        result=await asyncio.to_thread(_knowledge().add,Path(name).stem+".ocr.txt",extracted.encode("utf-8"))
+        return {**result,"ocr":True,"pages":len(segments)}
+    except ImportError as exc:
+        raise HTTPException(status_code=503, detail="OCR needs the optional Pillow, pytesseract and pypdfium2 packages plus the Tesseract engine.") from exc
+    except (ValueError, OSError) as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+class KnowledgeFolderRequest(BaseModel):
+    path: str = Field(min_length=3, max_length=1000)
+
+@app.get("/knowledge/sources")
+async def list_knowledge_sources():
+    _knowledge()
+    return {"items": await asyncio.to_thread(_knowledge_sources.list)}
+
+@app.post("/knowledge/sources")
+async def add_knowledge_source(body: KnowledgeFolderRequest):
+    _knowledge()
+    try:
+        source=await asyncio.to_thread(_knowledge_sources.add,body.path)
+        scan=await asyncio.to_thread(_knowledge_sources.scan,source["id"])
+        return {"source":source,"scan":scan}
+    except ValueError as exc:
+        raise HTTPException(status_code=422,detail=str(exc)) from exc
+
+@app.post("/knowledge/sources/{source_id}/scan")
+async def scan_knowledge_source(source_id: int):
+    _knowledge()
+    return await asyncio.to_thread(_knowledge_sources.scan,source_id)
+
+@app.delete("/knowledge/sources/{source_id}")
+async def delete_knowledge_source(source_id: int):
+    _knowledge()
+    return {"deleted":await asyncio.to_thread(_knowledge_sources.remove,source_id)}
 
 class ProviderSelection(BaseModel):
     primary: Literal["gemini", "groq"]
