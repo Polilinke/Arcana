@@ -596,3 +596,27 @@ select:focus,input:focus,textarea:focus{outline:none;border-color:var(--accent-b
 .productivity-widget,.productivity-form,.plugin-card,.productivity-item{backdrop-filter:blur(10px) saturate(118%);-webkit-backdrop-filter:blur(10px) saturate(118%)}
 .productivity-widget{background:color-mix(in srgb,var(--surface) 78%,transparent)}
 .productivity-item{background:color-mix(in srgb,var(--surface) 84%,transparent)}
+
+
+/* Advanced capability workspace */
+.advanced-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px;margin-top:16px}
+.advanced-card{min-width:0;display:flex;flex-direction:column;gap:10px}
+.advanced-card h2{display:flex;align-items:center;gap:9px;margin:0;font-size:15px}
+.advanced-card textarea,.advanced-card input,.advanced-card select{width:100%;min-width:0}
+.advanced-status{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:9px 11px;border:1px solid var(--line);border-radius:10px;background:var(--surface2);font-size:12px}
+.advanced-status span{color:var(--accent)}
+.advanced-result{display:flex;flex-direction:column;gap:7px;padding:12px;border:1px solid var(--line);border-radius:12px;background:var(--surface2);font-size:13px;line-height:1.55;overflow-wrap:anywhere}
+.advanced-result p{margin:0;white-space:pre-wrap}
+.advanced-result small{color:var(--textMuted)}
+.advanced-result a{color:var(--accent);font-size:12px}
+.advanced-list{display:flex;flex-direction:column;gap:7px;max-height:220px;overflow:auto}
+.advanced-list>div{display:flex;align-items:center;gap:8px;padding:9px;border:1px solid var(--line);border-radius:10px;min-width:0}
+.advanced-list>div>span{flex:1;min-width:0;overflow-wrap:anywhere;font-size:12px}
+.advanced-list small{display:block;color:var(--textMuted);margin-top:3px}
+.advanced-card details{border-top:1px solid var(--line);padding-top:10px}
+.advanced-card details summary{cursor:pointer;color:var(--textMuted);font-size:12px;margin-bottom:9px}
+.file-pick{position:relative;display:inline-flex;align-items:center;justify-content:center;overflow:hidden;cursor:pointer}
+.file-pick input{position:absolute;inset:0;opacity:0;cursor:pointer}
+.pre-wrap{white-space:pre-wrap}
+.background-info{margin-top:14px}
+@media(max-width:900px){.advanced-grid{grid-template-columns:1fr}}
