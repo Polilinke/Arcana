@@ -311,7 +311,15 @@ async def cancel_intelligence_task(task_id: str) -> dict[str, bool]:
     from intelligence.task_engine import TaskManager
     if store is None:
         raise HTTPException(status_code=503, detail="Arcana's local memory store is not ready.")
-    return {"cancelled": await asyncio.to_thread(TaskManager(store).cancel, task_id)}
+    manager = TaskManager(store)
+    task = await asyncio.to_thread(manager.get, task_id)
+    if task is None:
+        raise HTTPException(status_code=404, detail="Task not found.")
+    for step in task.get("steps", []):
+        result = step.get("result")
+        if isinstance(result, dict) and result.get("requires_confirmation") and not result.get("confirmed") and result.get("id"):
+            actions.cancel(result["id"])
+    return {"cancelled": await asyncio.to_thread(manager.cancel, task_id)}
 
 
 @router.post("/intelligence/tasks/{task_id}/actions/{token}/confirm")
@@ -323,6 +331,8 @@ async def confirm_intelligence_task_action(task_id: str, token: str) -> dict[str
     task = await asyncio.to_thread(TaskManager(store).get, task_id)
     if task is None:
         raise HTTPException(status_code=404, detail="Task not found.")
+    if task.get("status") == "cancelled":
+        raise HTTPException(status_code=409, detail="This task was cancelled.")
     belongs_to_task = any(
         isinstance(step.get("result"), dict)
         and step["result"].get("id") == token
