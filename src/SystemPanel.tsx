@@ -177,7 +177,7 @@ export default function SystemPanel() {
       </div>
       <div className="settings-card integration-control-card">
         <div><strong><Battery size={16}/> Battery health</strong><p>{controls?.battery_health?.available ? `${controls.battery_health.health_percent}% estimated capacity health` : (controls?.battery_health?.reason || "Battery report unavailable")}</p>
-          {controls?.battery_health?.available && <small>Full charge: {bytes((controls.battery_health.full_charge_capacity_mwh || 0) * 1000)} · Design: {bytes((controls.battery_health.design_capacity_mwh || 0) * 1000)}</small>}
+          {controls?.battery_health?.available && <small>Full charge: {((controls.battery_health.full_charge_capacity_mwh || 0) / 1000).toFixed(1)} Wh · Design: {((controls.battery_health.design_capacity_mwh || 0) / 1000).toFixed(1)} Wh</small>}
         </div>
         <div><strong><Gauge size={16}/> Power plan</strong><p>{controls?.power_plan?.name || "Unavailable"}</p></div>
         <button className="secondary-button" onClick={() => void confirmWindowsAction({ kind: "system_action", action: "open_battery_settings" })}>Open battery settings</button>
