@@ -233,6 +233,29 @@ export default function App() {
 
   // Shows Arcana's reply as it streams, then replaces the live text with the saved messages (which carry IDs).
   async function runTurn(body: Record<string, unknown>) {
+    const spokenOrTyped = String(body.text || "").trim();
+    const playMatch = spokenOrTyped.match(/^(?:play|put on) (?:music|song)?\s*(.+)$/i);
+    const searchMatch = spokenOrTyped.match(/^search music for (.+)$/i);
+    if (/^(pause|stop) music$/i.test(spokenOrTyped)) {
+      window.dispatchEvent(new CustomEvent("arcana:music", { detail: { action: "pause" } }));
+      setMessages(current => [...current, { role: "arcana", text: "Pausing music." }]);
+      return;
+    }
+    if (/^(next|skip)( song| track)?$/i.test(spokenOrTyped)) {
+      window.dispatchEvent(new CustomEvent("arcana:music", { detail: { action: "next" } }));
+      setMessages(current => [...current, { role: "arcana", text: "Skipping to the next track." }]);
+      return;
+    }
+    if (playMatch && playMatch[1].trim()) {
+      window.dispatchEvent(new CustomEvent("arcana:music", { detail: { action: "play", query: playMatch[1].trim() } }));
+      setMessages(current => [...current, { role: "arcana", text: `Searching for “${playMatch[1].trim()}” in Music.` }]);
+      return;
+    }
+    if (searchMatch && searchMatch[1].trim()) {
+      window.dispatchEvent(new CustomEvent("arcana:music", { detail: { action: "search", query: searchMatch[1].trim() } }));
+      setMessages(current => [...current, { role: "arcana", text: `Searching Music for “${searchMatch[1].trim()}”.` }]);
+      return;
+    }
     setBusy(true);
     setMessages(current => [...current, { role: "arcana", text: "", streaming: true }]);
     try {
