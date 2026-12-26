@@ -52,3 +52,43 @@ def test_task_length_is_bounded():
             prepare_task_plan("x" * 501, store)
     finally:
         store.close()
+
+
+def test_expired_memories_are_excluded():
+    from memory.intelligence import MemoryIntelligence
+
+    store = make_store()
+    try:
+        intelligence = MemoryIntelligence(store)
+        with store._lock:
+            memory_id = store.connection.execute(
+                "SELECT id FROM memories WHERE content LIKE '%Arcana%'"
+            ).fetchone()["id"]
+        intelligence.enrich(memory_id, expires_at="2000-01-01T00:00:00+00:00")
+        result = prepare_task_plan("Improve the Arcana repository workflow", store)
+        assert all(item["id"] != memory_id for item in result["memories"])
+    finally:
+        store.close()
+
+
+def test_retrieves_relevant_prior_conversations_and_summaries():
+    from memory.intelligence import MemoryIntelligence
+
+    store = make_store()
+    try:
+        conversation_id = store.create_conversation("Arcana planning")
+        store.add_message(
+            "user",
+            "We decided Arcana should use local memory for task planning.",
+            conversation_id,
+        )
+        MemoryIntelligence(store).save_summary(
+            conversation_id,
+            "Arcana task planning should retrieve local memory context.",
+            1,
+        )
+        result = prepare_task_plan("Arcana task planning", store)
+        assert result["conversations"]
+        assert result["summaries"]
+    finally:
+        store.close()
