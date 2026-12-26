@@ -231,6 +231,10 @@ async def startup() -> None:
 
 
 async def shutdown() -> None:
+    if _knowledge_library is not None:
+        _knowledge_library.close()
+    if music_library is not None:
+        music_library.close()
     if store is not None:
         store.close()
 
