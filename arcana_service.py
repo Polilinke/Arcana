@@ -247,6 +247,11 @@ async def startup() -> None:
             assistant.auto_memory = bool(settings.get('auto_memory', True))
         except ValueError:
             assistant = None
+    try:
+        from productivity.api import set_ai_provider
+        set_ai_provider(getattr(assistant, "provider", None))
+    except Exception:
+        pass
     # Start the opt-in local knowledge-folder watcher on every service launch.
     try:
         _knowledge()
