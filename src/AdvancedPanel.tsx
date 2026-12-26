@@ -25,6 +25,8 @@ export default function AdvancedPanel() {
   const [editingDoc,setEditingDoc]=useState<string|null>(null);
   const [folder,setFolder]=useState("");
   const [question,setQuestion]=useState("");
+  const [memoryQuery,setMemoryQuery]=useState("");
+  const [memoryResults,setMemoryResults]=useState<any[]>([]);
   const [answer,setAnswer]=useState<any>(null);
   const [researchQuery,setResearchQuery]=useState("");
   const [report,setReport]=useState<any>(null);
@@ -67,6 +69,10 @@ export default function AdvancedPanel() {
   async function askDocuments() {
     const result=await run("Document answer generated.",()=>call("/knowledge/answer",post({question})));
     if(result)setAnswer(result);
+  }
+  async function searchSemanticMemory() {
+    const result=await run("Semantic memory search complete.",()=>call("/memories/semantic?q="+encodeURIComponent(memoryQuery)));
+    if(result)setMemoryResults(result.items||[]);
   }
   async function research() {
     const result=await run("Research report generated.",()=>call("/productivity/research/report",post({query:researchQuery})));
@@ -144,6 +150,14 @@ export default function AdvancedPanel() {
         <textarea rows={3} value={question} onChange={e=>setQuestion(e.target.value)} placeholder="Ask a question across your imported documents…"/>
         <button className="primary-button" disabled={busy||!question.trim()} onClick={()=>void askDocuments()}>Ask knowledge library</button>
         {answer&&<div className="advanced-result"><strong>Answer</strong><p>{answer.answer}</p><strong>Sources</strong>{(answer.citations||[]).map((c:any)=><small key={c.number}>[{c.number}] {c.citation}</small>)}</div>}
+      </article>
+
+      <article className="settings-card advanced-card">
+        <h2><Brain size={18}/> Semantic memory search</h2>
+        <p className="muted small">Search saved memories by meaning using the optional local embedding model. No memory text is sent for indexing.</p>
+        <input value={memoryQuery} onChange={e=>setMemoryQuery(e.target.value)} placeholder="Search saved memories…"/>
+        <button className="primary-button" disabled={busy||!memoryQuery.trim()||!semantic?.available} onClick={()=>void searchSemanticMemory()}>Search memories</button>
+        {memoryResults.map((x:any)=><div className="advanced-result" key={x.id}><strong>{x.content}</strong><small>{x.source} · similarity {x.score}</small></div>)}
       </article>
 
       <article className="settings-card advanced-card">
