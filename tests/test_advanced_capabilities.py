@@ -62,3 +62,44 @@ def test_plugin_permissions_cannot_be_granted_without_user_approval(tmp_path):
             grant(store,"example.notes",True,["calendar.write"])
     finally:
         store.close()
+
+
+def test_task_engine_can_create_a_productivity_task(tmp_path):
+    from memory.store import MemoryStore
+    from intelligence.task_engine import TaskManager, execute_task
+    memory=MemoryStore(":memory:")
+    productivity=ProductivityStore(tmp_path/"productivity.db")
+    class Windows: pass
+    class Actions: pass
+    try:
+        manager=TaskManager(memory)
+        task=manager.create("Add biology revision",[
+            {"tool":"productivity.create_todo","title":"Create a biology task","arguments":{"title":"Revise biology"}}
+        ])
+        result=execute_task(manager,task["id"],memory,Windows(),Actions(),productivity=productivity)
+        assert result["status"]=="completed"
+        assert productivity.one("SELECT title FROM todos")["title"]=="Revise biology"
+    finally:
+        productivity.close()
+        memory.close()
+
+
+def test_task_engine_respects_disabled_productivity_plugin(tmp_path):
+    from memory.store import MemoryStore
+    from intelligence.task_engine import TaskManager, execute_task
+    memory=MemoryStore(":memory:")
+    productivity=ProductivityStore(tmp_path/"productivity.db")
+    productivity.write("UPDATE plugins SET enabled=0 WHERE id='tasks.local'")
+    class Windows: pass
+    class Actions: pass
+    try:
+        manager=TaskManager(memory)
+        task=manager.create("Add biology revision",[
+            {"tool":"productivity.create_todo","title":"Create a biology task","arguments":{"title":"Revise biology"}}
+        ])
+        result=execute_task(manager,task["id"],memory,Windows(),Actions(),productivity=productivity)
+        assert result["status"]=="failed"
+        assert "disabled" in result["steps"][0]["error"]
+    finally:
+        productivity.close()
+        memory.close()
