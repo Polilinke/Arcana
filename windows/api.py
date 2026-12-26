@@ -202,3 +202,27 @@ async def route_intelligence_intent(body: dict[str, Any]) -> dict[str, Any]:
         return {"matched": True, "type": "action", **proposal, "label": intent.summary,
                 "description": intent.summary + " Continue?"}
     return {"matched": False}
+
+
+class TaskPlanRequest(BaseModel):
+    task: str = Field(min_length=1, max_length=500)
+
+
+@router.post("/intelligence/plan/prepare")
+async def prepare_intelligence_plan(body: TaskPlanRequest) -> dict[str, Any]:
+    """Retrieve task-relevant local memories before a planner constructs its steps."""
+    from arcana_service import settings, store
+
+    if store is None:
+        raise HTTPException(status_code=503, detail="Arcana's local memory store is not ready.")
+    from intelligence.memory_context import prepare_task_plan
+
+    try:
+        return await asyncio.to_thread(
+            prepare_task_plan,
+            body.task,
+            store,
+            bool(settings.get("local_memory_planning", True)),
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
