@@ -84,3 +84,35 @@ def test_cancelled_task_does_not_execute_pending_steps():
         assert result["steps"][0]["status"] == "cancelled"
     finally:
         store.close()
+
+
+
+def test_open_proposal_requires_path_discovered_by_prior_search():
+    store = make_store()
+    try:
+        manager = TaskManager(store)
+        plan = [
+            {"tool": "windows.propose_open_path", "title": "Open guessed file", "arguments": {"path": "C:/secret.txt"}}
+        ]
+        task = manager.create("Open a file", plan)
+        result = execute_task(manager, task["id"], store, FakeWindows(), FakeActions())
+        assert result["status"] == "failed"
+        assert "earlier file-search" in result["steps"][0]["error"]
+    finally:
+        store.close()
+
+
+def test_manual_steps_wait_for_user_completion():
+    store = make_store()
+    try:
+        manager = TaskManager(store)
+        plan = [{"tool": "task.manual_step", "title": "Summarise the document", "arguments": {"instruction": "Open the PDF and summarise it manually."}}]
+        task = manager.create("Summarise my PDF", plan)
+        result = execute_task(manager, task["id"], store, FakeWindows(), FakeActions())
+        assert result["status"] == "needs_input"
+        assert result["steps"][0]["result"]["requires_user"] is True
+        completed = manager.complete_manual_step(task["id"], 0)
+        assert completed["status"] == "completed"
+        assert completed["steps"][0]["status"] == "completed"
+    finally:
+        store.close()
