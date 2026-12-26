@@ -274,7 +274,17 @@ def add_event(body:EventIn):
 @router.delete("/calendar/{ident}")
 def delete_event(ident:str):
     _require_enabled("calendar.local")
-    db.write("DELETE FROM events WHERE id=?",(ident,)); return {"deleted":True}
+    event=db.one("SELECT * FROM events WHERE id=?",(ident,))
+    if event and event.get("google_event_id"):
+        plugin=db.one("SELECT enabled FROM plugins WHERE id='calendar.google'")
+        if plugin and plugin["enabled"] and _google().token_file.is_file():
+            from productivity.google_calendar import GoogleCalendarError
+            try:
+                _google()._request("DELETE","https://www.googleapis.com/calendar/v3/calendars/primary/events/"+event["google_event_id"])
+            except GoogleCalendarError as exc:
+                raise HTTPException(502,"Google Calendar could not delete the linked event: "+str(exc)) from exc
+    db.write("DELETE FROM events WHERE id=?",(ident,))
+    return {"deleted":True}
 
 @router.get("/reminders")
 def reminders():
