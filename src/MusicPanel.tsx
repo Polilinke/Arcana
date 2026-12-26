@@ -274,6 +274,7 @@ export default function MusicPanel() {
   function chooseFile(file: File | undefined) {
     if (!file) return;
     stopAll();
+    setNow(null);
     try {
       equalizer.loadFile(file);
       setLocalName(file.name);
