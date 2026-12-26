@@ -111,7 +111,8 @@ export default function AdvancedPanel() {
   }
   async function saveDocument() {
     const payload={title:docTitle,content:docContent,format:docFormat};
-    const result=await run(editingDoc?"Document updated in Documents/Arcana.":"Document created in Documents/Arcana.",()=>call(editingDoc?"/productivity/documents/"+editingDoc:"/productivity/documents",post(payload).method==="POST"?{...post(payload),method:editingDoc?"PUT":"POST"}:{}));
+    const init={...post(payload),method:editingDoc?"PUT":"POST"};
+    const result=await run(editingDoc?"Document updated in Documents/Arcana.":"Document created in Documents/Arcana.",()=>call(editingDoc?"/productivity/documents/"+editingDoc:"/productivity/documents",init));
     if(result){setEditingDoc(null);setDocTitle("");setDocContent("");await refresh();}
   }
   async function editDocument(id:string) {
