@@ -260,10 +260,14 @@ async def startup() -> None:
 
 
 async def shutdown() -> None:
-    global _knowledge_library, _knowledge_sources, _knowledge_watcher_started, _brain_intelligence, _task_manager_instance, music_library, store, assistant, voice_session
+    global _knowledge_library, _knowledge_sources, _knowledge_watcher_started, _knowledge_watcher_stop, _knowledge_watcher_thread, _brain_intelligence, _task_manager_instance, music_library, store, assistant, voice_session
     if voice_session is not None:
         voice_session.stop()
         voice_session = None
+    _knowledge_watcher_stop.set()
+    if _knowledge_watcher_thread is not None:
+        _knowledge_watcher_thread.join(timeout=2)
+        _knowledge_watcher_thread = None
     if _knowledge_sources is not None:
         _knowledge_sources.close()
         _knowledge_sources = None
@@ -907,6 +911,8 @@ _brain_intelligence = None
 _knowledge_library = None
 _knowledge_sources = None
 _knowledge_watcher_started = False
+_knowledge_watcher_stop = threading.Event()
+_knowledge_watcher_thread = None
 
 def _brain():
     global _brain_intelligence, _knowledge_library
@@ -920,22 +926,23 @@ def _brain():
     return _brain_intelligence
 
 def _knowledge():
-    global _knowledge_sources, _knowledge_watcher_started
+    global _knowledge_sources, _knowledge_watcher_started, _knowledge_watcher_stop, _knowledge_watcher_thread
     _brain()
     if _knowledge_sources is None:
         from memory.knowledge_sources import KnowledgeFolderSources
         _knowledge_sources = KnowledgeFolderSources(_knowledge_library, DATABASE_FILE)
     if not _knowledge_watcher_started:
+        _knowledge_watcher_stop.clear()
         def watch_sources():
-            while True:
+            while not _knowledge_watcher_stop.wait(120):
                 try:
-                    if _knowledge_sources is not None:
-                        _knowledge_sources.scan()
+                    sources=_knowledge_sources
+                    if sources is not None:
+                        sources.scan()
                 except Exception:
                     pass
-                import time
-                time.sleep(120)
-        threading.Thread(target=watch_sources, name="arcana-knowledge-folder-watcher", daemon=True).start()
+        _knowledge_watcher_thread=threading.Thread(target=watch_sources,name="arcana-knowledge-folder-watcher",daemon=True)
+        _knowledge_watcher_thread.start()
         _knowledge_watcher_started = True
     return _knowledge_library
 
