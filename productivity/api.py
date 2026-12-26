@@ -3,6 +3,7 @@ from __future__ import annotations
 import ast, math, operator, json, threading, time
 from datetime import datetime, timezone
 from typing import Any, Literal
+from datetime import datetime
 from fastapi import APIRouter, HTTPException, Query
 from pydantic import BaseModel, Field
 from productivity.store import ProductivityStore, now_iso, new_id
@@ -162,7 +163,9 @@ def run_routine(ident:str):
     return {"run_id":run_id,"routine":routine["name"],"results":results}
 @router.post("/routines/{ident}/schedule")
 def schedule_routine(ident:str,body:ScheduleIn):
-    if not db.one("SELECT id FROM routines WHERE id=? AND enabled=1",(ident,)): raise HTTPException(404,"Routine not found or disabled.")
+    routine=db.one("SELECT * FROM routines WHERE id=? AND enabled=1",(ident,))
+    if not routine: raise HTTPException(404,"Routine not found or disabled.")
+    if any(step["action"]!="create_todo" for step in json.loads(routine["steps"])): raise HTTPException(409,"Only routines that create local tasks can currently be scheduled; UI actions require an active window.")
     try: datetime.fromisoformat(body.run_at.replace("Z","+00:00"))
     except ValueError as exc: raise HTTPException(422,"Enter a valid ISO date and time.") from exc
     sid=new_id(); db.write("INSERT INTO routine_schedules VALUES(?,?,?,?,?)",(sid,ident,body.run_at,"scheduled",now_iso()))
