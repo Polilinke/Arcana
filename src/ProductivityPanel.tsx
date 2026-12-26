@@ -49,7 +49,8 @@ export default function ProductivityPanel(){
  async function calculate(){try{setCalcResult(await request("/productivity/calculate?expression="+encodeURIComponent(calc)));}catch(e){setCalcResult({error:errorText(e)});}}
  async function translate(){setBusy(true);try{const data=await request("/productivity/translate",send("POST",{text:translateText,target_language:language}));setTranslation(data.translation);setMessage("Translation complete. Text was sent to your configured AI provider.");}catch(e){setMessage(errorText(e));}finally{setBusy(false);}}
  async function searchWeb(){setBusy(true);try{const data=await request("/productivity/search?query="+encodeURIComponent(researchQuery));setResearchResults(data.items||[]);setMessage("Search results loaded from "+data.provider+".");}catch(e){setMessage(errorText(e));}finally{setBusy(false);}}
- async function scheduleRoutine(id:string){await act(()=>request("/productivity/routines/"+id+"/schedule",send("POST",{run_at:new Date(due).toISOString()})),"Routine scheduled.");}\n const heading=tab==="Dashboard"?"Your day, at a glance":tab==="Tools"?"Quick tools":tab;
+ async function scheduleRoutine(id:string){await act(()=>request("/productivity/routines/"+id+"/schedule",send("POST",{run_at:new Date(due).toISOString()})),"Routine scheduled.");}
+ const heading=tab==="Dashboard"?"Your day, at a glance":tab==="Tools"?"Quick tools":tab;
  return <section className="content-page productivity-page">
   <div className="page-title"><div><span className="eyebrow">ARCANA WORKSPACE</span><h1>{heading}</h1><p>Your personal workspace. Local data stays on this device unless you connect an external provider.</p></div>
    <button className="secondary-button" onClick={()=>void refresh()}><Clock3 size={15}/> Refresh</button></div>
