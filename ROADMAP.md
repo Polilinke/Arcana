@@ -123,8 +123,27 @@ Status key: ✅ done · 🔨 in progress · ⏳ planned · 💭 idea
 - [x] Pause/resume after failed steps and cancel pending tasks
 - [x] Tasks workspace for creating, reviewing, running and cancelling plans
 - [x] Bind confirmation tokens to the task that created them
-- [ ] Expand registry to document-content search/summarisation and safe file creation
-- [ ] Integrate music and knowledge-library tools into multi-step workflows
+- [x] Add registered knowledge-library search, document reading and document summarisation tools to task execution
+- [x] Preserve page, line and table source references in imported document passages
+- [x] Add bounded local extractive summaries and optional provider-assisted summaries
+- [x] Keep cloud document processing off by default with a separate explicit privacy setting
+- [x] Add PDF, DOCX, TXT, Markdown, CSV and LOG extraction to the local knowledge library
+- [ ] Safe file creation with previews, explicit destination selection and overwrite protection
+- [ ] Integrate music tools into multi-step workflows
 - [ ] Durable execution across application restarts while a step is actively running
 - [ ] Per-step undo/rollback where the underlying Windows operation supports it
 - [ ] End-to-end tests on physical Windows hardware and provider-enabled runs
+
+
+## Phase 6 — Deep Knowledge Intelligence (planned)
+
+- [ ] Hybrid lexical + local embedding retrieval and reranking
+- [ ] Grounded question answering across multiple documents with page/section citations
+- [ ] Cross-document summaries, comparisons and contradiction detection
+- [ ] Local OCR for scanned PDFs and image-based pages
+- [ ] Improved extraction of tables, headings, formulas and layout
+- [ ] Additional lightweight office-format support
+- [ ] Incremental re-indexing, version detection and robust derived-data deletion
+- [ ] Knowledge collections, tags and filters exposed to the task planner
+- [ ] Voice-driven research and follow-up tasks over the local library
+- [ ] Physical Windows testing for large documents, low-memory systems and provider-enabled summaries
