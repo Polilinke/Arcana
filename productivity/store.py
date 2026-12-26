@@ -15,7 +15,8 @@ BUILTIN_PLUGINS = [
     {"id":"reminders.local","name":"Reminders","category":"automation","description":"Scheduled reminders while Arcana is running.","enabled":True,"provider":"local"},
     {"id":"routines.local","name":"Routines","category":"automation","description":"Reusable, permission-aware sequences of supported actions.","enabled":True,"provider":"local"},
     {"id":"music.arcana","name":"Arcana Music","category":"entertainment","description":"Connect routines to the existing music workspace.","enabled":True,"provider":"internal"},
-    {"id":"web.search","name":"Web Search","category":"research","description":"Provider slot for a configured search integration.","enabled":False,"provider":"external"},
+    {"id":"web.search","name":"Web Search","category":"research","description":"DuckDuckGo search with optional AI summaries.","enabled":True,"provider":"external"},
+    {"id":"translation.ai","name":"AI Translation","category":"productivity","description":"Translate text using your configured AI provider.","enabled":True,"provider":"ai"},
     {"id":"calendar.google","name":"Google Calendar","category":"calendar","description":"Connect an authorised Google Calendar account to sync events.","enabled":False,"provider":"connector"},
 ]
 
