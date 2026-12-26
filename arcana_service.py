@@ -159,7 +159,13 @@ def _read_settings() -> dict[str, Any]:
                 merged["voice_enabled"] = True
                 if merged.get("voice_profile") in ("British Female", "British"):
                     merged["voice_profile"] = "British Male"
-            merged["schema_version"] = 2
+            # Phase 4 defaults: local-first routing, selective cloud reasoning,
+            # no automatic provider fallback, and local memory available to planning.
+            if "cloud_ai_policy" not in value:
+                merged["cloud_ai_policy"] = "selective"
+                merged["fallback_enabled"] = False
+                merged["local_memory_planning"] = True
+            merged["schema_version"] = 3
             return merged
     except (OSError, ValueError):
         pass
@@ -230,7 +236,7 @@ async def startup() -> None:
         if preferred == 'gemini' and not api_key and groq_key: preferred = 'groq'
         if preferred == 'groq' and not groq_key and api_key: preferred = 'gemini'
         try:
-            provider = build_provider_router(preferred, bool(settings.get('fallback_enabled', True)),
+            provider = build_provider_router(preferred, bool(settings.get('fallback_enabled', False)),
                 str(settings.get('gemini_model') or ''), str(settings.get('groq_model') or ''))
             provider.response_style = str(settings.get('response_style', 'Balanced'))
             assistant = Jarvis(provider, store)
@@ -464,7 +470,7 @@ async def ai_provider_status() -> dict[str, Any]:
         ],
         "routing": assistant.provider.status() if assistant is not None and hasattr(assistant.provider, "status") else None,
         "primary": getattr(assistant.provider, "primary_name", "gemini") if assistant is not None else settings.get("primary_provider", "gemini"),
-        "fallback_enabled": bool(getattr(assistant.provider, "fallback", None)) if assistant is not None else bool(settings.get("fallback_enabled", True)),
+        "fallback_enabled": bool(getattr(assistant.provider, "fallback", None)) if assistant is not None else bool(settings.get("fallback_enabled", False)),
         "models": {"gemini": settings.get("gemini_model"), "groq": settings.get("groq_model")},
     }
 
