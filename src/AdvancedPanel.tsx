@@ -203,7 +203,7 @@ export default function AdvancedPanel() {
         <select value={triggerKind} onChange={e=>{setTriggerKind(e.target.value);setTriggerValue(e.target.value==="app_running"?"notepad.exe":e.target.value==="battery_below"?"25":"15");}}>
           <option value="app_running">When an app is running</option><option value="headphones_connected">When headphones connect</option><option value="network_connected">When network connects</option><option value="battery_below">When battery falls below %</option><option value="idle_minutes">After inactivity (minutes)</option>
         </select>
-        {triggerKind!=="headphones_connected"&&triggerKind!=="network_connected"&&<input value={triggerValue} onChange={e=>setTriggerValue(e.target.value)} placeholder={triggerKind==="app_running"?"Process name":triggerKind==="battery_below"?"Battery percentage":"Idle minutes"}/>}
+        {triggerKind!=="headphones_connected"&&triggerKind!=="network_connected"&&<input type={triggerKind==="app_running"?"text":"number"} min={triggerKind==="battery_below"?5:1} max={triggerKind==="battery_below"?95:240} step={1} value={triggerValue} onChange={e=>setTriggerValue(e.target.value)} placeholder={triggerKind==="app_running"?"Process name":triggerKind==="battery_below"?"Battery percentage":"Idle minutes"}/>}
         <button className="primary-button" disabled={busy||!routineId} onClick={()=>void createTrigger()}>Add trigger</button>
         <div className="advanced-list">{triggers.map((x:any)=><div key={x.id}><span>{x.kind}<small>{x.config}</small></span><button className="icon-button danger-hover" onClick={()=>void run("Trigger removed.",()=>call("/productivity/triggers/"+x.id,{method:"DELETE"})).then(refresh)}>×</button></div>)}</div>
       </article>
