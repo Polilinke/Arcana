@@ -323,6 +323,12 @@ async def confirm_intelligence_task_action(task_id: str, token: str) -> dict[str
     task = await asyncio.to_thread(TaskManager(store).get, task_id)
     if task is None:
         raise HTTPException(status_code=404, detail="Task not found.")
+    belongs_to_task = any(
+        step.get("result", {}).get("id") == token and step.get("result", {}).get("requires_confirmation")
+        for step in task.get("steps", [])
+    )
+    if not belongs_to_task:
+        raise HTTPException(status_code=403, detail="That confirmation does not belong to this task.")
     try:
         message = await asyncio.to_thread(actions.confirm, token)
         return {"confirmed": True, "message": message}
