@@ -454,8 +454,8 @@ def _gemini_setup_message() -> str:
         places = "\n".join(f"  {path}" for path in env_report.get("checked", [])[:3])
         return ("No .env file was found. Create a file named exactly .env (not .env.txt) in one of these folders:\n"
                 + places + "\nThen restart Arcana.")
-    return ("A .env file was found, but GEMINI_API_KEY is empty or missing. Open it, add GEMINI_API_KEY=your_key, "
-            "save, and restart Arcana. Found: " + found[0])
+    return ("A .env file was found, but neither GEMINI_API_KEY nor GROQ_API_KEY is configured. "
+            "Add at least one provider key, save, and restart Arcana. Found: " + found[0])
 
 
 @app.get("/conversations")
@@ -711,8 +711,8 @@ async def key_status() -> dict[str, Any]:
     def describe(name: str) -> dict[str, Any]:
         value = os.getenv(name, "").strip()
         return {"configured": bool(value), "hint": value[-4:] if len(value) >= 8 else ""}
-    return {"gemini": describe("GEMINI_API_KEY"), "youtube": describe("YOUTUBE_API_KEY"),
-            "env_files_found": env_report.get("found", [])}
+    return {"gemini": describe("GEMINI_API_KEY"), "groq": describe("GROQ_API_KEY"),
+            "youtube": describe("YOUTUBE_API_KEY"), "env_files_found": env_report.get("found", [])}
 
 
 @app.get("/export")

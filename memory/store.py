@@ -267,7 +267,7 @@ class MemoryStore:
             lowered = content.lower()
             content_terms = set(re.findall(r"[a-z0-9]+", lowered))
             tag_terms = set(re.findall(r"[a-z0-9]+", " ".join(tag_values)))
-            phrase_hit = phrase in lowered
+            phrase_hit = bool(re.search(r"(?<![a-z0-9])" + re.escape(phrase) + r"(?![a-z0-9])", lowered))
             content_hits = sum(term in content_terms for term in terms)
             tag_hits = sum(term in tag_terms for term in terms)
             score = (100 if phrase_hit else 0) + content_hits * 5 + tag_hits * 3

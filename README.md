@@ -1,6 +1,6 @@
 # Arcana
 
-Arcana is a Windows desktop assistant with a React interface hosted by Tauri 2 and a local Python service for Gemini chat, on-device speech recognition, conversation history, and persistent memory.
+Arcana is a Windows desktop assistant with a React interface hosted by Tauri 2 and a local Python service for AI chat, on-device speech recognition, conversation history, and persistent memory. Gemini is the default chat provider; an optional Groq key enables automatic fallback or Groq-only operation.
 
 The Tauri interface uses a unified chat workspace with a macOS-inspired animated top dock, local conversation history, saved memories, accent-colour customisation, microphone input, and selectable British male / Russian male Windows speech voices.
 
@@ -24,11 +24,14 @@ python -m pip install -r requirements-tauri.txt
 npm install
 ```
 
-Create your private `.env` file by copying `.env.example` and replacing the placeholder with your own Gemini API key:
+Create your private `.env` file by copying `.env.example`. Add at least one chat provider key:
 
 ```text
-GEMINI_API_KEY=your_key_here
+GEMINI_API_KEY=your_gemini_key
+GROQ_API_KEY=your_groq_key
 ```
+
+Gemini is tried first when both are configured. Groq is used if Gemini fails before streaming any answer text. If only Groq is configured, Arcana uses Groq directly. Model names can be overridden with `GEMINI_MODEL` and `GROQ_MODEL`.
 
 Never commit `.env` or share its contents. If a key was ever committed to a repository, revoke/rotate it in the provider dashboard.
 
@@ -60,7 +63,8 @@ Tauri stores the local database and settings in its application-data directory r
 
 The local service binds only to `127.0.0.1:8765` and exposes:
 
-- `GET /health` — service and provider readiness
+- `GET /health` — service readiness
+- `GET /ai/providers` — configured AI providers and fallback routing status
 - `GET /conversations`, `POST /conversations` — list and create separate chats
 - `GET /conversations/{id}/messages` — load one chat
 - `PATCH /conversations/{id}`, `DELETE /conversations/{id}` — rename or delete a chat
