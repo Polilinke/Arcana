@@ -34,6 +34,7 @@ export default function MusicPanel() {
 
   const equalizer = useMemo(() => new Equalizer(), []);
   const audiusAudio = useRef<HTMLAudioElement | null>(null);
+  const youtubeFrameRef = useRef<HTMLIFrameElement | null>(null);
   const audioContextRef = useRef<AudioContext | null>(null);
   const analyserRef = useRef<AnalyserNode | null>(null);
   const visualizerRef = useRef<HTMLCanvasElement | null>(null);
@@ -43,17 +44,36 @@ export default function MusicPanel() {
   const playNextRef = useRef<() => void>(() => undefined);
   queueRef.current = queue;
 
+  function youtubeCommand(command:string) {
+    youtubeFrameRef.current?.contentWindow?.postMessage(JSON.stringify({event:"command",func:command,args:[]}),"*");
+  }
+
   useEffect(() => {
-    if (!now || !("mediaSession" in navigator) || typeof MediaMetadata === "undefined") return;
-    navigator.mediaSession.metadata = new MediaMetadata({ title: now.title, artist: now.artist, album: "Arcana Music",
-      artwork: now.thumbnail ? [{ src: now.thumbnail, sizes: "96x96", type: "image/jpeg" }] : [] });
+    if (!("mediaSession" in navigator)) return;
+    if (typeof MediaMetadata !== "undefined") {
+      navigator.mediaSession.metadata = now
+        ? new MediaMetadata({title:now.title,artist:now.artist,album:"Arcana Music",artwork:now.thumbnail?[{src:now.thumbnail,sizes:"96x96",type:"image/jpeg"}]:[]})
+        : localName ? new MediaMetadata({title:localName,artist:"Local audio",album:"Arcana Music"}) : null;
+    }
     try {
       navigator.mediaSession.setActionHandler("nexttrack", () => playNextRef.current());
-      navigator.mediaSession.setActionHandler("pause", () => { audiusAudio.current?.pause(); setAudiusPlaying(false); setYoutubeId(null); });
-      navigator.mediaSession.setActionHandler("play", () => { if (now.source === "audius") void audiusAudio.current?.play().then(()=>setAudiusPlaying(true)); });
+      navigator.mediaSession.setActionHandler("pause", () => {
+        audiusAudio.current?.pause();setAudiusPlaying(false);equalizer.pause();setLocalPlaying(false);
+        if(now?.source==="youtube")youtubeCommand("pauseVideo");
+      });
+      navigator.mediaSession.setActionHandler("play", () => {
+        if(now?.source==="audius")void audiusAudio.current?.play().then(()=>setAudiusPlaying(true));
+        else if(now?.source==="youtube")youtubeCommand("playVideo");
+        else if(localName)void equalizer.element.play().then(()=>setLocalPlaying(true)).catch(()=>undefined);
+      });
+      navigator.mediaSession.setActionHandler("seekto", (details) => {
+        if(details.seekTime===undefined)return;
+        if(now?.source==="audius"&&audiusAudio.current)audiusAudio.current.currentTime=details.seekTime;
+        else if(localName)equalizer.element.currentTime=details.seekTime;
+      });
     } catch { /* Media Session actions vary by WebView version. */ }
     return () => { try { navigator.mediaSession.metadata = null; } catch { /* optional API */ } };
-  }, [now]);
+  }, [now,localName,equalizer]);
 
   useEffect(() => {
     setGains([...equalizer.gains]);
@@ -430,7 +450,7 @@ export default function MusicPanel() {
 
       {youtubeId && (
         <div className="music-embed">
-          <iframe title="YouTube player" src={`https://www.youtube-nocookie.com/embed/${youtubeId}?autoplay=1&rel=0`}
+          <iframe ref={youtubeFrameRef} title="YouTube player" src={`https://www.youtube-nocookie.com/embed/${youtubeId}?autoplay=1&rel=0&enablejsapi=1&origin=${encodeURIComponent(window.location.origin)}`}
             allow="autoplay; encrypted-media; picture-in-picture" allowFullScreen/>
           <p className="muted small">YouTube can't be equalised, and its player doesn't report when a track ends, so use Next to move on.</p>
         </div>
