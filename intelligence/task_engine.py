@@ -245,7 +245,7 @@ def deterministic_plan(task: str, context: str = "") -> list[dict[str, Any]]:
     read_intent = any(term in value for term in ("read the contents", "read contents", "open and read", "read my", "read document", "read "))
     explicit_library = any(term in value for term in ("knowledge library", "in the library", "from the library", "search my notes", "find in my notes", "in my notes", "from my notes"))
     document_file = any(ext in value for ext in (".pdf", ".docx", ".txt", ".md", ".csv", ".log"))
-    document_operation = (summary_intent or read_intent) and any(term in value for term in ("notes", "pdf", "docx", "my document", "this document", "the document", "my file"))
+    document_operation = (summary_intent or read_intent) and any(term in value for term in ("notes", "pdf", "docx", "document", "file")) and not any(term in value for term in ("create a document", "write a document", "make a document"))
     knowledge_intent = explicit_library or document_file or document_operation
     if knowledge_intent:
         steps = [step for step in steps if step["tool"] != "windows.search_files"]
