@@ -40,7 +40,7 @@ class ProductivityStore:
         CREATE TABLE IF NOT EXISTS routines(id TEXT PRIMARY KEY,name TEXT NOT NULL,description TEXT NOT NULL DEFAULT '',steps TEXT NOT NULL,enabled INTEGER NOT NULL DEFAULT 1,created_at TEXT NOT NULL,updated_at TEXT NOT NULL);
         CREATE TABLE IF NOT EXISTS routine_runs(id TEXT PRIMARY KEY,routine_id TEXT NOT NULL,status TEXT NOT NULL,results TEXT NOT NULL DEFAULT '[]',created_at TEXT NOT NULL);
         CREATE TABLE IF NOT EXISTS study_sessions(id TEXT PRIMARY KEY,subject TEXT NOT NULL,planned_minutes INTEGER NOT NULL,actual_seconds INTEGER NOT NULL DEFAULT 0,started_at TEXT NOT NULL,ended_at TEXT,completed INTEGER NOT NULL DEFAULT 0);
-        CREATE TABLE IF NOT EXISTS routine_schedules(id TEXT PRIMARY KEY,routine_id TEXT NOT NULL,run_at TEXT NOT NULL,status TEXT NOT NULL DEFAULT 'scheduled',created_at TEXT NOT NULL,recurrence TEXT NOT NULL DEFAULT 'none');
+        CREATE TABLE IF NOT EXISTS routine_schedules(id TEXT PRIMARY KEY,routine_id TEXT NOT NULL,run_at TEXT NOT NULL,status TEXT NOT NULL DEFAULT 'scheduled',created_at TEXT NOT NULL,recurrence TEXT NOT NULL DEFAULT 'none',anchor_day INTEGER NOT NULL DEFAULT 0);
         CREATE TABLE IF NOT EXISTS routine_triggers(id TEXT PRIMARY KEY,routine_id TEXT NOT NULL,kind TEXT NOT NULL,config TEXT NOT NULL,last_state TEXT NOT NULL DEFAULT '',last_fired_at TEXT,enabled INTEGER NOT NULL DEFAULT 1,created_at TEXT NOT NULL);
         CREATE TABLE IF NOT EXISTS dashboard_widgets(id TEXT PRIMARY KEY,kind TEXT NOT NULL,title TEXT NOT NULL,position INTEGER NOT NULL,visible INTEGER NOT NULL DEFAULT 1,config TEXT NOT NULL DEFAULT '{}');
         """)
@@ -56,6 +56,8 @@ class ProductivityStore:
         schedule_columns={row['name'] for row in self.db.execute('PRAGMA table_info(routine_schedules)')}
         if 'recurrence' not in schedule_columns:
             self.db.execute("ALTER TABLE routine_schedules ADD COLUMN recurrence TEXT NOT NULL DEFAULT 'none'")
+        if 'anchor_day' not in schedule_columns:
+            self.db.execute("ALTER TABLE routine_schedules ADD COLUMN anchor_day INTEGER NOT NULL DEFAULT 0")
         for item in BUILTIN_PLUGINS:
             self.db.execute("INSERT OR IGNORE INTO plugins VALUES(?,?,?,?,?,?,?)",(item["id"],item["name"],item["category"],item["description"],int(item["enabled"]),item["provider"],"{}"))
         defaults=[("clock","clock","Local time",0),("calendar","calendar","Upcoming events",1),("todos","todos","My tasks",2),("reminders","reminders","Reminders",3),("notes","notes","Recent notes",4),("system","system","System status",5),("weather","weather","Local weather",6)]
