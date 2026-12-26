@@ -139,7 +139,7 @@ export default function AdvancedPanel() {
       <article className="settings-card advanced-card">
         <h2><Brain size={18}/> Knowledge intelligence</h2>
         <p className="muted small">Local semantic embeddings are optional. Arcana loads a model only from the local cache; it never silently downloads one.</p>
-        <div className="advanced-status"><strong>Embedding engine</strong><span>{semantic?.available?"Package available":"Not installed"}</span></div>
+        <div className="advanced-status"><strong>Embedding engine</strong><span>{semantic?.available?"Ready":semantic?.package_available?"Model not cached":"Not installed"}</span></div>
         <p className="muted small">{semantic?.message||"Checking local embedding support…"}</p>
         <textarea rows={3} value={question} onChange={e=>setQuestion(e.target.value)} placeholder="Ask a question across your imported documents…"/>
         <button className="primary-button" disabled={busy||!question.trim()} onClick={()=>void askDocuments()}>Ask knowledge library</button>
