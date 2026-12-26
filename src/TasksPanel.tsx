@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Check, Play, Plus, RefreshCw, X, ListTodo, ShieldCheck, UserCheck } from "lucide-react";
+import { Play, Plus, RefreshCw, X, ListTodo, ShieldCheck, UserCheck } from "lucide-react";
 import { API, errorText, readJson } from "./service";
 
 type Step = {
