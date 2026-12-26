@@ -4,8 +4,9 @@ param(
 )
 $ErrorActionPreference = "Stop"
 if (-not $PythonExe) {
-    $python = Get-Command python.exe -ErrorAction SilentlyContinue
-    if (-not $python) { throw "Python 3.11+ was not found. Supply -PythonExe with the full python.exe path." }
+    $python = Get-Command pythonw.exe -ErrorAction SilentlyContinue
+    if (-not $python) { $python = Get-Command python.exe -ErrorAction SilentlyContinue }
+    if (-not $python) { throw "Python 3.11+ was not found. Supply -PythonExe with the full interpreter path." }
     $PythonExe = $python.Source
 }
 $worker = Join-Path $ProjectRoot "scripts\arcana_background.py"
