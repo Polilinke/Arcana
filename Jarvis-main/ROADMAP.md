@@ -1,0 +1,38 @@
+# Arcana roadmap
+
+Status key: ✅ done · 🔨 in progress · ⏳ planned · 💭 idea
+
+## Now: theme system
+- ✅ Three presets: JARVIS (navy HUD), Minimal (neutral greys), Retro terminal (amber monospace with scanlines)
+- ✅ Per-element colour control: screen, panels, cards, borders, text, secondary text, accent, highlight, HUD lines, status colours
+- ✅ Settings are saved and validated (known tokens and hex colours only)
+- ⏳ Message bubble colours as separate tokens
+- ⏳ Import and export of a theme as a single file
+- ⏳ Font choice for each preset
+
+## Next: screens
+- ⏳ Chat: streaming replies, message actions (copy, regenerate, edit), code blocks
+- ⏳ Music: queue, playlists, saved tracks, search history
+- ⏳ Voice: live transcript while listening, per-profile speed and volume
+- ⏳ Memory: search, edit, tags, and grouping by topic
+- ⏳ Settings: one place for keys, privacy, and data export
+
+## Assistant features
+- ⏳ Quick actions with confirmation ("open Notes", "set a timer"), from a fixed allow-list
+- ⏳ Global hotkey to summon Arcana from anywhere
+- ⏳ Voice interruption, with echo cancellation and off by default
+- 💭 Clipboard and on-screen text helper
+
+## Delivery
+- ⏳ Auto-updater page (needs a signing key and a release host, see README)
+- ⏳ One-click Windows installer
+- ⏳ Crash and error report that stays on the computer
+
+## Easter eggs and extras
+- 💭 Special animation for a few trigger phrases
+- 💭 Hidden theme, unlocked by a short typed phrase
+- 💭 HUD mood that follows the conversation's tone
+
+## Housekeeping
+- ✅ Removed the old Qt desktop app and its dependencies
+- ⏳ Update the README's endpoint list

@@ -1,0 +1,1074 @@
+import { useEffect, useRef, useState } from "react";
+import {
+  AudioLines, Bot, Check, ChevronDown, Clock3, Copy, Mic, MicOff, MessageCircle,
+  Palette, Pencil, Plus, RotateCcw, Search, Send, Settings2, Sparkles, Trash2, Volume2, VolumeX, Waves, X, Music
+} from "lucide-react";
+import "./style.css";
+import { API, errorText, readJson } from "./service";
+import MusicPanel from "./MusicPanel";
+import { KONAMI, matchEgg } from "./eggs";
+import HudCanvas from "./hud/HudCanvas";
+import { PRESETS, PRESET_NAMES, TOKENS, effectiveColors, themeVariables, type ThemePreset, type TokenKey } from "./theme";
+import { useMicLevel } from "./voice/useMicLevel";
+import { useVoiceState } from "./voice/useVoiceState";
+
+type Message = { id?: number; role: "you" | "arcana"; text: string; streaming?: boolean;
+  action?: { id: string; label: string; state: "pending" | "done" | "cancelled"; result?: string } };
+type Conversation = { id: number; title: string; preview?: string; updated_at?: string };
+type Memory = { id: number; text: string; created_at?: string; tags?: string[] };
+type Settings = {
+  accent: string; voice_profile: string; voice_style: string;
+  response_style: string; voice_enabled: boolean; hud_enabled: boolean;
+  theme_preset: ThemePreset; theme_overrides: Partial<Record<TokenKey, string>>;
+  voice_rate: number; voice_volume: number; auto_memory: boolean;
+};
+const DEFAULT_SETTINGS: Settings = {
+  accent: "#b49aff", voice_profile: "British Male", voice_style: "Natural",
+  response_style: "Balanced", voice_enabled: true, hud_enabled: true,
+  theme_preset: "jarvis", theme_overrides: {},
+  voice_rate: 0, voice_volume: 100, auto_memory: true
+};
+
+const TABS = [
+  { id: "Chat", icon: MessageCircle, label: "Chat" },
+  { id: "History", icon: Clock3, label: "History" },
+  { id: "Memory", icon: Bot, label: "Memory" },
+  { id: "Music", icon: Music, label: "Music" },
+  { id: "Voice", icon: AudioLines, label: "Voice" },
+  { id: "Settings", icon: Settings2, label: "Settings" },
+  { id: "Appearance", icon: Palette, label: "Appearance" },
+];
+
+// Wraps each word of the query in the text in <mark>, so matches are easy to spot.
+function highlightMatches(text: string, query: string) {
+  const terms = query.trim().split(/\s+/).filter(term => term.length >= 2);
+  if (terms.length === 0) return text;
+  const escaped = terms.map(term => term.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"));
+  const pattern = new RegExp(`(${escaped.join("|")})`, "gi");
+  return text.split(pattern).map((part, index) =>
+    index % 2 === 1 ? <mark key={index}>{part}</mark> : part);
+}
+
+export default function App() {
+  const [messages, setMessages] = useState<Message[]>([]);
+  const [editing, setEditing] = useState<{ index: number; text: string } | null>(null);
+  const [conversations, setConversations] = useState<Conversation[]>([]);
+  const [conversationId, setConversationId] = useState<number | null>(null);
+  const [memories, setMemories] = useState<Memory[]>([]);
+  const [memoryQuery, setMemoryQuery] = useState("");
+  const [memoryEditing, setMemoryEditing] = useState<{ id: number; text: string; tags: string } | null>(null);
+  const [memoryTag, setMemoryTag] = useState("");
+  const [tagList, setTagList] = useState<{ tag: string; count: number }[]>([]);
+  const [liveText, setLiveText] = useState("");
+  const [keys, setKeys] = useState<any>(null);
+  const composerRef = useRef<HTMLTextAreaElement | null>(null);
+  const [pulse, setPulse] = useState(false);
+  const [reportInfo, setReportInfo] = useState<{ count: number; size_bytes: number } | null>(null);
+  const [reportText, setReportText] = useState<string | null>(null);
+  const [memoryMessage, setMemoryMessage] = useState("");
+  const [settings, setSettings] = useState<Settings>(DEFAULT_SETTINGS);
+  const [voiceInfo, setVoiceInfo] = useState<any>(null);
+  const [voiceChecks, setVoiceChecks] = useState<{ name: string; ok: boolean; detail: string }[] | null>(null);
+  const [checking, setChecking] = useState(false);
+  const [status, setStatus] = useState("Connecting…");
+  const [busy, setBusy] = useState(false);
+  const [listening, setListening] = useState(false);
+  // Microphone loudness and Arcana's speaking state feed the HUD without re-rendering the app.
+  const micLevel = useRef(0);
+  const speakingRef = useRef(false);
+  const voiceError = useVoiceState(speakingRef);
+  const micError = useMicLevel(listening && settings.hud_enabled, micLevel);
+  const [draft, setDraft] = useState("");
+  const [activeTab, setActiveTab] = useState("Chat");
+  const [hoveredTab, setHoveredTab] = useState<number | null>(null);
+  const [sidebarOpen, setSidebarOpen] = useState(true);
+  const [historyOpen, setHistoryOpen] = useState(false);
+  const messagesEnd = useRef<HTMLDivElement>(null);
+  const recognitionRef = useRef<any>(null);
+  // Tracks the offline (Vosk) capture so Stop can cancel it and browser events don't clobber it.
+  const offlineListenRef = useRef<{ cancelled: boolean } | null>(null);
+
+  async function loadConversations(): Promise<Conversation[]> {
+    try {
+      const response = await fetch(`${API}/conversations`);
+      const list: Conversation[] = response.ok ? await response.json() : [];
+      setConversations(list);
+      return list;
+    } catch { setStatus("Arcana service unavailable"); return []; }
+  }
+
+  async function loadConversation(id: number) {
+    const response = await fetch(`${API}/conversations/${id}/messages`);
+    if (!response.ok) throw new Error("Couldn't load this conversation.");
+    const rows = await response.json();
+    setConversationId(id);
+    setMessages(rows.map((m: any) => ({
+      id: m.id, role: m.role === "user" ? "you" : "arcana", text: m.text
+    })));
+    setActiveTab("Chat");
+  }
+
+  async function createConversation() {
+    // Reuse the open chat if it is still empty, so repeated clicks don't pile up blank chats.
+    if (conversationId !== null && messages.length === 0) {
+      setActiveTab("Chat");
+      setDraft("");
+      return;
+    }
+    try {
+      const response = await fetch(`${API}/conversations`, {
+        method: "POST", headers: { "content-type": "application/json" },
+        body: JSON.stringify({ title: "New chat" })
+      });
+      if (!response.ok) throw new Error("Couldn't create a new chat.");
+      const data = await response.json();
+      setConversationId(data.id);
+      setMessages([]);
+      setDraft("");
+      setActiveTab("Chat");
+      await loadConversations();
+    } catch (error) { setStatus(errorText(error)); }
+  }
+
+  useEffect(() => {
+    let cancelled = false;
+    async function connect() {
+      for (let attempt = 0; attempt < 24 && !cancelled; attempt++) {
+        try {
+          const healthResponse = await fetch(`${API}/health`, { cache: "no-store" });
+          if (!healthResponse.ok) throw new Error("Service is starting");
+          const health = await healthResponse.json();
+          const [settingsResponse, voicesResponse] = await Promise.all([
+            fetch(`${API}/settings`), fetch(`${API}/voices`)
+          ]);
+          if (cancelled) return;
+          if (settingsResponse.ok) {
+            const loaded = await settingsResponse.json();
+            const normalized = {
+              ...DEFAULT_SETTINGS, ...loaded,
+              voice_profile: loaded.voice_profile?.includes("Russian") ? "Russian Male" : "British Male"
+            };
+            setSettings(normalized);
+          }
+          if (voicesResponse.ok) setVoiceInfo(await voicesResponse.json());
+          setStatus(health.ready ? "Arcana ready" : health.message);
+
+          // Open the most recent empty chat if there is one; only create a new chat when none is empty.
+          const list = await loadConversations();
+          if (cancelled) return;
+          const empty = list.find(item => !item.preview);
+          if (empty) {
+            setConversationId(empty.id);
+          } else {
+            const created = await fetch(`${API}/conversations`, {
+              method: "POST", headers: { "content-type": "application/json" },
+              body: JSON.stringify({ title: "New chat" })
+            });
+            if (created.ok) {
+              const data = await created.json();
+              if (!cancelled) setConversationId(data.id);
+            }
+            await loadConversations();
+          }
+          return;
+        } catch {
+          setStatus("Starting Arcana service…");
+          await new Promise(resolve => setTimeout(resolve, 350));
+        }
+      }
+      if (!cancelled) setStatus("Arcana service couldn't start. Check the service log.");
+    }
+    void connect();
+    return () => { cancelled = true; recognitionRef.current?.stop?.(); };
+  }, []);
+
+  useEffect(() => {
+    messagesEnd.current?.scrollIntoView({ behavior: "smooth", block: "end" });
+  }, [messages, busy]);
+
+  // Reads a streamed reply. Each piece of text goes to onDelta as soon as it arrives.
+  async function streamChat(body: Record<string, unknown>, onDelta: (text: string) => void): Promise<any> {
+    const response = await fetch(`${API}/chat/stream`, {
+      method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body),
+    });
+    if (!response.ok) await readJson(response);
+    if (!response.body) throw new Error("This window can't receive streamed replies.");
+    const reader = response.body.getReader();
+    const decoder = new TextDecoder();
+    let buffer = "";
+    let finished: any = null;
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      buffer += decoder.decode(value, { stream: true });
+      let boundary = buffer.indexOf("\n\n");
+      while (boundary !== -1) {
+        const frame = buffer.slice(0, boundary);
+        buffer = buffer.slice(boundary + 2);
+        const line = frame.split("\n").find(item => item.startsWith("data: "));
+        if (line) {
+          const event = JSON.parse(line.slice(6));
+          if (event.type === "delta") onDelta(event.text);
+          else if (event.type === "error") throw new Error(event.message);
+          else if (event.type === "done") finished = event;
+        }
+        boundary = buffer.indexOf("\n\n");
+      }
+    }
+    if (!finished) throw new Error("The reply was interrupted. Try again.");
+    return finished;
+  }
+
+  // Shows Arcana's reply as it streams, then replaces the live text with the saved messages (which carry IDs).
+  async function runTurn(body: Record<string, unknown>) {
+    setBusy(true);
+    setMessages(current => [...current, { role: "arcana", text: "", streaming: true }]);
+    try {
+      const result = await streamChat(body, piece => setMessages(current => {
+        const copy = [...current];
+        const last = copy[copy.length - 1];
+        if (last && last.streaming) copy[copy.length - 1] = { ...last, text: last.text + piece };
+        return copy;
+      }));
+      if (result.should_exit) setStatus("Arcana has ended this session.");
+      await loadConversations();
+      if (typeof result.conversation_id === "number") {
+        setConversationId(result.conversation_id);
+        await refreshMessages(result.conversation_id);
+      }
+    } catch (error) {
+      const text = `Arcana couldn't answer: ${errorText(error)}`;
+      setMessages(current => {
+        const copy = [...current];
+        const last = copy[copy.length - 1];
+        if (last && last.streaming) copy[copy.length - 1] = { role: "arcana", text };
+        else copy.push({ role: "arcana", text });
+        return copy;
+      });
+    } finally { setBusy(false); }
+  }
+
+  async function refreshMessages(id: number) {
+    try {
+      const response = await fetch(`${API}/conversations/${id}/messages`);
+      if (!response.ok) return;
+      const rows = await response.json();
+      setMessages(rows.map((m: any) => ({ id: m.id, role: m.role === "user" ? "you" : "arcana", text: m.text })));
+    } catch { /* keep what is already on screen */ }
+  }
+
+  // Brings the window forward when the global shortcut is pressed. Only works inside the Tauri app.
+  useEffect(() => {
+    let unlisten: (() => void) | undefined;
+    (async () => {
+      try {
+        const { listen } = await import("@tauri-apps/api/event");
+        unlisten = await listen("arcana://summon", () => {
+          setActiveTab("Chat");
+          window.setTimeout(() => composerRef.current?.focus(), 80);
+        });
+      } catch { /* running in a plain browser: no shortcut */ }
+    })();
+    return () => unlisten?.();
+  }, []);
+
+  async function send() {
+    const value = draft.trim();
+    if (!value || busy || conversationId === null) return;
+    setMessages(current => [...current, { role: "you", text: value }]);
+    setDraft("");
+    const egg = matchEgg(value);
+    if (egg) {
+      // Easter eggs are shown only in this window, and are not saved to the conversation.
+      setMessages(current => [...current, { role: "arcana", text: egg.reply }]);
+      flashReactor();
+      return;
+    }
+    // Short messages are checked for quick actions first. Anything else goes to chat as usual.
+    if (value.length <= 120) {
+      try {
+        const proposal = await readJson(await fetch(`${API}/actions/propose`, {
+          method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ text: value }),
+        }));
+        if (proposal.matched) {
+          setMessages(current => [...current, proposal.invalid
+            ? { role: "arcana", text: proposal.message }
+            : { role: "arcana", text: proposal.description, action: { id: proposal.id, label: proposal.label, state: "pending" } }]);
+          return;
+        }
+      } catch { /* fall through to a normal reply */ }
+    }
+    await runTurn({ text: value, conversation_id: conversationId });
+  }
+
+  function setActionState(index: number, state: "done" | "cancelled", result?: string) {
+    setMessages(current => current.map((item, position) => position === index && item.action
+      ? { ...item, action: { ...item.action, state, result } } : item));
+  }
+
+  async function confirmAction(index: number) {
+    const action = messages[index]?.action;
+    if (!action) return;
+    try {
+      const data = await readJson(await fetch(`${API}/actions/${action.id}/confirm`, { method: "POST" }));
+      setActionState(index, "done", data.message);
+    } catch (error) { setActionState(index, "done", errorText(error)); }
+  }
+
+  async function cancelAction(index: number) {
+    const action = messages[index]?.action;
+    if (!action) return;
+    try { await fetch(`${API}/actions/${action.id}/cancel`, { method: "POST" }); } catch { /* nothing to undo */ }
+    setActionState(index, "cancelled");
+  }
+
+  async function copyMessage(text: string) {
+    try {
+      await navigator.clipboard.writeText(text);
+      setStatus("Copied to clipboard");
+    } catch { setStatus("Couldn't copy. Select the text and copy it instead."); }
+  }
+
+  // Regenerate removes the reply and asks again to the same question.
+  async function regenerate(index: number) {
+    const message = messages[index];
+    if (!message?.id || busy || conversationId === null) return;
+    setMessages(current => current.slice(0, index));
+    await runTurn({ conversation_id: conversationId, regenerate: true, truncate_from: message.id });
+  }
+
+  function startEdit(index: number) {
+    setEditing({ index, text: messages[index].text });
+  }
+
+  // Editing a message removes it and everything after it, then sends the corrected text.
+  async function saveEdit() {
+    if (!editing || busy || conversationId === null) return;
+    const text = editing.text.trim();
+    const message = messages[editing.index];
+    setEditing(null);
+    if (!text) return;
+    if (!message?.id) { setStatus("Wait a moment for this message to save, then edit it."); return; }
+    setMessages(current => [...current.slice(0, editing.index), { role: "you", text }]);
+    await runTurn({ text, conversation_id: conversationId, truncate_from: message.id });
+  }
+
+  async function listenOffline() {
+    // The offline model is English-only, so refuse rather than produce garbage for Russian.
+    if (settings.voice_profile === "Russian Male") {
+      setStatus("Offline dictation supports English only. Use browser speech, or switch to British Male.");
+      setListening(false);
+      return;
+    }
+    const token = { cancelled: false };
+    offlineListenRef.current = token;
+    try {
+      const response = await fetch(`${API}/listen`, { method: "POST" });
+      const data = await readJson(response);
+      if (token.cancelled) return;
+      setDraft(data.text);
+      setStatus("Voice captured");
+    } catch (error) {
+      if (!token.cancelled) setStatus(errorText(error));
+    } finally {
+      if (offlineListenRef.current === token) {
+        offlineListenRef.current = null;
+        setListening(false);
+      }
+    }
+  }
+
+  function startListening() {
+    if (listening) {
+      recognitionRef.current?.stop?.();
+      // Cancelling stops the UI from using the result. The service finishes its current capture in the background.
+      if (offlineListenRef.current) offlineListenRef.current.cancelled = true;
+      offlineListenRef.current = null;
+      setListening(false);
+      setStatus("Ready");
+      return;
+    }
+    setLiveText("");
+    const SpeechRecognition = (window as any).SpeechRecognition || (window as any).webkitSpeechRecognition;
+    if (!SpeechRecognition) {
+      setListening(true);
+      void listenOffline();
+      return;
+    }
+    const recognition = new SpeechRecognition();
+    recognition.lang = settings.voice_profile === "Russian Male" ? "ru-RU" : "en-GB";
+    recognition.interimResults = true;
+    recognition.continuous = false;
+    recognition.onstart = () => { setListening(true); setStatus("Listening…"); };
+    recognition.onresult = (event: any) => {
+      let transcript = "";
+      for (let i = event.resultIndex; i < event.results.length; i++) transcript += event.results[i][0].transcript;
+      setDraft(transcript);
+      setLiveText(transcript);
+    };
+    recognition.onerror = (event: any) => {
+      const error = event.error || "recognition failed";
+      if (error !== "not-allowed") {
+        setStatus("Browser speech recognition unavailable; trying offline microphone…");
+        setListening(true);
+        void listenOffline();
+      } else {
+        setStatus("Microphone permission was denied. Allow microphone access for Arcana in Windows settings.");
+        setListening(false);
+      }
+    };
+    recognition.onend = () => {
+      // Don't clear the indicator while an offline capture is still running.
+      if (!offlineListenRef.current) { setListening(false); setStatus("Ready"); }
+    };
+    recognitionRef.current = recognition;
+    try { recognition.start(); }
+    catch { setListening(false); void listenOffline(); }
+  }
+
+  async function saveSettings(next = settings) {
+    try {
+      const response = await fetch(`${API}/settings`, {
+        method: "POST", headers: { "content-type": "application/json" },
+        body: JSON.stringify(next)
+      });
+      const data = await readJson(response);
+      setSettings(data);
+      setStatus("Settings saved");
+    } catch (error) { setStatus(errorText(error)); }
+  }
+
+  useEffect(() => {
+    if (activeTab !== "Memory") return;
+    const timer = window.setTimeout(() => void refreshMemories(memoryQuery), 220);
+    return () => window.clearTimeout(timer);
+    // refreshMemories reads the latest query and tag, so these inputs are what should re-run it.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [memoryQuery, memoryTag, activeTab]);
+
+  useEffect(() => {
+    if (activeTab === "Settings") { void loadKeys(); void loadReports(); }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [activeTab]);
+
+  // Errors from the window itself are saved locally. Repeats are throttled so one fault can't flood the log.
+  useEffect(() => {
+    let last = 0;
+    const save = (message: string, trace = "") => {
+      const now = Date.now();
+      if (now - last < 2000) return;
+      last = now;
+      void fetch(`${API}/reports/client`, {
+        method: "POST", headers: { "content-type": "application/json" },
+        body: JSON.stringify({ message: message.slice(0, 2000), trace: trace.slice(0, 6000) }),
+      }).catch(() => undefined);
+    };
+    const onError = (event: ErrorEvent) => save(event.message || "Unknown window error", event.error?.stack || "");
+    const onRejection = (event: PromiseRejectionEvent) =>
+      save(String(event.reason?.message ?? event.reason ?? "Unhandled promise rejection"), event.reason?.stack || "");
+    window.addEventListener("error", onError);
+    window.addEventListener("unhandledrejection", onRejection);
+    return () => {
+      window.removeEventListener("error", onError);
+      window.removeEventListener("unhandledrejection", onRejection);
+    };
+  }, []);
+
+  // Easter egg: the Konami code flashes the reactor.
+  useEffect(() => {
+    let progress: string[] = [];
+    const onKey = (event: KeyboardEvent) => {
+      const key = event.key.length === 1 ? event.key.toLowerCase() : event.key;
+      progress = [...progress, key].slice(-KONAMI.length);
+      if (progress.join(",") === KONAMI.join(",")) {
+        progress = [];
+        flashReactor();
+        setStatus("Reactor override accepted. Enjoy the view.");
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  function flashReactor() {
+    setPulse(true);
+    window.setTimeout(() => setPulse(false), 1400);
+  }
+
+  async function loadReports() {
+    try { setReportInfo(await readJson(await fetch(`${API}/reports`))); }
+    catch { setReportInfo(null); }
+  }
+
+  async function showReports() {
+    try {
+      const response = await fetch(`${API}/reports/text`);
+      if (!response.ok) await readJson(response);
+      setReportText(await response.text());
+    } catch (error) { setStatus(errorText(error)); }
+  }
+
+  async function exportReports() {
+    try {
+      const response = await fetch(`${API}/reports/text`);
+      if (!response.ok) await readJson(response);
+      const url = URL.createObjectURL(await response.blob());
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = "arcana-error-reports.txt";
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+      setStatus("Error reports exported.");
+    } catch (error) { setStatus(errorText(error)); }
+  }
+
+  async function clearReports() {
+    try {
+      await readJson(await fetch(`${API}/reports`, { method: "DELETE" }));
+      setReportText(null);
+      await loadReports();
+      setStatus("Error reports cleared.");
+    } catch (error) { setStatus(errorText(error)); }
+  }
+
+  async function loadKeys() {
+    try { setKeys(await readJson(await fetch(`${API}/keys`))); }
+    catch (error) { setStatus(errorText(error)); }
+  }
+
+  async function refreshTags() {
+    try {
+      const response = await fetch(`${API}/memories/tags`);
+      if (response.ok) setTagList(await response.json());
+    } catch { /* tags are optional */ }
+  }
+
+  async function exportData() {
+    try {
+      const response = await fetch(`${API}/export`);
+      if (!response.ok) await readJson(response);
+      const url = URL.createObjectURL(await response.blob());
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = `arcana-export-${new Date().toISOString().slice(0, 10)}.json`;
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+      setStatus("Export ready. Check your Downloads folder.");
+    } catch (error) { setStatus(errorText(error)); }
+  }
+
+  async function refreshMemories(query: string = memoryQuery) {
+    try {
+      const tagPart = memoryTag ? `&tag=${encodeURIComponent(memoryTag)}` : "";
+      const response = await fetch(`${API}/memories?q=${encodeURIComponent(query)}&limit=300${tagPart}`);
+      if (response.ok) setMemories(await response.json());
+      void refreshTags();
+    } catch (error) { setStatus(errorText(error)); }
+  }
+
+  async function saveMemoryEdit() {
+    if (!memoryEditing) return;
+    const text = memoryEditing.text.trim();
+    if (!text) { setMemoryMessage("A memory can't be empty."); return; }
+    const tags = memoryEditing.tags.split(",").map(tag => tag.trim()).filter(Boolean);
+    try {
+      const data = await readJson(await fetch(`${API}/memories/${memoryEditing.id}`, {
+        method: "PATCH", headers: { "content-type": "application/json" }, body: JSON.stringify({ text, tags }),
+      }));
+      setMemories(current => current.map(memory => memory.id === data.id ? { ...memory, text: data.text, tags: data.tags } : memory));
+      void refreshTags();
+      setMemoryEditing(null);
+      setMemoryMessage("Memory updated.");
+    } catch (error) { setMemoryMessage(errorText(error)); }
+  }
+
+  async function deleteMemory(id: number) {
+    try {
+      const data = await readJson(await fetch(`${API}/memories/${id}`, { method: "DELETE" }));
+      if (data.deleted) setMemories(current => current.filter(memory => memory.id !== id));
+      else setStatus("That memory was already removed.");
+    } catch (error) { setStatus(errorText(error)); }
+  }
+
+  async function renameConversation(item: Conversation) {
+    const title = window.prompt("Rename chat", item.title || "New chat");
+    if (title === null || !title.trim()) return;
+    try {
+      await readJson(await fetch(`${API}/conversations/${item.id}`, {
+        method: "PATCH", headers: { "content-type": "application/json" },
+        body: JSON.stringify({ title: title.trim() })
+      }));
+      await loadConversations();
+    } catch (error) { setStatus(errorText(error)); }
+  }
+
+  async function deleteConversation(id: number) {
+    try {
+      await readJson(await fetch(`${API}/conversations/${id}`, { method: "DELETE" }));
+      if (conversationId === id) await createConversation();
+      await loadConversations();
+    } catch (error) { setStatus(errorText(error)); }
+  }
+
+  async function runVoiceCheck() {
+    setChecking(true);
+    try {
+      const data = await readJson(await fetch(`${API}/voice/diagnostics?profile=${encodeURIComponent(settings.voice_profile)}`));
+      setVoiceChecks(data.checks);
+    } catch (error) { setStatus(errorText(error)); }
+    finally { setChecking(false); }
+  }
+
+  async function stopSpeaking() {
+    try { await readJson(await fetch(`${API}/voice/stop`, { method: "POST" })); }
+    catch (error) { setStatus(errorText(error)); }
+  }
+
+  async function testVoice() {
+    try {
+      await saveSettings();
+      await readJson(await fetch(`${API}/speak`, { method: "POST" }));
+      setStatus("Playing voice test");
+    } catch (error) { setStatus(errorText(error)); }
+  }
+
+  function setPreference<K extends keyof Settings>(key: K, value: Settings[K]) {
+    setSettings(current => ({ ...current, [key]: value }));
+  }
+
+  // Changes one colour token. The accent is also kept in the backend's accent setting.
+  function setThemeColor(key: TokenKey, value: string) {
+    setSettings(current => ({
+      ...current,
+      theme_overrides: { ...current.theme_overrides, [key]: value },
+      ...(key === "accent" ? { accent: value } : {}),
+    }));
+  }
+
+  function resetThemeColor(key: TokenKey) {
+    setSettings(current => {
+      const overrides = { ...current.theme_overrides };
+      delete overrides[key];
+      return { ...current, theme_overrides: overrides };
+    });
+  }
+
+  // Applying a preset clears colour overrides and sets that preset's HUD default. Saved immediately.
+  function applyPreset(name: ThemePreset) {
+    const next: Settings = {
+      ...settings,
+      theme_preset: name,
+      theme_overrides: {},
+      accent: PRESETS[name].colors.accent,
+      hud_enabled: PRESETS[name].hudDefault,
+    };
+    setSettings(next);
+    void saveSettings(next);
+  }
+
+  return (
+    <main className={`app theme-${settings.theme_preset} ${settings.hud_enabled ? "hud-on" : ""} ${pulse ? "egg-pulse" : ""}`}
+      style={themeVariables(settings.theme_preset, settings.theme_overrides) as React.CSSProperties}>
+      <HudCanvas enabled={settings.hud_enabled} userLevel={micLevel} speaking={speakingRef}
+        listening={listening} statusNote={voiceError || micError || status}
+        palette={(() => { const c = effectiveColors(settings.theme_preset, settings.theme_overrides); return { hud: c.hud, hudBg: c.hudBg, bg: c.bg }; })()} />
+      <aside className={`rail ${sidebarOpen ? "open" : ""}`} aria-label="Navigation">
+        <div className="rail-brand">
+          <div className="rail-core"><Sparkles size={18}/></div>
+          <span className="rail-wordmark">Arcana</span>
+        </div>
+        <nav className="rail-nav" aria-label="Main navigation">
+          <span className="rail-indicator" style={{ transform: `translateY(${Math.max(0, TABS.findIndex(tab => tab.id === activeTab)) * 56}px)` }}/>
+          {TABS.map(tab => {
+            const Icon = tab.icon;
+            return (
+              <button key={tab.id} className={`rail-item ${activeTab === tab.id ? "active" : ""}`}
+                onClick={() => { setActiveTab(tab.id); if (tab.id === "Memory") void refreshMemories(memoryQuery); }}
+                title={tab.label} aria-label={tab.label} aria-current={activeTab === tab.id ? "page" : undefined}>
+                <Icon size={19}/><span>{tab.label}</span>
+              </button>
+            );
+          })}
+        </nav>
+        <div className="rail-foot">
+          <button className="rail-item" onClick={createConversation} title="New chat"><Plus size={19}/><span>New chat</span></button>
+          <button className={`rail-item ${historyOpen ? "active" : ""}`} onClick={() => setHistoryOpen(open => !open)} title="Chats"><MessageCircle size={19}/><span>Chats</span></button>
+        </div>
+        {historyOpen && (
+          <div className="history-drawer" role="dialog" aria-label="Recent chats">
+            <div className="history-drawer-head"><strong>Recent chats</strong><button className="icon-button" onClick={() => setHistoryOpen(false)} aria-label="Close chats"><X size={16}/></button></div>
+            <div className="side-history">
+              {conversations.slice(0, 40).map((item, index) => (
+                <button key={item.id} className={`history-link ${conversationId === item.id ? "selected" : ""}`}
+                  style={{ animationDelay: `${index * 25}ms` }}
+                  onClick={() => { void loadConversation(item.id); setHistoryOpen(false); }} title={item.title}>
+                  <MessageCircle size={15}/><span>{item.title || "New chat"}</span>
+                </button>
+              ))}
+              {conversations.length === 0 && <p className="side-empty">Your chats will appear here.</p>}
+            </div>
+          </div>
+        )}
+      </aside>
+
+      <section className="workspace">
+        <header className="topbar">
+          <div className="top-brand">
+            <button className="icon-button mobile-menu" onClick={() => setSidebarOpen(value => !value)} title="Toggle menu" aria-label="Toggle menu"><Waves size={18}/></button>
+            <span className={`status-led ${listening ? "listening" : ""}`} aria-hidden="true"/>
+            <span className="status-pill">{status}</span>
+          </div>
+          <div className="top-actions">
+            <button className="icon-button" title={settings.voice_enabled ? "Mute spoken replies" : "Enable spoken replies"}
+              onClick={() => { const next = { ...settings, voice_enabled: !settings.voice_enabled }; setSettings(next); void saveSettings(next); }}>
+              {settings.voice_enabled ? <Volume2 size={18}/> : <VolumeX size={18}/>}
+            </button>
+          </div>
+        </header>
+
+        {activeTab === "Chat" && <section className="chat-screen">
+          <div className="chat-scroll">
+            {messages.length === 0 ? (
+              <div className="welcome">
+                <div className="welcome-mark"><Sparkles size={25}/></div>
+                <h1>What can I help with?</h1>
+                <p>Ask anything. Arcana is ready.</p>
+              </div>
+            ) : (
+              <div className="message-list">
+                {messages.map((message, index) => {
+                  const isLast = index === messages.length - 1;
+                  const editHere = editing && editing.index === index ? editing : null;
+                  return (
+                    <article className={`message-row ${message.role}`} key={message.id ?? `local-${index}`}>
+                      {message.role === "arcana" && <div className="assistant-avatar"><Sparkles size={15}/></div>}
+                      <div className="message-bubble">
+                        <div className="message-author">{message.role === "you" ? "You" : "Arcana"}</div>
+                        {editHere ? (
+                          <div className="message-edit">
+                            <textarea value={editHere.text} rows={3} autoFocus aria-label="Edit message"
+                              onChange={event => setEditing({ index, text: event.target.value })}
+                              onKeyDown={event => {
+                                if (event.key === "Escape") setEditing(null);
+                                if (event.key === "Enter" && !event.shiftKey) { event.preventDefault(); void saveEdit(); }
+                              }}/>
+                            <div className="inline-actions">
+                              <button className="primary-button" onClick={() => void saveEdit()}><Check size={14}/> Save and resend</button>
+                              <button className="secondary-button" onClick={() => setEditing(null)}>Cancel</button>
+                            </div>
+                          </div>
+                        ) : message.action ? (
+                          <div className="action-card">
+                            <p>{message.text}</p>
+                            {message.action.state === "pending" && (
+                              <div className="inline-actions">
+                                <button className="primary-button" onClick={() => void confirmAction(index)}><Check size={14}/> {message.action.label}</button>
+                                <button className="secondary-button" onClick={() => void cancelAction(index)}>Cancel</button>
+                              </div>
+                            )}
+                            {message.action.state === "done" && <p className="action-result">{message.action.result}</p>}
+                            {message.action.state === "cancelled" && <p className="action-result muted">Cancelled. Nothing was run.</p>}
+                          </div>
+                        ) : message.streaming && message.text === "" ? (
+                          <div className="thinking"><span/><span/><span/> Arcana is thinking</div>
+                        ) : (
+                          <p className={message.streaming ? "streaming" : ""}>{message.text}{message.streaming && <i className="caret" aria-hidden="true"/>}</p>
+                        )}
+                        {!editHere && !message.streaming && (
+                          <div className="message-actions">
+                            <button className="text-button" onClick={() => void copyMessage(message.text)}><Copy size={13}/> Copy</button>
+                            {message.role === "you" && message.id && !busy && (
+                              <button className="text-button" onClick={() => startEdit(index)}><Pencil size={13}/> Edit</button>
+                            )}
+                            {message.role === "arcana" && message.id && isLast && !busy && (
+                              <button className="text-button" onClick={() => void regenerate(index)}><RotateCcw size={13}/> Regenerate</button>
+                            )}
+                          </div>
+                        )}
+                      </div>
+                    </article>
+                  );
+                })}
+                <div ref={messagesEnd}/>
+              </div>
+            )}
+          </div>
+          <div className="composer-wrap">
+            <div className="composer">
+              <textarea ref={composerRef} value={draft} onChange={event => setDraft(event.target.value)}
+                onKeyDown={event => { if (event.key === "Enter" && !event.shiftKey) { event.preventDefault(); void send(); } }}
+                placeholder="Message Arcana…" rows={1} aria-label="Message Arcana"/>
+              <div className="composer-actions">
+                <span className="composer-hint">Enter to send · Shift + Enter for a new line</span>
+                <button className={`mic-button ${listening ? "listening" : ""}`} onClick={startListening}
+                  title={listening ? "Stop listening" : "Start voice input"}>{listening ? <MicOff size={18}/> : <Mic size={18}/>}</button>
+                <button className="send-button" onClick={() => void send()} disabled={busy || !draft.trim()}>
+                  <Send size={17}/>
+                </button>
+              </div>
+            </div>
+            <p className="privacy-note">Arcana can make mistakes. Check important information.</p>
+          </div>
+        </section>}
+
+        {activeTab === "History" && <section className="content-page">
+          <div className="page-title"><div><span className="eyebrow">YOUR WORKSPACE</span><h1>Conversation history</h1><p>Pick up where you left off.</p></div><button className="primary-button" onClick={createConversation}><Plus size={16}/> New chat</button></div>
+          <div className="conversation-grid stagger">
+            {conversations.map(item => (
+              <article className="conversation-card" key={item.id}>
+                <button className="conversation-open" onClick={() => void loadConversation(item.id)}>
+                  <MessageCircle size={17}/><strong>{item.title || "New chat"}</strong>
+                  <span>{item.preview || "No messages yet"}</span>
+                  <small>{item.updated_at || ""}</small>
+                </button>
+                <button className="delete-button" onClick={() => void renameConversation(item)} title="Rename chat"><Pencil size={15}/></button>
+                <button className="delete-button" onClick={() => void deleteConversation(item.id)} title="Delete conversation"><Trash2 size={15}/></button>
+              </article>
+            ))}
+            {conversations.length === 0 && <div className="empty-state">No conversations yet. Start a new chat.</div>}
+          </div>
+        </section>}
+
+        {activeTab === "Memory" && <section className="content-page memory-page">
+          <div className="page-title">
+            <div><span className="eyebrow">LOCAL KNOWLEDGE</span><h1>Memory</h1><p>Everything Arcana remembers, stored on this device. Search it, tag it, edit it, or delete what you don't want kept.</p></div>
+            <button className="secondary-button" onClick={() => void refreshMemories(memoryQuery)}>Refresh</button>
+          </div>
+          <div className="memory-toolbar">
+            <div className="memory-search">
+              <Search size={16}/>
+              <input value={memoryQuery} maxLength={200} placeholder="Search memories" aria-label="Search memories"
+                onChange={event => setMemoryQuery(event.target.value)}/>
+              {memoryQuery && <button className="icon-button" onClick={() => setMemoryQuery("")} aria-label="Clear search"><X size={14}/></button>}
+            </div>
+            <span className="memory-count">
+              {memories.length} {memories.length === 1 ? "memory" : "memories"}{memoryQuery ? ` matching "${memoryQuery}"` : ""}{memoryTag ? ` tagged "${memoryTag}"` : ""}
+            </span>
+          </div>
+          {tagList.length > 0 && (
+            <div className="tag-filter" role="toolbar" aria-label="Filter by tag">
+              <button className={`tag-chip ${memoryTag === "" ? "active" : ""}`} onClick={() => setMemoryTag("")}>All</button>
+              {tagList.map(item => (
+                <button key={item.tag} className={`tag-chip ${memoryTag === item.tag ? "active" : ""}`}
+                  onClick={() => setMemoryTag(memoryTag === item.tag ? "" : item.tag)} aria-pressed={memoryTag === item.tag}>
+                  {item.tag}<small>{item.count}</small>
+                </button>
+              ))}
+            </div>
+          )}
+          {memoryMessage && <p className="music-status" role="status">{memoryMessage}</p>}
+          <div className="memory-grid stagger">
+            {memories.map(memory => memoryEditing && memoryEditing.id === memory.id ? (
+              <article className="memory-card editing" key={memory.id}>
+                <span>EDITING #{memory.id}</span>
+                <textarea value={memoryEditing.text} maxLength={500} rows={3} aria-label="Edit memory"
+                  onChange={event => setMemoryEditing({ ...memoryEditing, text: event.target.value })}
+                  onKeyDown={event => { if (event.key === "Escape") setMemoryEditing(null); }}/>
+                <input className="tag-input" value={memoryEditing.tags} maxLength={200} aria-label="Tags, separated by commas"
+                  placeholder="Tags, separated by commas" onChange={event => setMemoryEditing({ ...memoryEditing, tags: event.target.value })}/>
+                <div className="inline-actions">
+                  <button className="primary-button" onClick={() => void saveMemoryEdit()}><Check size={15}/> Save</button>
+                  <button className="secondary-button" onClick={() => setMemoryEditing(null)}>Cancel</button>
+                </div>
+              </article>
+            ) : (
+              <article className="memory-card" key={memory.id}>
+                <span>MEMORY #{memory.id}</span>
+                <p>{highlightMatches(memory.text, memoryQuery)}</p>
+                {memory.tags && memory.tags.length > 0 && (
+                  <div className="tag-row">
+                    {memory.tags.map(tag => (
+                      <button key={tag} className="tag-pill" onClick={() => setMemoryTag(tag)} title={`Show memories tagged ${tag}`}>{tag}</button>
+                    ))}
+                  </div>
+                )}
+                <div className="memory-actions">
+                  <small className="memory-date">{memory.created_at ? memory.created_at.slice(0, 10) : ""}</small>
+                  <button className="text-button" onClick={() => { setMemoryEditing({ id: memory.id, text: memory.text, tags: (memory.tags || []).join(", ") }); setMemoryMessage(""); }}><Pencil size={13}/> Edit</button>
+                  <button className="delete-button" onClick={() => void deleteMemory(memory.id)} title="Delete memory" aria-label="Delete memory"><Trash2 size={15}/></button>
+                </div>
+              </article>
+            ))}
+            {memories.length === 0 && (
+              <div className="empty-state">
+                {memoryQuery || memoryTag ? "Nothing matches these filters." : "No saved memories yet. Type /remember followed by a fact in chat."}
+              </div>
+            )}
+          </div>
+        </section>}
+
+        {activeTab === "Music" && <MusicPanel />}
+        {activeTab === "Voice" && <section className="content-page">
+          <div className="page-title"><div><span className="eyebrow">SPEECH & LISTENING</span><h1>Voice</h1><p>Choose how Arcana sounds and how you speak to it.</p></div></div>
+          <div className="settings-card voice-card">
+            <div className="voice-preview-icon"><AudioLines size={25}/></div>
+            <div className="voice-fields">
+              <label>Voice profile
+                <select value={settings.voice_profile} onChange={event => setPreference("voice_profile", event.target.value)}>
+                  <option value="British Male">British male · English (UK)</option>
+                  <option value="Russian Male">Russian male · Русский</option>
+                </select>
+              </label>
+              <label>Speaking style
+                <select value={settings.voice_style} onChange={event => setPreference("voice_style", event.target.value)}>
+                  <option>Natural</option><option>Warm & relaxed</option><option>Bright & expressive</option>
+                </select>
+              </label>
+              <label className="range-field">Speaking speed: {settings.voice_rate > 0 ? "+" : ""}{settings.voice_rate}
+                <input type="range" min={-10} max={10} step={1} value={settings.voice_rate}
+                  onChange={event => setPreference("voice_rate", Number(event.target.value))}/>
+              </label>
+              <label className="range-field">Volume: {settings.voice_volume}%
+                <input type="range" min={0} max={100} step={5} value={settings.voice_volume}
+                  onChange={event => setPreference("voice_volume", Number(event.target.value))}/>
+              </label>
+              <div className="voice-availability">
+                {voiceInfo?.profiles?.[settings.voice_profile]?.available
+                  ? <><Check size={15}/> Installed voice: {voiceInfo.profiles[settings.voice_profile].voice_name}</>
+                  : <><X size={15}/> Matching Windows voice not detected. Install the language voice in Windows Settings.</>}
+              </div>
+              <div className="inline-actions"><button className="primary-button" onClick={() => void saveSettings()}><Check size={16}/> Save voice</button><button className="secondary-button" onClick={() => void testVoice()}><AudioLines size={16}/> Test voice</button><button className="secondary-button" onClick={() => void stopSpeaking()}><VolumeX size={16}/> Stop speaking</button></div>
+            </div>
+          </div>
+          <div className="settings-card live-transcript">
+            <div className="live-head"><strong>Live transcript</strong><span className={`live-dot ${listening ? "on" : ""}`} aria-hidden="true"/></div>
+            <p className={liveText ? "" : "muted"}>
+              {liveText || (listening ? "Listening… start speaking." : "Press the mic in Chat and your words will appear here as you speak.")}
+            </p>
+          </div>
+          <div className="settings-card voice-check">
+            <div>
+              <strong>Voice check</strong>
+              <p>Finds the exact step that isn't working: Windows speech, the installed voice, the offline recogniser, the speech model, or the microphone.</p>
+            </div>
+            <button className="secondary-button" onClick={() => void runVoiceCheck()} disabled={checking}>
+              {checking ? "Checking..." : "Run voice check"}
+            </button>
+            {voiceChecks && (
+              <ul className="voice-check-list">
+                {voiceChecks.map(check => (
+                  <li key={check.name} className={check.ok ? "ok" : "fail"}>
+                    {check.ok ? <Check size={15}/> : <X size={15}/>}
+                    <span><strong>{check.name}</strong> {check.detail}</span>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
+          <div className="settings-card voice-toggle">
+            <div><strong>Spoken AI replies</strong><p>Read Arcana's replies aloud using your selected Windows voice. No extra Gemini speech request.</p></div>
+            <button className={`switch ${settings.voice_enabled ? "on" : ""}`} onClick={() => { const next = { ...settings, voice_enabled: !settings.voice_enabled }; setSettings(next); void saveSettings(next); }} aria-label="Toggle spoken replies"><span/></button>
+          </div>
+          <div className="settings-card voice-toggle">
+            <div><strong>Microphone input</strong><p>Use your microphone to dictate a message. Recognition uses the selected language when supported.</p></div>
+            <button className="secondary-button" onClick={startListening} disabled={listening}>{listening ? "Listening…" : "Try microphone"}</button>
+          </div>
+        </section>}
+
+        {activeTab === "Settings" && <section className="content-page settings-page">
+          <div className="page-title"><div><span className="eyebrow">CONTROL CENTRE</span><h1>Settings</h1><p>Your keys, privacy and data. Everything stays on this computer.</p></div></div>
+
+          <h2 className="group-title">Keys</h2>
+          <div className="settings-card key-card">
+            {[["Gemini", "Powers chat, streamed replies and speech.", keys?.gemini], ["YouTube", "Powers YouTube search in the Music tab.", keys?.youtube]].map(([name, purpose, info]: any) => (
+              <div key={name} className="key-row">
+                <div><strong>{name}</strong><p>{purpose}</p></div>
+                <span className={`key-status ${info?.configured ? "ok" : "fail"}`}>
+                  {!keys ? "Checking…" : info?.configured ? <><Check size={14}/> Set, ends in {info.hint}</> : <><X size={14}/> Not set</>}
+                </span>
+              </div>
+            ))}
+            <p className="muted small">Keys are read from the .env file in the Arcana folder. Arcana never shows a full key. To change one, edit .env and restart Arcana.</p>
+            <div className="inline-actions"><button className="secondary-button" onClick={() => void loadKeys()}>Check again</button></div>
+          </div>
+
+          <h2 className="group-title">Shortcuts</h2>
+          <div className="settings-card appearance-card">
+            <div><strong>Bring Arcana to the front</strong><p>Press Ctrl + Shift + Space from anywhere. Arcana opens with the message box ready for you.</p></div>
+            <kbd className="shortcut-key">Ctrl + Shift + Space</kbd>
+          </div>
+
+          <h2 className="group-title">Error reports</h2>
+          <div className="settings-card reports-card">
+            <div className="key-row">
+              <div><strong>Saved on this computer</strong><p>Problems Arcana ran into. API keys are removed before saving, and nothing is sent anywhere.</p></div>
+              <span className="key-status">{reportInfo ? `${reportInfo.count} report${reportInfo.count === 1 ? "" : "s"}` : "Checking…"}</span>
+            </div>
+            <div className="inline-actions">
+              <button className="secondary-button" onClick={() => void showReports()}>View</button>
+              <button className="secondary-button" onClick={() => void exportReports()}>Export</button>
+              <button className="text-button" onClick={() => void clearReports()}>Clear</button>
+            </div>
+            {reportText !== null && <pre className="report-text">{reportText}</pre>}
+          </div>
+
+          <h2 className="group-title">Privacy</h2>
+          <div className="settings-card appearance-card">
+            <div><strong>Remember facts automatically</strong><p>When off, Arcana only saves memories you add yourself with /remember.</p></div>
+            <button className={`switch ${settings.auto_memory ? "on" : ""}`}
+              onClick={() => { const next = { ...settings, auto_memory: !settings.auto_memory }; setSettings(next); void saveSettings(next); }}
+              aria-label="Toggle automatic memory"><span/></button>
+          </div>
+
+          <h2 className="group-title">Your data</h2>
+          <div className="settings-card appearance-card">
+            <div><strong>Export everything</strong><p>Downloads all chats and memories as one JSON file.</p></div>
+            <button className="primary-button" onClick={() => void exportData()}>Export</button>
+          </div>
+        </section>}
+
+        {activeTab === "Appearance" && <section className="content-page appearance-page">
+          <div className="page-title"><div><span className="eyebrow">MAKE IT YOURS</span><h1>Appearance</h1><p>Pick a theme, then change any colour you like. Each change applies straight away.</p></div></div>
+
+          <h2 className="group-title">Themes</h2>
+          <div className="preset-grid">
+            {PRESET_NAMES.map(name => {
+              const preset = PRESETS[name];
+              const chosen = settings.theme_preset === name;
+              return (
+                <button key={name} className={`preset-card ${chosen ? "chosen" : ""}`} onClick={() => applyPreset(name)} aria-pressed={chosen}>
+                  <span className="preset-swatch" style={{ background: preset.colors.bg, borderColor: preset.colors.line }}>
+                    <i style={{ background: preset.colors.accent }}/><i style={{ background: preset.colors.text }}/><i style={{ background: preset.colors.surface2 }}/>
+                  </span>
+                  <strong>{preset.name}</strong>
+                  <small>{preset.description}</small>
+                </button>
+              );
+            })}
+          </div>
+
+          <h2 className="group-title">Colours</h2>
+          <div className="colour-grid">
+            {TOKENS.map(token => {
+              const current = effectiveColors(settings.theme_preset, settings.theme_overrides)[token.key];
+              const overridden = Boolean(settings.theme_overrides[token.key]);
+              return (
+                <div key={token.key} className="colour-row">
+                  <div className="colour-label"><strong>{token.label}</strong><small>{token.hint}</small></div>
+                  <input type="color" value={current} onChange={event => setThemeColor(token.key, event.target.value)} aria-label={token.label}/>
+                  <button className="text-button" onClick={() => resetThemeColor(token.key)} disabled={!overridden} title="Use the theme's colour">Reset</button>
+                </div>
+              );
+            })}
+          </div>
+
+          <div className="settings-card appearance-card">
+            <div><strong>HUD background</strong><p>An animated HUD that reacts to your voice and to Arcana's speech. Turn it off to save power.</p></div>
+            <button className={`switch ${settings.hud_enabled ? "on" : ""}`}
+              onClick={() => { const next = { ...settings, hud_enabled: !settings.hud_enabled }; setSettings(next); void saveSettings(next); }}
+              aria-label="Toggle HUD background"><span/></button>
+          </div>
+          <div className="settings-card appearance-card">
+            <div><strong>Save appearance</strong><p>Keeps your theme, colours and HUD choice for next time.</p></div>
+            <button className="primary-button" onClick={() => void saveSettings()}><Check size={16}/> Save changes</button>
+          </div>
+        </section>}
+      </section>
+    </main>
+  );
+}

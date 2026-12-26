@@ -1,0 +1,411 @@
+import { useEffect, useMemo, useRef, useState } from "react";
+import { Heart, ListMusic, ListPlus, Music, Pause, Play, Plus, Search, SkipForward, Trash2, Upload, X } from "lucide-react";
+import { API, errorText, readJson } from "./service";
+import { Equalizer, EQ_FREQUENCIES, EQ_MAX_DB, EQ_MIN_DB, EQ_PRESETS } from "./audio/equalizer";
+
+type Source = "youtube" | "audius";
+type Track = { id: string; title: string; artist: string; thumbnail: string; source: Source; stream_url?: string; permalink?: string };
+type Playlist = { id: number; name: string; count: number };
+type Tab = "discover" | "queue" | "library";
+
+const BAND_LABELS = ["32", "64", "125", "250", "500", "1k", "2k", "4k", "8k", "16k"];
+const keyOf = (track: Track) => `${track.source}:${track.id}`;
+
+export default function MusicPanel() {
+  const [source, setSource] = useState<Source>("youtube");
+  const [tab, setTab] = useState<Tab>("discover");
+  const [query, setQuery] = useState("");
+  const [tracks, setTracks] = useState<Track[]>([]);
+  const [heading, setHeading] = useState("Popular in India");
+  const [status, setStatus] = useState("");
+  const [loading, setLoading] = useState(false);
+  const [youtubeId, setYoutubeId] = useState<string | null>(null);
+  const [now, setNow] = useState<Track | null>(null);
+  const [localName, setLocalName] = useState<string | null>(null);
+  const [localPlaying, setLocalPlaying] = useState(false);
+  const [gains, setGains] = useState<number[]>([]);
+  const [queue, setQueue] = useState<Track[]>([]);
+  const [saved, setSaved] = useState<Track[]>([]);
+  const [playlists, setPlaylists] = useState<Playlist[]>([]);
+  const [openPlaylist, setOpenPlaylist] = useState<{ id: number; name: string; tracks: (Track & { item_id: number })[] } | null>(null);
+  const [newPlaylist, setNewPlaylist] = useState("");
+
+  const equalizer = useMemo(() => new Equalizer(), []);
+  const audiusAudio = useRef<HTMLAudioElement | null>(null);
+  // Refs let the audio "ended" listener and the queue see the latest values without re-subscribing.
+  const queueRef = useRef<Track[]>([]);
+  const playNextRef = useRef<() => void>(() => undefined);
+  queueRef.current = queue;
+
+  useEffect(() => {
+    setGains([...equalizer.gains]);
+    const audio = new Audio();
+    audiusAudio.current = audio;
+    const onEnded = () => playNextRef.current();
+    audio.addEventListener("ended", onEnded);
+    const onLocalEnd = () => setLocalPlaying(false);
+    equalizer.element.addEventListener("ended", onLocalEnd);
+    void loadLibrary();
+    return () => {
+      audio.pause();
+      audio.removeEventListener("ended", onEnded);
+      equalizer.element.removeEventListener("ended", onLocalEnd);
+      // Pause only. A media element can join an audio graph once, so the equalizer is kept for remounts.
+      equalizer.pause();
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [equalizer]);
+
+  async function loadLibrary() {
+    try {
+      const data = await readJson(await fetch(`${API}/music/library`));
+      setSaved(data.saved);
+      setPlaylists(data.playlists);
+    } catch { /* the library is optional while the service starts */ }
+  }
+
+  async function loadTrending(next: Source) {
+    setLoading(true);
+    setStatus("");
+    try {
+      const data = await readJson(await fetch(`${API}/music/trending?source=${next}`));
+      setTracks(data.items);
+      setHeading(next === "youtube" ? "Popular in India" : "Trending on Audius");
+    } catch (error) {
+      setTracks([]);
+      setStatus(errorText(error));
+    } finally { setLoading(false); }
+  }
+
+  useEffect(() => { void loadTrending(source); }, [source]);
+
+  async function search() {
+    const term = query.trim();
+    if (term.length < 3) { setStatus("Type at least 3 characters to search."); return; }
+    setLoading(true);
+    setStatus("");
+    try {
+      const data = await readJson(await fetch(`${API}/music/search?source=${source}&q=${encodeURIComponent(term)}`));
+      setTracks(data.items);
+      setHeading(`Results for "${term}"`);
+      if (data.items.length === 0) setStatus("No results found.");
+    } catch (error) {
+      setTracks([]);
+      setStatus(errorText(error));
+    } finally { setLoading(false); }
+  }
+
+  function stopAll() {
+    audiusAudio.current?.pause();
+    equalizer.pause();
+    setYoutubeId(null);
+    setLocalPlaying(false);
+  }
+
+  function playTrack(track: Track) {
+    stopAll();
+    setNow(track);
+    if (track.source === "youtube") {
+      setYoutubeId(track.id);
+      return;
+    }
+    if (!track.stream_url || !audiusAudio.current) { setStatus("This track can't be played."); return; }
+    audiusAudio.current.src = track.stream_url;
+    audiusAudio.current.play().catch(() => setStatus("Playback was blocked. Try again."));
+  }
+
+  // Plays the next queued track. The first queued track is removed from the queue when it starts.
+  function playNext() {
+    const [next, ...rest] = queueRef.current;
+    if (!next) {
+      stopAll();
+      setNow(null);
+      return;
+    }
+    setQueue(rest);
+    playTrack(next);
+  }
+  playNextRef.current = playNext;
+
+  function chooseFile(file: File | undefined) {
+    if (!file) return;
+    stopAll();
+    try {
+      equalizer.loadFile(file);
+      setLocalName(file.name);
+      setStatus("");
+    } catch (error) { setStatus(errorText(error)); }
+  }
+
+  async function togglePlayLocal() {
+    if (!localName) return;
+    if (localPlaying) { equalizer.pause(); setLocalPlaying(false); return; }
+    try {
+      await equalizer.play();
+      setLocalPlaying(true);
+    } catch (error) { setStatus(errorText(error)); }
+  }
+
+  function setBand(index: number, value: number) {
+    equalizer.setBand(index, value);
+    setGains([...equalizer.gains]);
+  }
+
+  function applyPreset(name: string) {
+    equalizer.applyPreset(name);
+    setGains([...equalizer.gains]);
+  }
+
+  // Queue -----------------------------------------------------------------
+  function addToQueue(track: Track) {
+    setQueue(current => [...current, track]);
+    setStatus(`Added "${track.title}" to the queue`);
+  }
+  function removeFromQueue(index: number) {
+    setQueue(current => current.filter((_, position) => position !== index));
+  }
+
+  // Saved tracks ----------------------------------------------------------
+  const savedKeys = new Set(saved.map(keyOf));
+  async function toggleSaved(track: Track) {
+    try {
+      if (savedKeys.has(keyOf(track))) {
+        await readJson(await fetch(`${API}/music/saved/${track.source}/${encodeURIComponent(track.id)}`, { method: "DELETE" }));
+        setSaved(current => current.filter(item => keyOf(item) !== keyOf(track)));
+      } else {
+        await readJson(await fetch(`${API}/music/saved`, {
+          method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(track),
+        }));
+        setSaved(current => [track, ...current]);
+      }
+    } catch (error) { setStatus(errorText(error)); }
+  }
+
+  // Playlists -------------------------------------------------------------
+  async function createPlaylist() {
+    const name = newPlaylist.trim();
+    if (!name) return;
+    try {
+      await readJson(await fetch(`${API}/music/playlists`, {
+        method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ name }),
+      }));
+      setNewPlaylist("");
+      await loadLibrary();
+    } catch (error) { setStatus(errorText(error)); }
+  }
+
+  async function deletePlaylist(id: number) {
+    try {
+      await readJson(await fetch(`${API}/music/playlists/${id}`, { method: "DELETE" }));
+      if (openPlaylist?.id === id) setOpenPlaylist(null);
+      await loadLibrary();
+    } catch (error) { setStatus(errorText(error)); }
+  }
+
+  async function openPlaylistView(id: number) {
+    try {
+      const data = await readJson(await fetch(`${API}/music/playlists/${id}`));
+      const meta = playlists.find(item => item.id === id);
+      setOpenPlaylist({ id, name: meta?.name ?? "Playlist", tracks: data.tracks });
+    } catch (error) { setStatus(errorText(error)); }
+  }
+
+  async function addToPlaylist(playlistId: number, track: Track) {
+    try {
+      await readJson(await fetch(`${API}/music/playlists/${playlistId}/tracks`, {
+        method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(track),
+      }));
+      setStatus("Added to playlist");
+      await loadLibrary();
+      if (openPlaylist?.id === playlistId) await openPlaylistView(playlistId);
+    } catch (error) { setStatus(errorText(error)); }
+  }
+
+  async function removeFromPlaylist(playlistId: number, itemId: number) {
+    try {
+      await readJson(await fetch(`${API}/music/playlists/${playlistId}/tracks/${itemId}`, { method: "DELETE" }));
+      await openPlaylistView(playlistId);
+      await loadLibrary();
+    } catch (error) { setStatus(errorText(error)); }
+  }
+
+  // A plain render function (not a component), so rows keep their identity between renders.
+  function renderTrack(track: Track, index: number) {
+    const isSaved = savedKeys.has(keyOf(track));
+    const isPlaying = now !== null && keyOf(now) === keyOf(track);
+    return (
+      <li key={keyOf(track)} className={`track-row ${isPlaying ? "playing" : ""}`} style={{ animationDelay: `${Math.min(index, 12) * 30}ms` }}>
+        {track.thumbnail && <img src={track.thumbnail} alt="" width={48} height={48}/>}
+        <div className="track-meta">
+          <strong>{track.title}</strong>
+          <span className="muted">{track.artist}</span>
+        </div>
+        {isPlaying && <span className="eq-bars" aria-hidden="true"><i/><i/><i/></span>}
+        <button className="icon-button" onClick={() => playTrack(track)} title="Play" aria-label={`Play ${track.title}`}><Play size={16}/></button>
+        <button className="icon-button" onClick={() => addToQueue(track)} title="Add to queue" aria-label={`Add ${track.title} to queue`}><ListPlus size={16}/></button>
+        <button className={`icon-button ${isSaved ? "saved" : ""}`} onClick={() => void toggleSaved(track)} title={isSaved ? "Remove from saved" : "Save track"}
+          aria-label={isSaved ? "Remove from saved" : "Save track"} aria-pressed={isSaved}>
+          <Heart size={16} fill={isSaved ? "currentColor" : "none"}/>
+        </button>
+        {playlists.length > 0 && (
+          <select className="playlist-pick" value="" aria-label="Add to playlist"
+            onChange={event => { const id = Number(event.target.value); if (id) void addToPlaylist(id, track); }}>
+            <option value="">Add to playlist…</option>
+            {playlists.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}
+          </select>
+        )}
+      </li>
+    );
+  }
+
+  return (
+    <section className="content-page music-page">
+      <header className="page-head">
+        <h1><Music size={20}/> Music</h1>
+        <p className="muted">Discover tracks, build a queue, keep favourites and playlists, or equalise a local audio file.</p>
+      </header>
+
+      <div className="music-toolbar">
+        <div className="segmented" role="tablist" aria-label="Music source">
+          <button className={source === "youtube" ? "active" : ""} onClick={() => { stopAll(); setSource("youtube"); }}>YouTube</button>
+          <button className={source === "audius" ? "active" : ""} onClick={() => { stopAll(); setSource("audius"); }}>Audius</button>
+        </div>
+        <div className="segmented" role="tablist" aria-label="Music view">
+          <button className={tab === "discover" ? "active" : ""} onClick={() => setTab("discover")}>Discover</button>
+          <button className={tab === "queue" ? "active" : ""} onClick={() => setTab("queue")}>Queue {queue.length > 0 && <small>{queue.length}</small>}</button>
+          <button className={tab === "library" ? "active" : ""} onClick={() => setTab("library")}>Library</button>
+        </div>
+        {tab === "discover" && (
+          <div className="music-search">
+            <Search size={16}/>
+            <input value={query} maxLength={100} placeholder="Search songs or artists"
+              onChange={event => setQuery(event.target.value)}
+              onKeyDown={event => { if (event.key === "Enter") void search(); }}/>
+            <button onClick={() => void search()} disabled={loading}>Search</button>
+          </div>
+        )}
+      </div>
+
+      {now && (
+        <div className="now-bar">
+          <div className="track-meta"><strong>{now.title}</strong><span className="muted">{now.artist}</span></div>
+          <button className="icon-button" onClick={() => playNext()} disabled={queue.length === 0} title="Next in queue" aria-label="Next in queue"><SkipForward size={16}/></button>
+          <button className="icon-button" onClick={() => { stopAll(); setNow(null); }} title="Stop" aria-label="Stop"><X size={16}/></button>
+        </div>
+      )}
+
+      {status && <p className="music-status" role="status">{status}</p>}
+
+      {youtubeId && (
+        <div className="music-embed">
+          <iframe title="YouTube player" src={`https://www.youtube-nocookie.com/embed/${youtubeId}?autoplay=1&rel=0`}
+            allow="autoplay; encrypted-media; picture-in-picture" allowFullScreen/>
+          <p className="muted small">YouTube can't be equalised, and its player doesn't report when a track ends, so use Next to move on.</p>
+        </div>
+      )}
+
+      {tab === "discover" && (
+        <>
+          <h2 className="music-heading">{loading ? "Loading..." : heading}</h2>
+          <ul className="track-list stagger">
+            {tracks.map((track, index) => renderTrack(track, index))}
+          </ul>
+        </>
+      )}
+
+      {tab === "queue" && (
+        <>
+          <div className="music-heading-row">
+            <h2 className="music-heading">Up next</h2>
+            {queue.length > 0 && <button className="text-button" onClick={() => setQueue([])}>Clear queue</button>}
+          </div>
+          {queue.length === 0 && <p className="empty-state">Your queue is empty. Use the list icon on any track to add it.</p>}
+          <ul className="track-list stagger">
+            {queue.map((track, index) => (
+              <li key={`${keyOf(track)}-${index}`} className="track-row">
+                {track.thumbnail && <img src={track.thumbnail} alt="" width={48} height={48}/>}
+                <div className="track-meta"><strong>{track.title}</strong><span className="muted">{track.artist}</span></div>
+                <button className="icon-button" onClick={() => { removeFromQueue(index); playTrack(track); }} title="Play now" aria-label={`Play ${track.title} now`}><Play size={16}/></button>
+                <button className="icon-button" onClick={() => removeFromQueue(index)} title="Remove" aria-label={`Remove ${track.title} from queue`}><Trash2 size={16}/></button>
+              </li>
+            ))}
+          </ul>
+        </>
+      )}
+
+      {tab === "library" && (
+        <>
+          <h2 className="music-heading">Saved tracks</h2>
+          {saved.length === 0 && <p className="empty-state">Tap the heart on any track to save it here.</p>}
+          <ul className="track-list stagger">
+            {saved.map((track, index) => renderTrack(track, index))}
+          </ul>
+
+          <h2 className="music-heading">Playlists</h2>
+          <div className="playlist-create">
+            <input value={newPlaylist} maxLength={60} placeholder="New playlist name" aria-label="New playlist name"
+              onChange={event => setNewPlaylist(event.target.value)} onKeyDown={event => { if (event.key === "Enter") void createPlaylist(); }}/>
+            <button className="primary-button" onClick={() => void createPlaylist()}><Plus size={15}/> Create</button>
+          </div>
+          <div className="playlist-list">
+            {playlists.map(item => (
+              <div key={item.id} className={`playlist-chip ${openPlaylist?.id === item.id ? "open" : ""}`}>
+                <button onClick={() => void openPlaylistView(item.id)}><ListMusic size={15}/> {item.name} <small>{item.count}</small></button>
+                <button className="icon-button" onClick={() => void deletePlaylist(item.id)} title="Delete playlist" aria-label={`Delete ${item.name}`}><Trash2 size={14}/></button>
+              </div>
+            ))}
+          </div>
+          {openPlaylist && (
+            <>
+              <h3 className="music-heading">{openPlaylist.name}</h3>
+              {openPlaylist.tracks.length === 0 && <p className="empty-state">This playlist is empty. Use "Add to playlist" on any track.</p>}
+              <ul className="track-list stagger">
+                {openPlaylist.tracks.map((track, index) => (
+                  <li key={track.item_id} className="track-row" style={{ animationDelay: `${Math.min(index, 12) * 30}ms` }}>
+                    {track.thumbnail && <img src={track.thumbnail} alt="" width={48} height={48}/>}
+                    <div className="track-meta"><strong>{track.title}</strong><span className="muted">{track.artist}</span></div>
+                    <button className="icon-button" onClick={() => playTrack(track)} title="Play" aria-label={`Play ${track.title}`}><Play size={16}/></button>
+                    <button className="icon-button" onClick={() => addToQueue(track)} title="Add to queue" aria-label={`Add ${track.title} to queue`}><ListPlus size={16}/></button>
+                    <button className="icon-button" onClick={() => void removeFromPlaylist(openPlaylist.id, track.item_id)} title="Remove from playlist" aria-label={`Remove ${track.title} from playlist`}><Trash2 size={16}/></button>
+                  </li>
+                ))}
+              </ul>
+            </>
+          )}
+        </>
+      )}
+
+      <div className="equalizer-card">
+        <h2>Local audio and equalizer</h2>
+        <p className="muted small">Pick an audio file from this computer. It stays on your device and is never uploaded.</p>
+        <label className="upload-button">
+          <Upload size={16}/> Choose audio file
+          <input type="file" accept="audio/*" hidden onChange={event => chooseFile(event.target.files?.[0])}/>
+        </label>
+        {localName && (
+          <div className="local-player">
+            <span className="track-name">{localName}</span>
+            <button onClick={() => void togglePlayLocal()}>
+              {localPlaying ? <Pause size={16}/> : <Play size={16}/>} {localPlaying ? "Pause" : "Play"}
+            </button>
+          </div>
+        )}
+        <div className="presets">
+          {Object.keys(EQ_PRESETS).map(name => (
+            <button key={name} onClick={() => applyPreset(name)}>{name}</button>
+          ))}
+        </div>
+        <div className="eq-bands">
+          {EQ_FREQUENCIES.map((_, index) => (
+            <label key={index} className="eq-band">
+              <input type="range" min={EQ_MIN_DB} max={EQ_MAX_DB} step={1} value={gains[index] ?? 0}
+                onChange={event => setBand(index, Number(event.target.value))}
+                aria-label={`${BAND_LABELS[index]} Hz gain`}/>
+              <span>{BAND_LABELS[index]}</span>
+            </label>
+          ))}
+        </div>
+      </div>
+    </section>
+  );
+}
