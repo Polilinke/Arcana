@@ -465,7 +465,7 @@ def _gemini_setup_message() -> str:
         places = "\n".join(f"  {path}" for path in env_report.get("checked", [])[:3])
         return ("No .env file was found. Create a file named exactly .env (not .env.txt) in one of these folders:\n"
                 + places + "\nThen restart Arcana.")
-    return ("A .env file was found, but neither GEMINI_API_KEY nor GROQ_API_KEY is configured. "
+    return ("GEMINI_API_KEY is empty or missing, and GROQ_API_KEY is empty or missing. "
             "Add at least one provider key, save, and restart Arcana. Found: " + found[0])
 
 
