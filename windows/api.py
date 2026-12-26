@@ -194,7 +194,8 @@ async def route_intelligence_intent(body: dict[str, Any]) -> dict[str, Any]:
                 "message": "I couldn't find that application or a matching file in the searchable folders."}
     if intent.kind == "system_action":
         action = intent.params["action"]
-        allowed = {"set_volume", "set_mute", "set_brightness"}
+        allowed = {"set_volume", "set_mute", "set_brightness", "open_wifi_settings",
+                   "open_bluetooth_settings", "open_notification_settings", "open_battery_settings"}
         if action not in allowed:
             raise HTTPException(status_code=422, detail="Unsupported action.")
         proposal = actions.propose("system_action", intent.params)
