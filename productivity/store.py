@@ -35,7 +35,7 @@ class ProductivityStore:
         CREATE TABLE IF NOT EXISTS reminders(id TEXT PRIMARY KEY,title TEXT NOT NULL,due_at TEXT NOT NULL,details TEXT NOT NULL DEFAULT '',status TEXT NOT NULL DEFAULT 'pending',created_at TEXT NOT NULL);
         CREATE TABLE IF NOT EXISTS routines(id TEXT PRIMARY KEY,name TEXT NOT NULL,description TEXT NOT NULL DEFAULT '',steps TEXT NOT NULL,enabled INTEGER NOT NULL DEFAULT 1,created_at TEXT NOT NULL,updated_at TEXT NOT NULL);
         CREATE TABLE IF NOT EXISTS routine_runs(id TEXT PRIMARY KEY,routine_id TEXT NOT NULL,status TEXT NOT NULL,results TEXT NOT NULL DEFAULT '[]',created_at TEXT NOT NULL);
-        CREATE TABLE IF NOT EXISTS dashboard_widgets(id TEXT PRIMARY KEY,kind TEXT NOT NULL,title TEXT NOT NULL,position INTEGER NOT NULL,visible INTEGER NOT NULL DEFAULT 1,config TEXT NOT NULL DEFAULT '{}');
+        CREATE TABLE IF NOT EXISTS routine_schedules(id TEXT PRIMARY KEY,routine_id TEXT NOT NULL,run_at TEXT NOT NULL,status TEXT NOT NULL DEFAULT 'scheduled',created_at TEXT NOT NULL);\n        CREATE TABLE IF NOT EXISTS dashboard_widgets(id TEXT PRIMARY KEY,kind TEXT NOT NULL,title TEXT NOT NULL,position INTEGER NOT NULL,visible INTEGER NOT NULL DEFAULT 1,config TEXT NOT NULL DEFAULT '{}');
         """)
         for item in BUILTIN_PLUGINS:
             self.db.execute("INSERT OR IGNORE INTO plugins VALUES(?,?,?,?,?,?,?)",(item["id"],item["name"],item["category"],item["description"],int(item["enabled"]),item["provider"],"{}"))
