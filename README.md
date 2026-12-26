@@ -118,12 +118,12 @@ Limits: YouTube playback is an embed, so the equalizer and any real audio visual
 Arcana now supports an explicitly enabled, local wake-word session:
 
 - Open **Voice** and turn on **Wake word & continuous conversation**.
-- Say **“Arcana”** or **“Hey Arcana”** to activate a conversation.
+- Say **“Arcana”** or **“Hey Arcana”** to activate a conversation. Wake detection uses a restricted Vosk phrase grammar followed by an independent full-model confirmation, reducing accidental activations from unrelated speech.
 - Speak naturally; phrase boundaries are detected locally using SpeechRecognition's energy/pause detector, and Vosk transcribes each phrase on the computer.
 - Arcana speaks replies through the selected Windows voice. Say **“stop”** or **“stop speaking”** to interrupt a reply, **“end voice session”** to pause the conversation, or switch the toggle off to close the microphone.
 - After 30 seconds without speech, the active conversation pauses and the wake word is available again.
 
-Wake-word mode is **off until explicitly enabled**. The microphone remains active while the toggle is on; transcription is local and does not send raw audio to Gemini or Groq. Phrase text is sent to the selected AI provider only after wake-word activation. The assistant's own audio is ignored during speech to reduce feedback. Acoustic echo cancellation and noise-robust wake-word tuning remain future improvements.
+Wake-word mode is **off until explicitly enabled**. The microphone remains active while the toggle is on; transcription is local and does not send raw audio to Gemini or Groq. Phrase text is sent to the selected AI provider only after wake-word activation. The assistant's own audio is ignored during speech to reduce feedback. Wake detection uses two local Vosk passes only when SpeechRecognition detects a phrase: a restricted wake grammar first, then full-model confirmation. Phrase capture is tuned for quicker response. This is still software keyword spotting rather than a dedicated neural wake-word model; echo cancellation, device-specific tuning and real-world false-accept testing remain future improvements.
 
 ## Voice (redesigned)
 

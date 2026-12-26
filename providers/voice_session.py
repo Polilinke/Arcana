@@ -12,6 +12,7 @@ import time
 from typing import Callable, Any
 
 from providers.speech_input import SAMPLE_RATE, load_model, transcribe_pcm
+from providers.wake_word import transcribe_wake_phrase
 
 
 WAKE_PATTERN = re.compile(r"^(?:hey\s+)?arcana\b[\s,.:;!?-]*", re.IGNORECASE)
@@ -160,9 +161,9 @@ class VoiceSession:
                 return
             recognizer = sr.Recognizer()
             recognizer.dynamic_energy_threshold = True
-            recognizer.pause_threshold = 0.65
-            recognizer.non_speaking_duration = 0.35
-            recognizer.phrase_threshold = 0.2
+            recognizer.pause_threshold = 0.5
+            recognizer.non_speaking_duration = 0.3
+            recognizer.phrase_threshold = 0.25
             microphone = sr.Microphone(sample_rate=SAMPLE_RATE)
             with microphone as source:
                 recognizer.adjust_for_ambient_noise(source, duration=0.5)
@@ -174,14 +175,16 @@ class VoiceSession:
                         return
                     try:
                         pcm = audio.get_raw_data(convert_rate=SAMPLE_RATE, convert_width=2)
-                        phrase = transcribe_pcm(pcm, model)
+                        with self._lock:
+                            active = self._active
+                        phrase = transcribe_pcm(pcm, model) if active else transcribe_wake_phrase(pcm, model)
                         if phrase:
                             self.process_text(phrase)
                     except Exception as exc:
                         self._emit("error", f"Speech recognition failed: {exc}")
 
                 self._stop_listening = recognizer.listen_in_background(
-                    source, callback, phrase_time_limit=6
+                    source, callback, phrase_time_limit=5
                 )
                 self.voice_state.set_listening(True)
                 self._emit("ready")
