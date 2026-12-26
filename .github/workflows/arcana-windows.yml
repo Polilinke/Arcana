@@ -3,6 +3,7 @@ name: Arcana Windows build
 on:
   push:
     branches:
+      - main
       - tauri-desktop-integration
   pull_request:
     branches:
