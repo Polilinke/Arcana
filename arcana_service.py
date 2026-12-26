@@ -50,6 +50,7 @@ DEFAULT_SETTINGS: dict[str, Any] = {
     "fallback_enabled": False,
     "cloud_ai_policy": "selective",
     "local_memory_planning": True,
+    "cloud_document_processing": False,
     "gemini_model": "gemini-3.5-flash-lite",
     "groq_model": "llama-3.3-70b-versatile",
     "schema_version": 3,
@@ -128,6 +129,7 @@ class SettingsRequest(BaseModel):
     fallback_enabled: bool | None = None
     cloud_ai_policy: Literal["disabled", "selective", "always"] | None = None
     local_memory_planning: bool | None = None
+    cloud_document_processing: bool | None = None
     gemini_model: str | None = Field(default=None, min_length=1, max_length=100)
     groq_model: str | None = Field(default=None, min_length=1, max_length=100)
     theme_preset: ThemePreset | None = None
