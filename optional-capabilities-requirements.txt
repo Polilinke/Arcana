@@ -9,3 +9,6 @@ pypdfium2>=4.30
 google-auth-oauthlib>=1.2,<2
 # Native Windows toast notifications for background reminders.
 winotify>=1.1,<2
+
+# Windows radio control APIs (Wi-Fi and Bluetooth toggles).
+winsdk>=1.0.0b10
