@@ -797,6 +797,16 @@ async def memories(q: str = Query(default="", max_length=200), tag: str | None =
     return [_memory_json(item) for item in items]
 
 
+@app.get("/memories/semantic")
+async def semantic_memories(q:str=Query(min_length=1,max_length=500),limit:int=Query(default=8,ge=1,le=12)):
+    if store is None:
+        raise HTTPException(status_code=503,detail="Arcana storage is not ready.")
+    from intelligence.semantic_knowledge import semantic_memory_search
+    try:
+        return {"items":await asyncio.to_thread(semantic_memory_search,store,q,limit)}
+    except (ImportError,OSError) as exc:
+        raise HTTPException(status_code=503,detail="The optional local embedding model is not installed or cached.") from exc
+
 @app.get("/memories/tags")
 async def memory_tags() -> list[dict[str, Any]]:
     if store is None:
