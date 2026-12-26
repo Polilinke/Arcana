@@ -23,7 +23,7 @@ export default function ProductivityPanel(){
  const [translateText,setTranslateText]=useState(""),[language,setLanguage]=useState("English"),[translation,setTranslation]=useState("");
  const [researchQuery,setResearchQuery]=useState(""),[researchResults,setResearchResults]=useState<any[]>([]),[toolMode,setToolMode]=useState("calculator");
  const notified=useRef(new Set<string>());
- const [widgets,setWidgets]=useState<any[]>([]);
+ const [widgets,setWidgets]=useState<any[]>([]),[studySeconds,setStudySeconds]=useState(0);
  const refresh=useCallback(async()=>{
    try{const data=await request("/productivity/overview");setOverview(data);setWidgets(data.widgets||[]);
      if(tab==="Tasks")setItems((await request("/productivity/todos")).items);
@@ -36,6 +36,8 @@ export default function ProductivityPanel(){
    }catch(e){setMessage(errorText(e));}
  },[tab,query]);
  useEffect(()=>{void refresh();},[refresh]);
+ useEffect(()=>{if(studySeconds<=0)return;const timer=window.setInterval(()=>setStudySeconds(value=>Math.max(0,value-1)),1000);return()=>window.clearInterval(timer);},[studySeconds>0]);
+
  useEffect(()=>{if(tab!=="Reminders")return;let stopped=false;const check=async()=>{try{const data=await request("/productivity/reminders");if(stopped||typeof Notification==="undefined"||Notification.permission!=="granted")return;for(const item of data.due||[]){if(!notified.current.has(item.id)){notified.current.add(item.id);new Notification("Arcana reminder",{body:item.title});}}}catch{/* service may be starting */}};void check();const timer=window.setInterval(()=>void check(),30000);return()=>{stopped=true;window.clearInterval(timer);};},[tab]);
  const visibleWidgets=useMemo(()=>widgets.filter(w=>w.visible),[widgets]);
  async function act(fn:()=>Promise<any>,success:string){setBusy(true);setMessage("");try{await fn();setMessage(success);await refresh();}catch(e){setMessage(errorText(e));}finally{setBusy(false);}}
@@ -44,7 +46,7 @@ export default function ProductivityPanel(){
  async function addReminder(){if(!title.trim())return;await act(async()=>{await request("/productivity/reminders",send("POST",{title,details,due_at:new Date(due).toISOString()}));setTitle("");setDetails("");},"Reminder created.");}
  async function saveNote(){if(!title.trim())return;await act(async()=>{const body={title,body:noteBody,tags:[]};if(noteId)await request("/productivity/notes/"+noteId,send("PUT",body));else await request("/productivity/notes",send("POST",body));setTitle("");setNoteBody("");setNoteId(null);},"Note saved.");}
  async function saveRoutine(){if(!title.trim())return;await act(async()=>{await request("/productivity/routines",send("POST",{name:title,description:details,steps:routineSteps}));setTitle("");setDetails("");},"Routine saved.");}
- async function runRoutine(id:string){await act(async()=>{const result=await request("/productivity/routines/"+id+"/run",send("POST"));for(const action of result.results||[]){if(action.action==="open_workspace")window.dispatchEvent(new CustomEvent("arcana:workspace",{detail:action.arguments.workspace}));if(action.action==="show_notification")setMessage(action.arguments.message||"Routine complete.");} },"Routine executed.");}
+ async function runRoutine(id:string){await act(async()=>{const result=await request("/productivity/routines/"+id+"/run",send("POST"));for(const action of result.results||[]){if(action.action==="open_workspace")window.dispatchEvent(new CustomEvent("arcana:workspace",{detail:action.arguments.workspace}));if(action.action==="show_notification")setMessage(action.arguments.message||"Routine complete.");if(action.action==="start_study_timer")setStudySeconds(Math.max(1,Number(action.arguments.minutes||25))*60);} },"Routine executed.");}
  async function saveWidgets(next:any[]){setWidgets(next);try{await request("/productivity/widgets",send("PUT",next.map(w=>({id:w.id,visible:!!w.visible,position:w.position,title:w.title}))));setMessage("Dashboard layout saved.");}catch(e){setMessage(errorText(e));}}
  async function calculate(){try{setCalcResult(await request("/productivity/calculate?expression="+encodeURIComponent(calc)));}catch(e){setCalcResult({error:errorText(e)});}}
  async function translate(){setBusy(true);try{const data=await request("/productivity/translate",send("POST",{text:translateText,target_language:language}));setTranslation(data.translation);setMessage("Translation complete. Text was sent to your configured AI provider.");}catch(e){setMessage(errorText(e));}finally{setBusy(false);}}
@@ -56,6 +58,8 @@ export default function ProductivityPanel(){
    <button className="secondary-button" onClick={()=>void refresh()}><Clock3 size={15}/> Refresh</button></div>
   <div className="productivity-tabs">{tabs.map(t=>{const Icon=t.icon;return <button key={t.id} className={tab===t.id?"selected":""} onClick={()=>{setTab(t.id);setTitle("");setDetails("");}}><Icon size={15}/>{t.label}</button>;})}</div>
   {message&&<div className="productivity-message" role="status">{message}</div>}
+  {studySeconds>0&&<div className="productivity-message study-timer"><strong>Study session</strong><span>{Math.floor(studySeconds/60).toString().padStart(2,"0")}:{(studySeconds%60).toString().padStart(2,"0")}</span><button className="text-button" onClick={()=>setStudySeconds(0)}>End timer</button></div>}
+
   {tab==="Dashboard"&&<div className="productivity-dashboard">
     <div className="productivity-welcome"><div><span className="eyebrow">PERSONAL COMMAND CENTRE</span><h2>Good {new Date().getHours()<12?"morning":new Date().getHours()<18?"afternoon":"evening"}.</h2><p>Here's what's happening across your workspace.</p></div><div className="productivity-clock">{new Date().toLocaleTimeString([],{hour:"2-digit",minute:"2-digit"})}<small>{new Date().toLocaleDateString([],{weekday:"long",day:"numeric",month:"long"})}</small></div></div>
     <div className="productivity-widget-grid">{visibleWidgets.map(w=><article className="productivity-widget" key={w.id}><div className="productivity-widget-head"><strong>{w.title}</strong><button className="icon-button" onClick={()=>setTab(w.kind==="todos"?"Tasks":w.kind==="calendar"?"Calendar":w.kind==="reminders"?"Reminders":w.kind==="notes"?"Notes":"Plugins")}><ChevronRight size={15}/></button></div>
