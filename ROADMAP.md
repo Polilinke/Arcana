@@ -147,3 +147,28 @@ Status key: ✅ done · 🔨 in progress · ⏳ planned · 💭 idea
 - [ ] Knowledge collections, tags and filters exposed to the task planner
 - [ ] Voice-driven research and follow-up tasks over the local library
 - [ ] Physical Windows testing for large documents, low-memory systems and provider-enabled summaries
+
+
+## Productivity expansion — December 2026
+
+- [x] Separate local productivity database and modular capability registry
+- [x] Local calendar event storage and management
+- [x] Dedicated to-do manager with priority, due date, completion and deletion
+- [x] Local notes manager with search and editing
+- [x] Persistent reminders with due-state detection and dismissal
+- [x] Declarative reusable routines with a strict action allow-list
+- [x] Manual routine execution and run history
+- [x] Customisable dashboard widgets (visibility, title and ordering)
+- [x] Safe arithmetic calculator (restricted AST; no eval)
+- [x] Responsive Productivity workspace with restrained motion and reduced-motion support
+- [x] Plugin registry with local capabilities and external connector slots
+- [ ] Google Calendar authorised account connection and bidirectional sync
+- [ ] Native Windows scheduled notifications, including while Arcana is closed
+- [ ] Recurring routines and scheduled routine execution
+- [ ] Event-driven conditional automation (device, app, network and time triggers)
+- [ ] Native notification delivery and reminder snooze actions
+- [ ] Calendar/task/notes plugins exposed as task-engine tools
+- [ ] Voice-controlled productivity and music workflows
+- [ ] Music listening history, recommendations and cross-provider visualisation
+- [ ] Full dashboard drag-and-drop, user-created widgets and layout presets
+- [ ] End-to-end UI and Windows hardware verification
