@@ -136,6 +136,28 @@ class TaskManager:
             )
             self.store.connection.commit()
 
+
+    def complete_manual_step(self, task_id: str, position: int) -> dict[str, Any] | None:
+        with self.lock:
+            row = self.store.connection.execute(
+                "SELECT tool,status FROM task_steps WHERE task_id=? AND position=?", (task_id, position)
+            ).fetchone()
+            if row is None or row["tool"] != "task.manual_step" or row["status"] == "completed":
+                return None
+            self.store.connection.execute(
+                "UPDATE task_steps SET status='completed',result_json=?,updated_at=CURRENT_TIMESTAMP WHERE task_id=? AND position=?",
+                (json.dumps({"completed_by_user": True}), task_id, position),
+            )
+            remaining = self.store.connection.execute(
+                "SELECT COUNT(*) AS count FROM task_steps WHERE task_id=? AND status!='completed'", (task_id,)
+            ).fetchone()["count"]
+            self.store.connection.execute(
+                "UPDATE task_runs SET status=?,updated_at=CURRENT_TIMESTAMP WHERE id=?",
+                ("completed" if remaining == 0 else "needs_input", task_id),
+            )
+            self.store.connection.commit()
+        return self.get(task_id)
+
     def run_state(self, task_id: str, status: str, error: str | None = None) -> None:
         with self.lock:
             self.store.connection.execute(
@@ -264,7 +286,14 @@ def execute_task(manager: TaskManager, task_id: str, store: Any, windows: Any, a
             manager.step_state(task_id, position, "failed", error=str(exc))
             manager.run_state(task_id, "failed", error=str(exc))
             return manager.get(task_id) or task
-    manager.run_state(task_id, "completed")
+    final = manager.get(task_id) or task
+    needs_input = any(
+        isinstance(step.get("result"), dict)
+        and (step["result"].get("requires_user") or
+             (step["result"].get("requires_confirmation") and not step["result"].get("confirmed")))
+        for step in final.get("steps", [])
+    )
+    manager.run_state(task_id, "needs_input" if needs_input else "completed")
     return manager.get(task_id) or task
 
 
