@@ -203,3 +203,14 @@ def test_task_executor_summarises_a_document_from_knowledge_library():
         assert summary["summary"]
     finally:
         store.close()
+
+def test_large_document_result_is_saved_as_valid_json_without_early_truncation():
+    store = make_store()
+    try:
+        manager = TaskManager(store)
+        task = manager.create("Read a long document", [{"tool": "task.manual_step", "title": "Read document", "arguments": {"instruction": "Read it."}}])
+        manager.step_state(task["id"], 0, "completed", result={"content": "x" * 20000})
+        restored = manager.get(task["id"])
+        assert len(restored["steps"][0]["result"]["content"]) == 20000
+    finally:
+        store.close()
