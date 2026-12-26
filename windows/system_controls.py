@@ -41,10 +41,15 @@ def _powershell(script: str, timeout: int = 8) -> str:
 def get_volume() -> dict[str, Any]:
     _windows_only()
     try:
-        from pycaw.pycaw import AudioUtilities
-        endpoint = AudioUtilities.GetSpeakers().EndpointVolume
-        return {"available": True, "percent": round(endpoint.GetMasterVolumeLevelScalar() * 100),
-                "muted": bool(endpoint.GetMute())}
+        from comtypes import CoInitialize, CoUninitialize
+        CoInitialize()
+        try:
+            from pycaw.pycaw import AudioUtilities
+            endpoint = AudioUtilities.GetSpeakers().EndpointVolume
+            return {"available": True, "percent": round(endpoint.GetMasterVolumeLevelScalar() * 100),
+                    "muted": bool(endpoint.GetMute())}
+        finally:
+            CoUninitialize()
     except Exception:
         return {"available": False, "percent": None, "muted": None,
                 "reason": "Windows audio endpoint control is unavailable."}
@@ -57,13 +62,18 @@ def set_volume(percent: int | None = None, muted: bool | None = None) -> str:
     if muted is not None and not isinstance(muted, bool):
         raise ValueError("Mute state must be true or false.")
     try:
-        from pycaw.pycaw import AudioUtilities
-        endpoint = AudioUtilities.GetSpeakers().EndpointVolume
-        if percent is not None:
-            endpoint.SetMasterVolumeLevelScalar(int(percent) / 100.0, None)
-        if muted is not None:
-            endpoint.SetMute(muted, None)
-        return "Audio settings updated."
+        from comtypes import CoInitialize, CoUninitialize
+        CoInitialize()
+        try:
+            from pycaw.pycaw import AudioUtilities
+            endpoint = AudioUtilities.GetSpeakers().EndpointVolume
+            if percent is not None:
+                endpoint.SetMasterVolumeLevelScalar(int(percent) / 100.0, None)
+            if muted is not None:
+                endpoint.SetMute(muted, None)
+            return "Audio settings updated."
+        finally:
+            CoUninitialize()
     except Exception as exc:
         raise RuntimeError("Windows audio control is unavailable on this device.") from exc
 
