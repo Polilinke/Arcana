@@ -9,9 +9,11 @@ if os.name=="nt":
     os.environ.setdefault("ARCANA_DATA_DIR",str(appdata/"com.polilinke.arcana"))
 
 from productivity.api import run_background_service
+from arcana_service import _knowledge
 
 def main():
     run_background_service()
+    _knowledge()
     while True:
         time.sleep(3600)
 
