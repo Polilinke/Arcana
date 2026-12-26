@@ -155,6 +155,50 @@ def grounded_answer(library: Any, query: str, provider: Any, limit: int = 8) -> 
     ], "passages": passages}
 
 
+def semantic_memory_search(store: Any, query: str, limit: int = 8) -> list[dict[str, Any]]:
+    query=" ".join(str(query).split())[:500]
+    if not query:return []
+    model=_load_model()
+    with store._lock:
+        store.connection.execute("""CREATE TABLE IF NOT EXISTS memory_embeddings(
+            memory_id INTEGER NOT NULL,model_name TEXT NOT NULL,content_hash TEXT NOT NULL,
+            vector TEXT NOT NULL,created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+            PRIMARY KEY(memory_id,model_name))""")
+        rows=store.connection.execute("SELECT id,content,source,created_at,tags FROM memories ORDER BY id DESC LIMIT 3000").fetchall()
+        store.connection.execute("DELETE FROM memory_embeddings WHERE memory_id NOT IN (SELECT id FROM memories)")
+        store.connection.commit()
+        cached={row["memory_id"]:row for row in store.connection.execute(
+            "SELECT memory_id,content_hash,vector FROM memory_embeddings WHERE model_name=?",(_model_name,)).fetchall()}
+    missing=[]
+    for row in rows:
+        digest=hashlib.sha256((row["content"]+"\n"+(row["tags"] or "")).encode("utf-8")).hexdigest()
+        current=cached.get(int(row["id"]))
+        if not current or current["content_hash"]!=digest:
+            missing.append((row,digest))
+    for offset in range(0,len(missing),32):
+        batch=missing[offset:offset+32]
+        vectors=model.encode([str(item[0]["content"])[:5000] for item in batch],
+                             normalize_embeddings=True,convert_to_numpy=True,show_progress_bar=False)
+        with store._lock:
+            store.connection.executemany(
+                "INSERT OR REPLACE INTO memory_embeddings(memory_id,model_name,content_hash,vector) VALUES(?,?,?,?)",
+                [(int(item[0]["id"]),_model_name,item[1],json.dumps(vector.tolist())) for item,vector in zip(batch,vectors)])
+            store.connection.commit()
+    query_vector=model.encode([query],normalize_embeddings=True,convert_to_numpy=True,show_progress_bar=False)[0].tolist()
+    ranked=[]
+    with store._lock:
+        for row in rows:
+            cached_row=store.connection.execute("SELECT vector FROM memory_embeddings WHERE memory_id=? AND model_name=?",
+                                                (row["id"],_model_name)).fetchone()
+            if not cached_row:continue
+            score=_cosine(query_vector,json.loads(cached_row["vector"]))
+            ranked.append((score,row))
+    ranked.sort(key=lambda pair:pair[0],reverse=True)
+    return [{"id":int(row["id"]),"content":row["content"],"source":row["source"],
+             "created_at":row["created_at"],"tags":row["tags"],"score":round(float(score),5)}
+            for score,row in ranked[:max(1,min(int(limit),12))] if score>0.12]
+
+
 def ocr_status() -> dict[str, Any]:
     try:
         import pytesseract  # noqa: F401
