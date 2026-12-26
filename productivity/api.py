@@ -500,7 +500,7 @@ def schedule_routine(ident:str,body:ScheduleIn):
         run_at=run_at.astimezone(timezone.utc)
     except ValueError as exc: raise HTTPException(422,"Enter a valid ISO date and time.") from exc
     if run_at <= datetime.now(timezone.utc): raise HTTPException(422,"Choose a future schedule time.")
-    sid=new_id(); db.write("INSERT INTO routine_schedules(id,routine_id,run_at,status,created_at,recurrence) VALUES(?,?,?,?,?,?)",(sid,ident,run_at.isoformat(),"scheduled",now_iso(),body.recurrence))
+    sid=new_id(); db.write("INSERT INTO routine_schedules(id,routine_id,run_at,status,created_at,recurrence,anchor_day) VALUES(?,?,?,?,?,?,?)",(sid,ident,run_at.isoformat(),"scheduled",now_iso(),body.recurrence,run_at.day))
     return db.one("SELECT * FROM routine_schedules WHERE id=?",(sid,))
 @router.get("/schedules")
 def list_schedules():
@@ -649,13 +649,18 @@ def _schedule_worker():
                     run_routine(item["routine_id"])
                     if item.get("recurrence","none") != "none":
                         previous=datetime.fromisoformat(item["run_at"].replace("Z","+00:00"))
-                        if item["recurrence"]=="daily": following=previous+timedelta(days=1)
-                        elif item["recurrence"]=="weekly": following=previous+timedelta(weeks=1)
-                        else:
-                            month=previous.month % 12 + 1
-                            year=previous.year + (1 if previous.month==12 else 0)
+                        anchor_day=int(item.get("anchor_day") or previous.day)
+                        def next_occurrence(value):
+                            if item["recurrence"]=="daily": return value+timedelta(days=1)
+                            if item["recurrence"]=="weekly": return value+timedelta(weeks=1)
+                            month=value.month%12+1
+                            year=value.year+(1 if value.month==12 else 0)
                             import calendar as _calendar
-                            following=previous.replace(year=year,month=month,day=min(previous.day,_calendar.monthrange(year,month)[1]))
+                            return value.replace(year=year,month=month,day=min(anchor_day,_calendar.monthrange(year,month)[1]))
+                        following=next_occurrence(previous)
+                        current_time=datetime.now(timezone.utc)
+                        while following<=current_time:
+                            following=next_occurrence(following)
                         db.write("UPDATE routine_schedules SET run_at=?,status='scheduled' WHERE id=?",(following.isoformat(),item["id"]))
                     else:
                         db.write("UPDATE routine_schedules SET status='completed' WHERE id=?",(item["id"],))
