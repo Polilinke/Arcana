@@ -284,7 +284,13 @@ export default function App() {
     return () => unlisten?.();
   }, []);
 
-  useEffect(() => {\n    const handler = (event: Event) => { const target = (event as CustomEvent<string>).detail; if (target) setActiveTab(target); };\n    window.addEventListener("arcana:workspace", handler);\n    return () => window.removeEventListener("arcana:workspace", handler);\n  }, []);\n\n  // Voice session events arrive from the local Vosk wake-word listener. Poll only while opted in.
+  useEffect(() => {
+    const handler = (event: Event) => { const target = (event as CustomEvent<string>).detail; if (target) setActiveTab(target); };
+    window.addEventListener("arcana:workspace", handler);
+    return () => window.removeEventListener("arcana:workspace", handler);
+  }, []);
+
+  // Voice session events arrive from the local Vosk wake-word listener. Poll only while opted in.
   useEffect(() => {
     if (!voiceSessionActive) return;
     let stopped = false;
