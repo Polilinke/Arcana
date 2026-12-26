@@ -183,7 +183,7 @@ Status key: ✅ done · 🔨 in progress · ⏳ planned · 💭 idea
 
 Implemented in the current feature branch:
 
-- [x] Local semantic document retrieval through an optional, cached SentenceTransformers model.
+- [x] Local semantic search across saved memories and document passages through an optional, cached SentenceTransformers model.
 - [x] Grounded multi-document Q&A with numbered source citations; lexical fallback works without embeddings.
 - [x] Optional scanned-image and PDF OCR import.
 - [x] Explicit local-folder registration and periodic knowledge-library refresh while Arcana is running.
