@@ -7,7 +7,7 @@ from __future__ import annotations
 
 import json
 import os
-from datetime import datetime, timezone
+from datetime import datetime, timezone, timedelta
 from pathlib import Path
 from typing import Any
 
@@ -95,11 +95,18 @@ class GoogleCalendar:
                 imported+=1
         local=self.store.rows("SELECT * FROM events WHERE source='local' ORDER BY start_at LIMIT 100")
         for event in local:
-            payload={"summary":event["title"],"description":event["details"],
-                "start":{"dateTime":event["start_at"]},"end":{"dateTime":event["end_at"] or event["start_at"]}}
+            start_value=event["start_at"]
+            try: start_dt=datetime.fromisoformat(start_value.replace("Z","+00:00"))
+            except ValueError: start_dt=datetime.now(timezone.utc)
+            end_value=event["end_at"]
             if event["all_day"]:
-                payload["start"]={"date":event["start_at"][:10]}
-                payload["end"]={"date":event["end_at"][:10] if event["end_at"] else event["start_at"][:10]}
+                end_date=end_value[:10] if end_value else (start_dt.date()+timedelta(days=1)).isoformat()
+                payload={"summary":event["title"],"description":event["details"],
+                         "start":{"date":start_value[:10]},"end":{"date":end_date}}
+            else:
+                if not end_value: end_value=(start_dt+timedelta(hours=1)).isoformat()
+                payload={"summary":event["title"],"description":event["details"],
+                         "start":{"dateTime":start_value},"end":{"dateTime":end_value}}
             recurrence=event.get("recurrence","none")
             if recurrence!="none":
                 payload["recurrence"]=["RRULE:FREQ="+{"daily":"DAILY","weekly":"WEEKLY","monthly":"MONTHLY"}[recurrence]]
