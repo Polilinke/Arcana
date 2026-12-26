@@ -12,6 +12,18 @@ class StubProvider:
 
 
 class AssistantTests(unittest.TestCase):
+    def test_auto_memory_only_saves_low_risk_preferences(self) -> None:
+        self.assertEqual(Jarvis._facts_to_remember("I prefer concise answers."), ["I prefer concise answers"])
+        self.assertEqual(Jarvis._facts_to_remember("I live in Bengaluru."), [])
+        self.assertEqual(Jarvis._facts_to_remember("I am taking medication."), [])
+        self.assertEqual(Jarvis._facts_to_remember("I like biology, what should I study?"), [])
+
+    def test_context_budgets_keep_newest_history(self) -> None:
+        history = [("user", "x" * 7000), ("assistant", "newest")]
+        bounded = Jarvis._bounded_history(history)
+        self.assertEqual(bounded[-1], ("assistant", "newest"))
+        self.assertLessEqual(sum(len(text) for _, text in bounded), 10000)
+
     def test_memory_commands(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
             store = MemoryStore(str(Path(directory) / "jarvis.db"))

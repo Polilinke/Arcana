@@ -5,7 +5,7 @@ from __future__ import annotations
 import re
 from typing import TYPE_CHECKING
 
-from memory.store import MemoryStore
+from memory.store import Memory, MemoryStore
 
 if TYPE_CHECKING:
     from providers.gemini import GeminiProvider
@@ -22,7 +22,18 @@ HELP = """Commands:
 Conversations are saved locally. Long-term memories are shared across conversations."""
 
 MAX_AUTO_MEMORY_LENGTH = 120
-AUTO_MEMORY_MARKERS = ("my name is ", "i am ", "i'm ", "i prefer ", "i like ", "i live in ")
+MAX_HISTORY_MESSAGES = 16
+MAX_HISTORY_CHARS = 10000
+MAX_MEMORY_ITEMS = 8
+MAX_MEMORY_CHARS = 2200
+AUTO_MEMORY_MARKERS = (
+    "i prefer ", "i like ", "i enjoy ", "i dislike ", "i don't like ",
+    "my favourite ", "my favorite ",
+)
+AUTO_MEMORY_EXCLUSIONS = (
+    "diagnos", "medication", "medicine", "address", "password", "bank",
+    "religion", "politic", "sexual", "phone number", "email address",
+)
 
 
 class Jarvis:
@@ -48,8 +59,10 @@ class Jarvis:
                 self.store.add_message("assistant", command_reply, conversation_id)
             return command_reply, False
 
-        relevant_memories = self.store.search_memories(message, limit=8)
-        recent_history = self.store.recent_history(limit=12, conversation_id=conversation_id)
+        relevant_memories = self._relevant_memories(message)
+        recent_history = self._bounded_history(
+            self.store.recent_history(limit=MAX_HISTORY_MESSAGES, conversation_id=conversation_id)
+        )
         try:
             reply = self.provider.reply(message, recent_history, relevant_memories)
         except Exception:
@@ -86,10 +99,11 @@ class Jarvis:
 
         if save_user and conversation_id is not None:
             self.store.add_message("user", message, conversation_id)
-        history = self.store.recent_history(limit=12, conversation_id=conversation_id)
+        history = self.store.recent_history(limit=MAX_HISTORY_MESSAGES, conversation_id=conversation_id)
         if history:
             history = history[:-1]  # the newest entry is this message itself, which the prompt includes separately
-        relevant_memories = self.store.search_memories(message, limit=8)
+        history = self._bounded_history(history)
+        relevant_memories = self._relevant_memories(message)
         pieces: list[str] = []
         try:
             for piece in self.provider.stream_reply(message, history, relevant_memories):
@@ -105,6 +119,39 @@ class Jarvis:
             for fact in (self._facts_to_remember(message) if self.auto_memory else []):
                 self.store.remember(fact, source="automatic")
         yield {"type": "done", "reply": reply, "should_exit": False}
+
+    @staticmethod
+    def _bounded_history(history: list[tuple[str, str]]) -> list[tuple[str, str]]:
+        """Keep the newest turns within a predictable prompt-size budget."""
+        remaining = MAX_HISTORY_CHARS
+        selected: list[tuple[str, str]] = []
+        for role, content in reversed(history):
+            if remaining <= 0:
+                break
+            text = content.strip()
+            if len(text) > remaining:
+                if not selected:
+                    text = text[-remaining:]
+                else:
+                    break
+            selected.append((role, text))
+            remaining -= len(text)
+        return list(reversed(selected))
+
+    def _relevant_memories(self, message: str) -> list[Memory]:
+        """Retrieve ranked memories but cap their combined size before sending to a provider."""
+        selected: list[Memory] = []
+        remaining = MAX_MEMORY_CHARS
+        for item in self.store.search_memories(message, limit=MAX_MEMORY_ITEMS):
+            if remaining <= 0:
+                break
+            content = item.content.strip()
+            if len(content) > remaining:
+                content = content[:remaining]
+            if content:
+                selected.append(Memory(item.id, content, item.created_at, item.tags))
+                remaining -= len(content)
+        return selected
 
     def _command_reply(self, command: str, lower: str) -> str | None:
         """Return the reply for a memory or help command, or None if this is not a command."""
@@ -133,17 +180,16 @@ class Jarvis:
 
     @staticmethod
     def _facts_to_remember(message: str) -> list[str]:
-        """Save only a short, declarative first sentence the user stated about themselves.
-
-        Questions and long messages are never saved, so requests such as
-        "I'm going to the shop, what should I buy?" do not become permanent memories.
-        """
+        """Auto-save only short, low-risk preference statements, never identity or location claims."""
         text = " ".join(message.split())
         if "?" in text:
             return []
         first_sentence = re.split(r"[.!;\n]", text, maxsplit=1)[0].strip()
+        lowered = first_sentence.lower()
         if not first_sentence or len(first_sentence) > MAX_AUTO_MEMORY_LENGTH:
             return []
-        if first_sentence.lower().startswith(AUTO_MEMORY_MARKERS) and len(first_sentence) > 5:
+        if any(term in lowered for term in AUTO_MEMORY_EXCLUSIONS):
+            return []
+        if lowered.startswith(AUTO_MEMORY_MARKERS) and len(first_sentence) > 5:
             return [first_sentence]
         return []

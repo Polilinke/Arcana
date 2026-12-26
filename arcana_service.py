@@ -200,15 +200,23 @@ async def startup() -> None:
     store = MemoryStore(str(DATABASE_FILE))
     speech = SpeechOutput(voice_state, DATA_DIR / "voice")
     api_key = os.getenv("GEMINI_API_KEY", "").strip()
+    groq_key = os.getenv("GROQ_API_KEY", "").strip()
     global music, music_library
     from music.library import MusicLibrary
     music_library = MusicLibrary(DATA_DIR / "music_library.db")
     from music.providers import MusicService
     music = MusicService(os.getenv("YOUTUBE_API_KEY", "").strip(), DATA_DIR / "music_quota.json")
+    configured_providers = []
     if api_key:
-        from brain.assistant import Jarvis
         from providers.gemini import GeminiProvider
-        provider = GeminiProvider(api_key)
+        configured_providers.append(GeminiProvider(api_key, os.getenv("GEMINI_MODEL", "gemini-3.5-flash-lite")))
+    if groq_key:
+        from providers.groq import GroqProvider
+        configured_providers.append(GroqProvider(groq_key, os.getenv("GROQ_MODEL", "llama-3.3-70b-versatile")))
+    if configured_providers:
+        from brain.assistant import Jarvis
+        from providers.router import ProviderRouter
+        provider = ProviderRouter(configured_providers[0], configured_providers[1] if len(configured_providers) > 1 else None)
         provider.response_style = str(settings.get("response_style", "Balanced"))
         assistant = Jarvis(provider, store)
         assistant.auto_memory = bool(settings.get("auto_memory", True))
@@ -412,6 +420,21 @@ async def confirm_action(proposal_id: str) -> dict[str, str]:
 @app.post("/actions/{proposal_id}/cancel")
 async def cancel_action(proposal_id: str) -> dict[str, bool]:
     return {"cancelled": quick_actions.cancel(proposal_id)}
+
+
+@app.get("/ai/providers")
+async def ai_provider_status() -> dict[str, Any]:
+    """Report configured providers without exposing credentials."""
+    return {
+        "ready": assistant is not None,
+        "configured": [
+            name for name, present in (
+                ("gemini", bool(os.getenv("GEMINI_API_KEY", "").strip())),
+                ("groq", bool(os.getenv("GROQ_API_KEY", "").strip())),
+            ) if present
+        ],
+        "routing": assistant.provider.status() if assistant is not None and hasattr(assistant.provider, "status") else None,
+    }
 
 
 @app.get("/health")

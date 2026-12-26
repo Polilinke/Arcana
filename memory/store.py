@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 import sqlite3
 import threading
 from dataclasses import dataclass
@@ -243,12 +244,12 @@ class MemoryStore:
         return [{"tag": tag, "count": count} for tag, count in sorted(counts.items(), key=lambda item: (-item[1], item[0]))]
 
     def search_memories(self, query: str, limit: int, tag: str | None = None) -> list[Memory]:
-        """Find memories by phrase or by word, optionally only those with one tag.
-
-        Phrase matches rank first, then the number of matching words.
-        """
+        """Rank memories by phrase, whole-word and tag matches without external services."""
+        limit = max(0, int(limit))
+        if limit == 0:
+            return []
         phrase = " ".join(query.lower().split())
-        terms = sorted({term for term in phrase.split() if len(term) >= 2})
+        terms = sorted({term for term in re.findall(r"[a-z0-9]+", phrase) if len(term) >= 2})
         with self._lock:
             rows = self.connection.execute(
                 "SELECT id, content, created_at, tags FROM memories ORDER BY id DESC"
@@ -256,17 +257,21 @@ class MemoryStore:
         scored: list[tuple[int, int, Memory]] = []
         for row in rows:
             content = row["content"]
-            tags = row["tags"]
-            if tag and tag not in tags.split(","):
+            tag_values = [value for value in row["tags"].split(",") if value]
+            if tag and tag not in tag_values:
                 continue
-            lowered = content.lower()
-            memory = Memory(row["id"], content, row["created_at"], tags)
+            memory = Memory(row["id"], content, row["created_at"], row["tags"])
             if not phrase:
                 scored.append((0, row["id"], memory))
                 continue
-            phrase_hit = 1 if phrase in lowered else 0
-            word_hits = sum(term in lowered for term in terms)
-            if phrase_hit or word_hits:
-                scored.append((phrase_hit * 100 + word_hits, row["id"], memory))
+            lowered = content.lower()
+            content_terms = set(re.findall(r"[a-z0-9]+", lowered))
+            tag_terms = set(re.findall(r"[a-z0-9]+", " ".join(tag_values)))
+            phrase_hit = phrase in lowered
+            content_hits = sum(term in content_terms for term in terms)
+            tag_hits = sum(term in tag_terms for term in terms)
+            score = (100 if phrase_hit else 0) + content_hits * 5 + tag_hits * 3
+            if score:
+                scored.append((score, row["id"], memory))
         scored.sort(key=lambda item: (item[0], item[1]), reverse=True)
         return [memory for _, _, memory in scored[:limit]]

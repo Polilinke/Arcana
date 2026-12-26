@@ -20,6 +20,30 @@ class MemoryStoreTests(unittest.TestCase):
             finally:
                 store.close()
 
+    def test_search_ranks_exact_phrase_and_tag_matches(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            store = MemoryStore(str(Path(directory) / "arcana.db"))
+            try:
+                store.remember("I enjoy classical piano", source="user")
+                store.remember("I enjoy piano and badminton", source="user")
+                store.update_memory(1, "I enjoy classical piano", tags="music,piano")
+                results = store.search_memories("classical", limit=10)
+                self.assertEqual(results[0].content, "I enjoy classical piano")
+                tagged = store.search_memories("music", limit=10)
+                self.assertEqual([item.content for item in tagged], ["I enjoy classical piano"])
+            finally:
+                store.close()
+
+    def test_search_uses_whole_words_not_arbitrary_substrings(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            store = MemoryStore(str(Path(directory) / "arcana.db"))
+            try:
+                store.remember("I like badminton", source="user")
+                self.assertEqual(store.search_memories("bad", limit=10), [])
+                self.assertEqual(len(store.search_memories("badminton", limit=10)), 1)
+            finally:
+                store.close()
+
     def test_conversations_keep_separate_histories(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
             store = MemoryStore(str(Path(directory) / "jarvis.db"))
