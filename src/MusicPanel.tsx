@@ -18,6 +18,7 @@ export default function MusicPanel() {
   const [tracks, setTracks] = useState<Track[]>([]);
   const [heading, setHeading] = useState("Popular in India");
   const [status, setStatus] = useState("");
+  const [capabilityEnabled, setCapabilityEnabled] = useState(true);
   const [loading, setLoading] = useState(false);
   const [youtubeId, setYoutubeId] = useState<string | null>(null);
   const [now, setNow] = useState<Track | null>(null);
@@ -76,6 +77,9 @@ export default function MusicPanel() {
       setPlaylists(data.playlists);
       const recent = await readJson(await fetch(`${API}/music/history`));
       setHistory(recent.items || []);
+      const plugins = await readJson(await fetch(`${API}/productivity/plugins`));
+      const musicPlugin = (plugins.items || []).find((item: any) => item.id === "music.arcana");
+      if (musicPlugin) setCapabilityEnabled(Boolean(musicPlugin.enabled));
     } catch { /* the library is optional while the service starts */ }
   }
 
@@ -309,6 +313,8 @@ export default function MusicPanel() {
       </li>
     );
   }
+
+  if (!capabilityEnabled) return <section className="content-page music-page"><div className="page-title"><div><span className="eyebrow">CAPABILITY DISABLED</span><h1>Music</h1><p>Enable the Arcana Music plugin in Productivity → Plugins to use playback and playlists.</p></div></div></section>;
 
   return (
     <section className="content-page music-page">
