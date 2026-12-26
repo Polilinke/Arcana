@@ -295,12 +295,16 @@ async def get_intelligence_task(task_id: str) -> dict[str, Any]:
 
 @router.post("/intelligence/tasks/{task_id}/execute")
 async def execute_intelligence_task(task_id: str) -> dict[str, Any]:
-    from arcana_service import store
+    from arcana_service import assistant, settings, store, _knowledge
     from intelligence.task_engine import TaskManager, TaskError, execute_task
     if store is None:
         raise HTTPException(status_code=503, detail="Arcana's local memory store is not ready.")
     try:
-        return await asyncio.to_thread(execute_task, TaskManager(store), task_id, store, integration, actions)
+        return await asyncio.to_thread(
+            execute_task, TaskManager(store), task_id, store, integration, actions,
+            _knowledge(), assistant.provider if assistant is not None else None,
+            bool(settings.get("cloud_document_processing", False)),
+        )
     except TaskError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
 
