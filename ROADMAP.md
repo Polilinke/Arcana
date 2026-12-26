@@ -104,6 +104,7 @@ Status key: ✅ done · 🔨 in progress · ⏳ planned · 💭 idea
 - [x] Disable automatic Groq fallback by default and migrate existing settings
 - [x] Enable local-memory planning preference by default
 - [ ] Enforce cloud policy in the future AI tool-selection planner
-- [ ] Use local memories as context for multi-step task planning
+- [x] Retrieve relevant saved memories, prior conversation excerpts and summaries when preparing a task plan (local-only, ranked and bounded)
+- [ ] Generate and execute multi-step plans using the prepared memory context
 - [ ] Add action logs, cancellation, rollback/undo and task resumption
 - [ ] Add voice-driven confirmations and task follow-ups
