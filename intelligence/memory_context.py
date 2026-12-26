@@ -5,7 +5,6 @@ calls a cloud provider and returns only a small, task-relevant context bundle.
 """
 from __future__ import annotations
 
-import re
 from datetime import datetime, timezone
 from typing import Any
 
