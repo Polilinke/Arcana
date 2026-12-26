@@ -72,7 +72,7 @@ export default function SystemPanel() {
 
   useEffect(() => {
     void refreshSystem(); void refreshApps(); void refreshWindows(); void refreshControls();
-    const timer = window.setInterval(() => { void refreshSystem(); void refreshControls(); }, 15000);
+    const timer = window.setInterval(() => { void refreshSystem(); void refreshControls(); }, 60000);
     return () => window.clearInterval(timer);
   }, [refreshSystem, refreshApps, refreshWindows, refreshControls]);
 
