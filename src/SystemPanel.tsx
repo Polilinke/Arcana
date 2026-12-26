@@ -119,7 +119,7 @@ export default function SystemPanel() {
     <h2 className="group-title">System monitor</h2>
     <div className="preset-grid">
       <div className="settings-card"><div><strong><Cpu size={15}/> Processor</strong><p>{system?.processor || "Loading…"}</p><h2>{system ? `${system.cpu_percent.toFixed(0)}%` : "—"}</h2><small>CPU utilisation</small></div></div>
-      <div className="settings-card"><div><strong><MemoryStick size={15}/> Memory</strong><p>{system ? `${bytes(system.memory.used)} / ${bytes(system.memory.total)}` : "Loading…"}</p><h2>{system ? `${system.memory.percent.toFixed(0)}%` : "—"}</h2><small>RAM in use</small></div></div>
+      <div className="settings-card"><div><strong><Database size={15}/> Memory</strong><p>{system ? `${bytes(system.memory.used)} / ${bytes(system.memory.total)}` : "Loading…"}</p><h2>{system ? `${system.memory.percent.toFixed(0)}%` : "—"}</h2><small>RAM in use</small></div></div>
       <div className="settings-card"><div><strong><HardDrive size={15}/> Storage</strong><p>{system?.disk ? `${bytes(system.disk.free)} free of ${bytes(system.disk.total)}` : "Unavailable"}</p><h2>{system?.disk ? `${system.disk.percent.toFixed(0)}%` : "—"}</h2><small>System drive used</small></div></div>
       <div className="settings-card"><div><strong><Battery size={15}/> Battery</strong><p>{system?.battery ? (system.battery.plugged_in ? "Plugged in" : "On battery") : "No battery detected"}</p><h2>{system?.battery ? `${system.battery.percent}%` : "—"}</h2><small>Uptime: {system ? duration(system.uptime_seconds) : "—"}</small></div></div>
     </div>
@@ -127,7 +127,7 @@ export default function SystemPanel() {
     <h2 className="group-title">Applications</h2>
     <div className="settings-card">
       <div><strong><AppWindow size={16}/> Start Menu apps</strong><p>Search installed Start Menu shortcuts. Launching always asks for confirmation.</p></div>
-      <div className="integration-search"><input value={appQuery} onChange={e => { setAppQuery(e.target.value); void refreshApps(e.target.value); }} placeholder="Find an app…"/>
+      <div className="integration-search"><input value={appQuery} onChange={e => setAppQuery(e.target.value)} placeholder="Find an app…"/>
         <button className="secondary-button" onClick={() => void refreshApps(appQuery)}><Search size={15}/> Search</button></div>
       <div className="integration-list">{apps.slice(0, 30).map(app => <div className="integration-row" key={app.id}><span>{app.name}</span>
         <button className="secondary-button" disabled={busy} onClick={() => void confirmWindowsAction({ kind: "launch_app", app_id: app.id })}>Launch</button></div>)}
