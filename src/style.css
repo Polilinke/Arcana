@@ -544,3 +544,10 @@ select:focus,input:focus,textarea:focus{outline:none;border-color:var(--accent-b
 .task-step pre{max-height:180px;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere;padding:9px;border-radius:8px;background:var(--bg);color:var(--text-muted);font:10px/1.5 Consolas,monospace}
 .task-error{color:var(--danger)}
 @media(max-width:900px){.task-layout{grid-template-columns:1fr}.task-list{max-height:240px;overflow:auto}}
+
+.task-document-summary,.task-document-read{margin-top:10px;padding:11px;border:1px solid color-mix(in srgb,var(--line) 10%,transparent);border-radius:10px;background:var(--bg)}
+.task-document-heading{font-size:10px;font-weight:700;text-transform:uppercase;letter-spacing:.06em;color:var(--accent);margin-bottom:8px}
+.task-document-text{white-space:pre-wrap;overflow-wrap:anywhere;font-size:11px;line-height:1.65;color:var(--text)}
+.task-document-summary small,.task-document-read small{display:block;margin-top:8px;color:var(--text-muted);font-size:9px}
+.task-document-read summary{cursor:pointer;color:var(--text);font-size:10px;font-weight:600}
+.task-document-read pre{max-height:420px!important;margin-top:10px}
