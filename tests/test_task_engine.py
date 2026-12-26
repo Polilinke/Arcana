@@ -18,6 +18,20 @@ class FakeWindows:
 class FakeActions:
     def propose(self, kind, payload):
         return {"id": "token123", "expires_in": "90"}
+class FakeKnowledge:
+    def search(self, query, limit=5):
+        return [{"document_id": 1, "document": "Biology Notes.pdf", "text": "Paramecium uses cilia for movement.", "source_ref": "Page 1"}][:limit]
+
+    def search_documents(self, query, limit=5):
+        return [{"id": 1, "name": "Biology Notes.pdf", "score": 9.0, "passages": []}]
+
+    def get_document(self, document_id, max_chars=100000):
+        if document_id != 1:
+            return None
+        return {"id": 1, "name": "Biology Notes.pdf", "mime": ".pdf", "characters": 55,
+                "content": "[Page 1] Paramecium uses cilia for movement and feeding.",
+                "truncated": False, "source_refs": ["Page 1"]}
+
 
 
 def make_store():
@@ -125,9 +139,17 @@ def test_deterministic_planner_creates_confirmation_gated_app_launch():
     plan = deterministic_plan("open app Notes")
     assert plan[0]["tool"] == "windows.propose_launch_app_by_name"
 
-def test_deterministic_planner_marks_document_summarising_as_manual():
-    plan = deterministic_plan("find biology notes and summarise the PDF")
-    assert any(step["tool"] == "windows.search_files" for step in plan)
+def test_deterministic_planner_routes_document_summary_to_knowledge_library():
+    plan = deterministic_plan("summarise my biology notes")
+    assert plan[0]["tool"] == "knowledge.summarise_document"
+    assert plan[0]["arguments"]["query"] == "my biology notes"
+
+def test_deterministic_planner_routes_document_read_to_knowledge_library():
+    plan = deterministic_plan("read the contents of my biology.pdf")
+    assert plan[0]["tool"] == "knowledge.read_document"
+
+def test_unsupported_file_creation_remains_manual():
+    plan = deterministic_plan("create a document and save the summary")
     assert any(step["tool"] == "task.manual_step" for step in plan)
 
 def test_app_launch_by_name_only_creates_a_proposal():
@@ -139,5 +161,45 @@ def test_app_launch_by_name_only_creates_a_proposal():
         result = execute_task(manager, task["id"], store, FakeWindows(), FakeActions())
         assert result["status"] == "needs_input"
         assert result["steps"][0]["result"]["requires_confirmation"] is True
+    finally:
+        store.close()
+
+def test_knowledge_search_is_available_to_task_executor():
+    store = make_store()
+    try:
+        manager = TaskManager(store)
+        plan = [{"tool": "knowledge.search", "title": "Search biology passages", "arguments": {"query": "cilia"}}]
+        task = manager.create("Search my notes for cilia", plan)
+        result = execute_task(manager, task["id"], store, FakeWindows(), FakeActions(), FakeKnowledge())
+        assert result["status"] == "completed"
+        assert result["steps"][0]["result"]["passages"][0]["source_ref"] == "Page 1"
+    finally:
+        store.close()
+
+def test_task_executor_reads_a_document_from_knowledge_library():
+    store = make_store()
+    try:
+        manager = TaskManager(store)
+        plan = [{"tool": "knowledge.read_document", "title": "Read Biology Notes", "arguments": {"query": "Biology Notes.pdf"}}]
+        task = manager.create("Read Biology Notes.pdf", plan)
+        result = execute_task(manager, task["id"], store, FakeWindows(), FakeActions(), FakeKnowledge())
+        assert result["status"] == "completed"
+        assert "Paramecium" in result["steps"][0]["result"]["content"]
+        assert result["steps"][0]["result"]["source_refs"] == ["Page 1"]
+    finally:
+        store.close()
+
+def test_task_executor_summarises_a_document_from_knowledge_library():
+    store = make_store()
+    try:
+        manager = TaskManager(store)
+        plan = [{"tool": "knowledge.summarise_document", "title": "Summarise Biology Notes", "arguments": {"query": "Biology Notes.pdf"}}]
+        task = manager.create("Summarise Biology Notes.pdf", plan)
+        result = execute_task(manager, task["id"], store, FakeWindows(), FakeActions(), FakeKnowledge())
+        summary = result["steps"][0]["result"]
+        assert result["status"] == "completed"
+        assert summary["method"] == "local-extractive"
+        assert summary["document"] == "Biology Notes.pdf"
+        assert summary["summary"]
     finally:
         store.close()
