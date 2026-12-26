@@ -112,6 +112,7 @@ class KnowledgeFolderSources:
                             errors.append({"file":str(path),"error":str(exc)[:240]})
                     if truncated: break
                 if not truncated:
+                    orphaned_documents=[]
                     with self.lock:
                         stale=self.db.execute("SELECT path,document_id FROM knowledge_source_files WHERE source_id=?",(source["id"],)).fetchall()
                         for old_file in stale:
@@ -119,8 +120,10 @@ class KnowledgeFolderSources:
                                 self.db.execute("DELETE FROM knowledge_source_files WHERE source_id=? AND path=?",(source["id"],old_file["path"]))
                                 referenced=self.db.execute("SELECT 1 FROM knowledge_source_files WHERE document_id=? LIMIT 1",(old_file["document_id"],)).fetchone()
                                 if old_file["document_id"] and not referenced:
-                                    self.library.delete(int(old_file["document_id"]))
+                                    orphaned_documents.append(int(old_file["document_id"]))
                         self.db.commit()
+                    for document_id in orphaned_documents:
+                        self.library.delete(document_id)
                 with self.lock:
                     self.db.execute("UPDATE knowledge_sources SET last_scan=CURRENT_TIMESTAMP,last_error=NULL WHERE id=?",(source["id"],)); self.db.commit()
             except Exception as exc:
