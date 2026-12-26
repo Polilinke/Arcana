@@ -20,7 +20,8 @@ def validate_package(data:bytes)->dict[str,Any]:
             if len(names)!=len(set(names)): raise ValueError("Plugin package contains duplicate file paths.")
             for item in files:
                 name=item.filename.replace("\\","/")
-                if name.startswith("/") or ".." in name.split("/") or item.is_dir(): raise ValueError("Plugin package contains an unsafe path.")
+                if name.startswith("/") or ".." in name.split("/"): raise ValueError("Plugin package contains an unsafe path.")
+                if item.is_dir(): continue
                 if name!="manifest.json" and not name.startswith(("assets/","docs/")): raise ValueError("Executable code and unknown files are not allowed in declarative plugins.")
                 if name.casefold().endswith((".py",".pyc",".js",".mjs",".cjs",".ps1",".bat",".cmd",".exe",".dll",".so",".node")):
                     raise ValueError("Plugin packages cannot contain executable code.")
@@ -38,7 +39,7 @@ def validate_package(data:bytes)->dict[str,Any]:
     capabilities=manifest["capabilities"]; permissions=manifest["permissions"]
     if not isinstance(capabilities,list) or not isinstance(permissions,list) or len(capabilities)>8 or len(permissions)>8:
         raise ValueError("Capabilities and permissions must be bounded lists.")
-    if any(item not in _ALLOWED for item in capabilities+permissions) or not set(permissions).issubset(set(capabilities)):
+    if any(not isinstance(item,str) or item not in _ALLOWED for item in capabilities+permissions) or not set(permissions).issubset(set(capabilities)):
         raise ValueError("Plugin requests an unknown or undeclared capability.")
     return {key:manifest[key] for key in required}
 
