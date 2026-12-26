@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Check, Play, Plus, RefreshCw, X, ListTodo, ShieldCheck } from "lucide-react";
+import { Check, Play, Plus, RefreshCw, X, ListTodo, ShieldCheck, UserCheck } from "lucide-react";
 import { API, errorText, readJson } from "./service";
 
 type Step = {
@@ -109,13 +109,23 @@ export default function TasksPanel() {
           <ol className="task-steps">
             {selected.steps.map(step => {
               const proposal = step.result?.id;
-              const isConfirmation = step.result?.requires_confirmation && proposal;
+              const isConfirmation = step.result?.requires_confirmation && !step.result?.confirmed && proposal;
               return <li key={step.position} className={`task-step ${step.status}`}>
                 <div className="task-step-top"><span>{step.position + 1}. {step.title}</span><small>{step.status}</small></div>
                 {step.error && <p className="task-error">{step.error}</p>}
                 {step.result && <pre>{JSON.stringify(step.result, null, 2)}</pre>}
                 {isConfirmation && <button className="primary-button" disabled={busy}
                   onClick={() => void confirm(selected.id, proposal)}><ShieldCheck size={14}/> Confirm Windows action</button>}
+                {step.result?.requires_user && step.status !== "completed" && <button className="secondary-button"
+                  onClick={async () => {
+                    setBusy(true);
+                    try {
+                      const url = API + "/intelligence/tasks/" + selected.id + "/steps/" + step.position + "/complete";
+                      const data = await readJson(await fetch(url, { method: "POST" }));
+                      setSelected(data); setMessage("Manual step marked complete."); await refresh();
+                    } catch (error) { setMessage(errorText(error)); }
+                    finally { setBusy(false); }
+                  }}><UserCheck size={14}/> Mark manual step complete</button>}
               </li>;
             })}
           </ol>
