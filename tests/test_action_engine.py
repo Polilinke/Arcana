@@ -52,3 +52,18 @@ def test_unknown_text_is_not_an_action():
 
 def test_oversized_text_is_not_an_action():
     assert understand("open " + "x" * 400) is None
+
+
+import pytest
+
+@pytest.mark.parametrize(("phrase", "action"), [
+    ("open wifi settings", "open_wifi_settings"),
+    ("show bluetooth settings", "open_bluetooth_settings"),
+    ("manage notifications", "open_notification_settings"),
+    ("open battery settings", "open_battery_settings"),
+])
+def test_windows_settings_navigation_intents(phrase, action):
+    intent = understand(phrase)
+    assert intent is not None
+    assert intent.kind == "system_action"
+    assert intent.params["action"] == action
