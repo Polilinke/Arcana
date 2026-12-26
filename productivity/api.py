@@ -1,0 +1,195 @@
+"""Local-first productivity APIs and built-in Arcana capability plugins."""
+from __future__ import annotations
+import ast, math, operator, json
+from datetime import datetime, timezone
+from typing import Any, Literal
+from fastapi import APIRouter, HTTPException, Query
+from pydantic import BaseModel, Field
+from productivity.store import ProductivityStore, now_iso, new_id
+
+router=APIRouter(prefix="/productivity",tags=["productivity"])
+db=ProductivityStore()
+
+class TodoIn(BaseModel):
+    title:str=Field(min_length=1,max_length=180); details:str=Field(default="",max_length=4000)
+    priority:Literal["low","normal","high","urgent"]="normal"; due_at:str|None=None
+class NoteIn(BaseModel):
+    title:str=Field(min_length=1,max_length=180); body:str=Field(default="",max_length=30000); tags:list[str]=Field(default_factory=list,max_length=20)
+class EventIn(BaseModel):
+    title:str=Field(min_length=1,max_length=180); details:str=Field(default="",max_length=4000)
+    start_at:str=Field(min_length=10,max_length=64); end_at:str|None=None; all_day:bool=False
+class ReminderIn(BaseModel):
+    title:str=Field(min_length=1,max_length=180); due_at:str=Field(min_length=10,max_length=64); details:str=Field(default="",max_length=2000)
+class RoutineIn(BaseModel):
+    name:str=Field(min_length=1,max_length=100); description:str=Field(default="",max_length=1000)
+    steps:list[dict[str,Any]]=Field(min_length=1,max_length=12)
+class WidgetIn(BaseModel):
+    id:str=Field(min_length=1,max_length=40); visible:bool; position:int=Field(ge=0,le=30); title:str=Field(min_length=1,max_length=80)
+
+@router.get("/overview")
+def overview():
+    return {"todos":db.rows("SELECT * FROM todos ORDER BY CASE priority WHEN 'urgent' THEN 0 WHEN 'high' THEN 1 WHEN 'normal' THEN 2 ELSE 3 END,due_at LIMIT 8"),
+      "events":db.rows("SELECT * FROM events WHERE start_at>=? ORDER BY start_at LIMIT 8",(now_iso(),)),
+      "reminders":db.rows("SELECT * FROM reminders WHERE status='pending' ORDER BY due_at LIMIT 8"),
+      "notes":db.rows("SELECT id,title,updated_at,tags FROM notes ORDER BY updated_at DESC LIMIT 6"),
+      "widgets":db.rows("SELECT * FROM dashboard_widgets ORDER BY position"),"plugins":db.rows("SELECT * FROM plugins ORDER BY category,name")}
+
+@router.get("/plugins")
+def plugins(): return {"items":db.rows("SELECT * FROM plugins ORDER BY category,name")}
+@router.patch("/plugins/{plugin_id}")
+def set_plugin(plugin_id:str,body:dict[str,bool]):
+    item=db.one("SELECT * FROM plugins WHERE id=?",(plugin_id,))
+    if not item: raise HTTPException(404,"Plugin not found.")
+    if item["provider"]=="connector" and body.get("enabled"):
+        raise HTTPException(409,"This connector needs an authorised account connection before it can be enabled.")
+    db.write("UPDATE plugins SET enabled=? WHERE id=?",(int(bool(body.get("enabled"))),plugin_id))
+    return {"id":plugin_id,"enabled":bool(body.get("enabled"))}
+
+@router.get("/todos")
+def list_todos(status:str="all"):
+    if status not in {"all","open","done"}: raise HTTPException(422,"Invalid status.")
+    sql="SELECT * FROM todos ORDER BY created_at DESC" if status=="all" else "SELECT * FROM todos WHERE status=? ORDER BY created_at DESC"
+    return {"items":db.rows(sql,() if status=="all" else (status,))}
+@router.post("/todos")
+def add_todo(body:TodoIn):
+    ident=new_id(); now=now_iso()
+    db.write("INSERT INTO todos VALUES(?,?,?,?,?,?,?,?,?)",(ident,body.title.strip(),body.details,body.priority,body.due_at,"open",now,now))
+    return db.one("SELECT * FROM todos WHERE id=?",(ident,))
+@router.patch("/todos/{ident}")
+def update_todo(ident:str,body:dict[str,Any]):
+    old=db.one("SELECT * FROM todos WHERE id=?",(ident,))
+    if not old: raise HTTPException(404,"Task not found.")
+    allowed={"title","details","priority","due_at","status"}
+    patch={k:v for k,v in body.items() if k in allowed}
+    if "status" in patch and patch["status"] not in {"open","done"}: raise HTTPException(422,"Invalid task status.")
+    if "priority" in patch and patch["priority"] not in {"low","normal","high","urgent"}: raise HTTPException(422,"Invalid priority.")
+    patch["updated_at"]=now_iso()
+    db.write("UPDATE todos SET "+",".join(k+"=?" for k in patch)+" WHERE id=?",tuple(patch.values())+(ident,))
+    return db.one("SELECT * FROM todos WHERE id=?",(ident,))
+@router.delete("/todos/{ident}")
+def delete_todo(ident:str):
+    db.write("DELETE FROM todos WHERE id=?",(ident,)); return {"deleted":True}
+
+@router.get("/notes")
+def list_notes(q:str=Query(default="",max_length=100)):
+    return {"items":db.rows("SELECT * FROM notes WHERE title LIKE ? OR body LIKE ? ORDER BY updated_at DESC LIMIT 100",(f"%{q}%",f"%{q}%"))}
+@router.post("/notes")
+def save_note(body:NoteIn):
+    ident=new_id(); now=now_iso()
+    db.write("INSERT INTO notes VALUES(?,?,?,?,?)",(ident,body.title.strip(),body.body,json.dumps([t[:32] for t in body.tags]),now))
+    return db.one("SELECT * FROM notes WHERE id=?",(ident,))
+@router.put("/notes/{ident}")
+def edit_note(ident:str,body:NoteIn):
+    if not db.one("SELECT id FROM notes WHERE id=?",(ident,)): raise HTTPException(404,"Note not found.")
+    db.write("UPDATE notes SET title=?,body=?,tags=?,updated_at=? WHERE id=?",(body.title.strip(),body.body,json.dumps([t[:32] for t in body.tags]),now_iso(),ident))
+    return db.one("SELECT * FROM notes WHERE id=?",(ident,))
+@router.delete("/notes/{ident}")
+def delete_note(ident:str):
+    db.write("DELETE FROM notes WHERE id=?",(ident,)); return {"deleted":True}
+
+@router.get("/calendar")
+def calendar(start:str|None=None,end:str|None=None):
+    if start and end: return {"items":db.rows("SELECT * FROM events WHERE start_at>=? AND start_at<=? ORDER BY start_at",(start,end))}
+    return {"items":db.rows("SELECT * FROM events ORDER BY start_at LIMIT 200")}
+@router.post("/calendar")
+def add_event(body:EventIn):
+    ident=new_id(); db.write("INSERT INTO events VALUES(?,?,?,?,?,?,?,?)",(ident,body.title.strip(),body.details,body.start_at,body.end_at,int(body.all_day),"local",now_iso()))
+    return db.one("SELECT * FROM events WHERE id=?",(ident,))
+@router.delete("/calendar/{ident}")
+def delete_event(ident:str):
+    db.write("DELETE FROM events WHERE id=?",(ident,)); return {"deleted":True}
+
+@router.get("/reminders")
+def reminders():
+    items=db.rows("SELECT * FROM reminders ORDER BY due_at LIMIT 200")
+    now=datetime.now(timezone.utc)
+    due=[]
+    for item in items:
+        if item["status"]=="pending":
+            try:
+                if datetime.fromisoformat(item["due_at"].replace("Z","+00:00"))<=now: due.append(item)
+            except ValueError: pass
+    return {"items":items,"due":due}
+@router.post("/reminders")
+def add_reminder(body:ReminderIn):
+    ident=new_id(); db.write("INSERT INTO reminders VALUES(?,?,?,?,?,?)",(ident,body.title.strip(),body.due_at,body.details,"pending",now_iso()))
+    return db.one("SELECT * FROM reminders WHERE id=?",(ident,))
+@router.post("/reminders/{ident}/dismiss")
+def dismiss_reminder(ident:str):
+    db.write("UPDATE reminders SET status='dismissed' WHERE id=?",(ident,)); return {"dismissed":True}
+
+# Routines are declarative data. Only these bounded, registered action types are accepted.
+ALLOWED_ROUTINE_ACTIONS={"show_notification","open_workspace","start_study_timer","create_todo"}
+def validate_steps(steps):
+    cleaned=[]
+    for step in steps:
+        if not isinstance(step,dict) or step.get("action") not in ALLOWED_ROUTINE_ACTIONS: raise HTTPException(422,"Routine contains an unsupported action.")
+        args=step.get("arguments",{})
+        if not isinstance(args,dict) or len(json.dumps(args))>1000: raise HTTPException(422,"Invalid routine arguments.")
+        if step["action"]=="open_workspace" and args.get("workspace") not in {"Chat","Brain","System","Tasks","Music","Voice","Productivity"}: raise HTTPException(422,"Unsupported workspace.")
+        if step["action"]=="create_todo" and not str(args.get("title","")).strip(): raise HTTPException(422,"A task title is required.")
+        if step["action"]=="start_study_timer" and not 1<=int(args.get("minutes",25))<=180: raise HTTPException(422,"Timer must be between 1 and 180 minutes.")
+        cleaned.append({"action":step["action"],"arguments":args})
+    return cleaned
+@router.get("/routines")
+def list_routines(): return {"items":db.rows("SELECT * FROM routines ORDER BY updated_at DESC")}
+@router.post("/routines")
+def create_routine(body:RoutineIn):
+    ident=new_id(); now=now_iso(); steps=validate_steps(body.steps)
+    db.write("INSERT INTO routines VALUES(?,?,?,?,?,?,?)",(ident,body.name.strip(),body.description,json.dumps(steps),1,now,now))
+    return db.one("SELECT * FROM routines WHERE id=?",(ident,))
+@router.put("/routines/{ident}")
+def edit_routine(ident:str,body:RoutineIn):
+    if not db.one("SELECT id FROM routines WHERE id=?",(ident,)): raise HTTPException(404,"Routine not found.")
+    db.write("UPDATE routines SET name=?,description=?,steps=?,updated_at=? WHERE id=?",(body.name.strip(),body.description,json.dumps(validate_steps(body.steps)),now_iso(),ident))
+    return db.one("SELECT * FROM routines WHERE id=?",(ident,))
+@router.post("/routines/{ident}/run")
+def run_routine(ident:str):
+    routine=db.one("SELECT * FROM routines WHERE id=? AND enabled=1",(ident,))
+    if not routine: raise HTTPException(404,"Routine not found or disabled.")
+    results=[]
+    for step in json.loads(routine["steps"]):
+        action,args=step["action"],step["arguments"]
+        if action=="create_todo":
+            tid=new_id(); now=now_iso()
+            db.write("INSERT INTO todos VALUES(?,?,?,?,?,?,?,?,?)",(tid,str(args["title"])[:180],"","normal",None,"open",now,now))
+            results.append({"action":action,"created_todo":tid})
+        else:
+            # UI-only actions are returned to the client and executed there, never as arbitrary code.
+            results.append({"action":action,"arguments":args,"client_action":True})
+    run_id=new_id()
+    db.write("INSERT INTO routine_runs VALUES(?,?,?, ?,?)",(run_id,ident,"completed",json.dumps(results),now_iso()))
+    return {"run_id":run_id,"routine":routine["name"],"results":results}
+@router.delete("/routines/{ident}")
+def delete_routine(ident:str):
+    db.write("DELETE FROM routines WHERE id=?",(ident,)); return {"deleted":True}
+@router.get("/runs")
+def routine_runs(): return {"items":db.rows("SELECT * FROM routine_runs ORDER BY created_at DESC LIMIT 50")}
+
+@router.get("/widgets")
+def widgets(): return {"items":db.rows("SELECT * FROM dashboard_widgets ORDER BY position")}
+@router.put("/widgets")
+def update_widgets(body:list[WidgetIn]):
+    if len(body)>30 or len({w.id for w in body})!=len(body): raise HTTPException(422,"Invalid widget layout.")
+    for w in body: db.write("UPDATE dashboard_widgets SET visible=?,position=?,title=? WHERE id=?",(int(w.visible),w.position,w.title,w.id))
+    return widgets()
+
+# A deliberately tiny arithmetic grammar; no eval, names, attributes or function calls.
+_BIN={ast.Add:operator.add,ast.Sub:operator.sub,ast.Mult:operator.mul,ast.Div:operator.truediv,ast.Pow:operator.pow,ast.Mod:operator.mod}
+_UN={ast.UAdd:operator.pos,ast.USub:operator.neg}
+def _calc(node):
+    if isinstance(node,ast.Expression): return _calc(node.body)
+    if isinstance(node,ast.Constant) and isinstance(node.value,(int,float)): return node.value
+    if isinstance(node,ast.BinOp) and type(node.op) in _BIN:
+        left,right=_calc(node.left),_calc(node.right)
+        if isinstance(node.op,ast.Pow) and abs(right)>8: raise ValueError("Exponent is too large.")
+        return _BIN[type(node.op)](left,right)
+    if isinstance(node,ast.UnaryOp) and type(node.op) in _UN: return _UN[type(node.op)](_calc(node.operand))
+    raise ValueError("Only basic arithmetic is supported.")
+@router.get("/calculate")
+def calculate(expression:str=Query(min_length=1,max_length=160)):
+    try:
+        tree=ast.parse(expression,mode="eval"); value=_calc(tree)
+        if not math.isfinite(float(value)) or abs(value)>1e100: raise ValueError("Result is outside the supported range.")
+        return {"expression":expression,"result":value}
+    except (SyntaxError,ValueError,ZeroDivisionError,OverflowError) as exc: raise HTTPException(422,str(exc)) from exc
