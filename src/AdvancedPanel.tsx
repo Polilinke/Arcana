@@ -17,6 +17,7 @@ export default function AdvancedPanel() {
   const [routines,setRoutines]=useState<any[]>([]);
   const [triggers,setTriggers]=useState<any[]>([]);
   const [plugins,setPlugins]=useState<any[]>([]);
+  const [insights,setInsights]=useState<any>(null);
   const [folder,setFolder]=useState("");
   const [question,setQuestion]=useState("");
   const [answer,setAnswer]=useState<any>(null);
@@ -34,13 +35,13 @@ export default function AdvancedPanel() {
 
   async function refresh() {
     try {
-      const [s,g,f,r,t,p]=await Promise.all([
+      const [s,g,f,r,t,p,i]=await Promise.all([
         call("/knowledge/semantic/status"),call("/productivity/google/status"),
         call("/knowledge/sources"),call("/productivity/routines"),
-        call("/productivity/triggers"),call("/productivity/plugins/external")
+        call("/productivity/triggers"),call("/productivity/plugins/external"),call("/productivity/insights")
       ]);
       setSemantic(s);setGoogle(g);setSources(f.items||[]);setRoutines(r.items||[]);
-      setTriggers(t.items||[]);setPlugins(p.items||[]);
+      setTriggers(t.items||[]);setPlugins(p.items||[]);setInsights(i);
       if(!routineId&&r.items?.length)setRoutineId(r.items[0].id);
     } catch(e) { setMessage(errorText(e)); }
   }
@@ -108,6 +109,16 @@ export default function AdvancedPanel() {
     <div className="page-title"><div><span className="eyebrow">EXTENDED CAPABILITIES</span><h1>Advanced</h1><p>Knowledge intelligence, research, automations, integrations and background services.</p></div><button className="secondary-button" onClick={()=>void refresh()}><RefreshCw size={15}/> Refresh</button></div>
     {message&&<p className="music-status" role="status">{message}</p>}
     <div className="advanced-grid">
+      <article className="settings-card advanced-card">
+        <h2><Brain size={18}/> Learning and activity insights</h2>
+        <p className="muted small">A local-only summary of study sessions, task completion and note tags from the last 30 days.</p>
+        <div className="advanced-status"><strong>Recorded study time</strong><span>{insights?.study_minutes??0} minutes</span></div>
+        <div className="advanced-status"><strong>Study sessions</strong><span>{insights?.completed_sessions??0} / {insights?.study_sessions??0} completed</span></div>
+        {insights?.most_active_hour!==null&&insights?.most_active_hour!==undefined&&<p className="muted small">Most active study start: {String(insights.most_active_hour).padStart(2,"0")}:00 local time.</p>}
+        {(insights?.subjects||[]).map((x:any)=><div className="advanced-status" key={x.subject}><strong>{x.subject}</strong><span>{x.minutes} min</span></div>)}
+        <p className="muted small">Task totals: {Object.entries(insights?.task_counts||{}).map(([k,v])=>k+": "+v).join(" · ")||"No tasks yet"}</p>
+      </article>
+
       <article className="settings-card advanced-card">
         <h2><Brain size={18}/> Knowledge intelligence</h2>
         <p className="muted small">Local semantic embeddings are optional. Arcana loads a model only from the local cache; it never silently downloads one.</p>
