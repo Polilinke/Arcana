@@ -56,6 +56,14 @@ def understand(text: str) -> Intent | None:
                           f"Set screen brightness to {percent}%.")
         return Intent("invalid", {}, "Brightness must be between 0 and 100%.")
 
+    settings_match = re.fullmatch(r"(?:open|show|go to|manage) (?:the )?(wifi|wi-fi|bluetooth|notification|notifications|battery)(?: settings| settings page)?", value)
+    if settings_match:
+        page = settings_match.group(1).replace("wi-fi", "wifi")
+        action = {"wifi": "open_wifi_settings", "bluetooth": "open_bluetooth_settings",
+                  "notification": "open_notification_settings", "notifications": "open_notification_settings",
+                  "battery": "open_battery_settings"}[page]
+        return Intent("system_action", {"action": action}, f"Open Windows {page} settings.")
+
     match = re.fullmatch(r"(?:open|launch|start) ([a-z0-9][a-z0-9 ._+-]{0,70})", value)
     if match:
         name = match.group(1).strip()
