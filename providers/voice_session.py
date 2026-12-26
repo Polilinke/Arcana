@@ -135,6 +135,11 @@ class VoiceSession:
             self._emit("session_end")
             return
 
+        # Ignore the assistant speaker being picked up by the microphone. Explicit stop
+        # phrases are handled above so the user can still interrupt spoken replies.
+        if self.voice_state.snapshot().get("speaking"):
+            return
+
         with self._lock:
             self._last_activity = time.monotonic()
         self._emit("transcript", text.strip())

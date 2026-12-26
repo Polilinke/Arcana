@@ -71,6 +71,8 @@ The local service binds only to `127.0.0.1:8765` and exposes:
 - `GET /messages` — compatibility endpoint for recent messages
 - `POST /chat` — send a message to a selected conversation
 - `POST /listen` — transcribe one phrase locally with Vosk
+- `POST /voice/session/start`, `POST /voice/session/stop` — start/stop the opt-in local wake-word listener
+- `GET /voice/session/status`, `GET /voice/session/events` — voice session state and recognised phrase events
 - `GET /voices` — report installed Windows speech voices
 - `POST /speak` — test the selected local speech voice
 - `GET /memories` — list saved memories
@@ -110,6 +112,18 @@ The Music tab brings Resona's architecture into Arcana:
 - **Equalizer for local files.** A 10-band Web Audio equalizer with presets, implemented in `src/audio/equalizer.ts`. It works only on audio files you pick from your computer.
 
 Limits: YouTube playback is an embed, so the equalizer and any real audio visualizer can't process it. Audius playback also skips the equalizer, because its streams don't reliably allow the cross-origin audio access that Web Audio needs. The equalizer gets silent output if that access is missing, so it's disabled there rather than risking silence. Resona's Supabase accounts and Android native audio code are not included.
+
+## Phase 2 voice sessions
+
+Arcana now supports an explicitly enabled, local wake-word session:
+
+- Open **Voice** and turn on **Wake word & continuous conversation**.
+- Say **“Arcana”** or **“Hey Arcana”** to activate a conversation.
+- Speak naturally; phrase boundaries are detected locally using SpeechRecognition's energy/pause detector, and Vosk transcribes each phrase on the computer.
+- Arcana speaks replies through the selected Windows voice. Say **“stop”** or **“stop speaking”** to interrupt a reply, **“end voice session”** to pause the conversation, or switch the toggle off to close the microphone.
+- After 30 seconds without speech, the active conversation pauses and the wake word is available again.
+
+Wake-word mode is **off until explicitly enabled**. The microphone remains active while the toggle is on; transcription is local and does not send raw audio to Gemini or Groq. Phrase text is sent to the selected AI provider only after wake-word activation. The assistant's own audio is ignored during speech to reduce feedback. Acoustic echo cancellation and noise-robust wake-word tuning remain future improvements.
 
 ## Voice (redesigned)
 
