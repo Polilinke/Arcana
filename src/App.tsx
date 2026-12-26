@@ -857,7 +857,7 @@ export default function App() {
               <div className="composer-actions">
                 <span className="composer-hint">Enter to send · Shift + Enter for a new line</span>
                 <button className={`mic-button ${listening ? "listening" : ""}`} onClick={startListening}
-                  title={listening ? "Stop listening" : "Start voice input"}>{listening ? <MicOff size={18}/> : <Mic size={18}/>}</button>
+                  title={voiceSessionActive ? "Turn off wake word mode before using one-shot dictation" : (listening ? "Stop listening" : "Start voice input")} disabled={voiceSessionActive}>{listening ? <MicOff size={18}/> : <Mic size={18}/>}</button>
                 <button className="send-button" onClick={() => void send()} disabled={busy || !draft.trim()}>
                   <Send size={17}/>
                 </button>
@@ -1022,7 +1022,7 @@ export default function App() {
           </div>
           <div className="settings-card voice-toggle">
             <div><strong>Microphone input</strong><p>Use your microphone to dictate a message. Recognition uses the selected language when supported.</p></div>
-            <button className="secondary-button" onClick={startListening} disabled={listening}>{listening ? "Listening…" : "Try microphone"}</button>
+            <button className="secondary-button" onClick={startListening} disabled={listening || voiceSessionActive}>{voiceSessionActive ? "Wake word mode is active" : (listening ? "Listening…" : "Try microphone")}</button>
           </div>
         </section>}
 
