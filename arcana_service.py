@@ -911,6 +911,7 @@ def _task_manager():
 class TaskPlanRequest(BaseModel):
     task: str = Field(min_length=1, max_length=500)
 
+@app.post("/intelligence/tasks")
 @app.post("/intelligence/tasks/plan")
 async def plan_intelligence_task(body: TaskPlanRequest):
     from intelligence.task_engine import deterministic_plan, ai_plan, TaskError
@@ -922,10 +923,8 @@ async def plan_intelligence_task(body: TaskPlanRequest):
     context = context_bundle.get("context", "")
     policy = str(settings.get("cloud_ai_policy", "selective"))
     steps = None
-    if assistant is not None and policy == "always":
-        steps = await asyncio.to_thread(ai_plan, body.task, context, assistant.provider)
-    elif assistant is not None and policy == "selective" and any(
-        word in body.task.casefold() for word in ("plan", "organise", "prepare", "research", "coordinate", "schedule")
+    if assistant is not None and policy in {"always", "selective"} and (
+        policy == "always" or any(word in body.task.casefold() for word in ("plan", "organise", "prepare", "research", "coordinate", "schedule"))
     ):
         try:
             steps = await asyncio.to_thread(ai_plan, body.task, context, assistant.provider)
@@ -937,8 +936,9 @@ async def plan_intelligence_task(body: TaskPlanRequest):
         created = await asyncio.to_thread(manager.create, body.task, steps, context)
     except TaskError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
+    mode = "ai" if assistant is not None and policy != "disabled" and steps else "local"
     return {**created, "memory_context_items": context_bundle.get("item_count", 0),
-            "planning_mode": "ai" if assistant is not None and steps else "local"}
+            "planning_mode": mode, "planner": mode}
 
 @app.get("/intelligence/tasks")
 async def list_intelligence_tasks():
@@ -970,6 +970,28 @@ async def execute_intelligence_task(task_id: str):
 @app.post("/intelligence/tasks/{task_id}/cancel")
 async def cancel_intelligence_task(task_id: str):
     return {"cancelled": await asyncio.to_thread(_task_manager().cancel, task_id)}
+
+@app.post("/intelligence/tasks/{task_id}/actions/{token}/confirm")
+async def confirm_intelligence_task_action(task_id: str, token: str):
+    from windows.api import actions as windows_actions
+    manager = _task_manager()
+    task = await asyncio.to_thread(manager.get, task_id)
+    if task is None:
+        raise HTTPException(status_code=404, detail="Task not found.")
+    target = next((step for step in task["steps"] if isinstance(step.get("result"), dict)
+                   and step["result"].get("id") == token and step["result"].get("requires_confirmation")), None)
+    if target is None:
+        raise HTTPException(status_code=404, detail="No pending action uses that confirmation token.")
+    try:
+        message = await asyncio.to_thread(windows_actions.confirm, token)
+    except ValueError as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
+    updated_result = {**target["result"], "confirmed": True, "message": message}
+    await asyncio.to_thread(manager.step_state, task_id, target["position"], "completed", result=updated_result)
+    refreshed = await asyncio.to_thread(manager.get, task_id)
+    if all(step["status"] == "completed" for step in refreshed["steps"]):
+        await asyncio.to_thread(manager.run_state, task_id, "completed")
+    return {"message": message}
 
 @app.post("/intelligence/tasks/{task_id}/steps/{position}/complete")
 async def complete_intelligence_task_step(task_id: str, position: int, body: dict[str, Any] | None = None):
