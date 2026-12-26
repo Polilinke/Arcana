@@ -5,3 +5,4 @@ uvicorn==0.34.2
 pydantic==2.13.4
 SpeechRecognition[audio,vosk]==3.18.0
 PyInstaller>=6.10,<7
+httpx==0.28.1

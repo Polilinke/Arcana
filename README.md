@@ -92,7 +92,7 @@ The older Qt desktop app has been removed. The Tauri app replaces it.
 
 ## Privacy
 
-Typed chat sends the message, recent conversation history, and relevant saved memories to Gemini. The local database remains on this device. **LISTEN** captures audio only after it is requested; Vosk performs transcription locally and only the recognized text is sent to Gemini when you submit it. The service binds to the loopback interface and is started and stopped with the Tauri application.
+Typed chat sends the message, bounded recent conversation history, and relevant saved memories to the configured AI provider (Gemini by default, or Groq when selected by the fallback router). If both keys are configured, Groq is contacted only when Gemini fails before producing streamed text. The local database remains on this device. **LISTEN** captures audio only after it is requested; Vosk performs transcription locally and only the recognized text is sent to the configured AI provider when you submit it. The service binds to the loopback interface and is started and stopped with the Tauri application.
 
 The Tauri interface loads its fonts from the app itself and makes no font requests to external sites.
 
@@ -203,7 +203,7 @@ Arcana's Python service listens only on `127.0.0.1:8765`, so these endpoints are
 
 | Method | Path | What it does |
 |---|---|---|
-| GET | `/health` | Whether Gemini is ready, and which `.env` files were found |
+| GET | `/health` | Whether an AI chat provider is ready, and which `.env` files were found |
 | GET | `/settings` | Current settings |
 | POST | `/settings` | Save settings (validated) |
 | GET | `/keys` | Whether each key is set, with only its last four characters |
