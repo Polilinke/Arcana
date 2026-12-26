@@ -4,7 +4,7 @@ import ast, math, operator, json, threading, time, urllib.request, urllib.parse
 from html.parser import HTMLParser
 from datetime import datetime, timezone, timedelta
 from typing import Any, Literal
-from fastapi import APIRouter, HTTPException, Query
+from fastapi import APIRouter, HTTPException, Query, UploadFile, File
 from pydantic import BaseModel, Field
 from productivity.store import ProductivityStore, now_iso, new_id
 
@@ -100,6 +100,9 @@ class CustomWidgetIn(BaseModel):
     content:str=Field(min_length=1,max_length=1000)
 class WidgetIn(BaseModel):
     id:str=Field(min_length=1,max_length=40); visible:bool; position:int=Field(ge=0,le=30); title:str=Field(min_length=1,max_length=80)
+class ExternalPluginGrant(BaseModel):
+    enabled:bool
+    permissions:list[str]=Field(default_factory=list,max_length=8)
 
 @router.get("/overview")
 def overview():
@@ -111,6 +114,30 @@ def overview():
 
 @router.get("/plugins")
 def plugins(): return {"items":db.rows("SELECT * FROM plugins ORDER BY category,name")}
+
+@router.get("/plugins/external")
+def external_plugins():
+    from plugins.registry import list_plugins
+    return {"items":list_plugins(db)}
+
+@router.post("/plugins/external/install")
+async def install_external_plugin(file:UploadFile=File(...)):
+    from plugins.registry import install
+    data=await file.read(2_000_001)
+    try: return install(db,data)
+    except ValueError as exc: raise HTTPException(422,str(exc)) from exc
+
+@router.patch("/plugins/external/{ident}")
+def grant_external_plugin(ident:str,body:ExternalPluginGrant):
+    from plugins.registry import grant
+    try: return grant(db,ident,body.enabled,body.permissions)
+    except KeyError as exc: raise HTTPException(404,str(exc)) from exc
+    except ValueError as exc: raise HTTPException(422,str(exc)) from exc
+
+@router.delete("/plugins/external/{ident}")
+def remove_external_plugin(ident:str):
+    from plugins.registry import remove
+    return {"deleted":remove(db,ident)}
 @router.patch("/plugins/{plugin_id}")
 def set_plugin(plugin_id:str,body:dict[str,bool]):
     item=db.one("SELECT * FROM plugins WHERE id=?",(plugin_id,))
