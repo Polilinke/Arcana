@@ -250,8 +250,8 @@ App launching, window changes, opening search results and hardware changes use f
 
 API: `GET /windows/system`, `GET /windows/apps`, `GET /windows/files?q=...`,
 `GET /windows/windows`, `GET /windows/controls/status`,
-`POST /windows/actions/propose`, `POST /windows/actions/{token}/confirm`,
-`POST /windows/permissions/clipboard`, and `GET/PUT /windows/clipboard`.
+`POST /windows/actions/propose`, `POST /windows/actions/{token}/confirm`, `POST /windows/actions/{token}/cancel`,
+`POST /windows/permissions/clipboard`, `GET/PUT /windows/clipboard`, and `GET /intelligence/policy`.
 
 
 ## Phase 4 — Unified intelligence and action engine
