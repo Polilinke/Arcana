@@ -83,6 +83,9 @@ app.add_middleware(
     allow_headers=["content-type"],
 )
 
+from windows.api import router as windows_router
+app.include_router(windows_router)
+
 
 MAX_MESSAGE_LENGTH = 8000
 HEX_COLOR_PATTERN = r"^#([0-9a-fA-F]{6}|[0-9a-fA-F]{8})$"
