@@ -80,6 +80,27 @@ def _expand_calendar_events(rows:list[dict],start:datetime,end:datetime,limit:in
         duration=finish-first
         recurrence=event.get("recurrence","none")
         current=first
+        if current<start and recurrence=="daily":
+            jumps=max(0,((start-current).days))
+            current=current+timedelta(days=jumps)
+            if current<start: current+=timedelta(days=1)
+        elif current<start and recurrence=="weekly":
+            jumps=max(0,((start-current).days)//7)
+            current=current+timedelta(weeks=jumps)
+            if current<start: current+=timedelta(weeks=1)
+        elif current<start and recurrence=="monthly":
+            months=(start.year-current.year)*12+start.month-current.month
+            import calendar as _calendar
+            month=current.month
+            year=current.year
+            for _ in range(max(0,months)):
+                month=month%12+1
+                year=year+(1 if month==1 else 0)
+            current=current.replace(year=year,month=month,day=min(current.day,_calendar.monthrange(year,month)[1]))
+            if current<start:
+                month=current.month%12+1
+                year=current.year+(1 if current.month==12 else 0)
+                current=current.replace(year=year,month=month,day=min(current.day,_calendar.monthrange(year,month)[1]))
         while current<=end and len(expanded)<limit:
             if current>=start:
                 occurrence={**event,"series_id":event["id"],"id":event["id"] if recurrence=="none" else event["id"]+"@"+current.isoformat(),
