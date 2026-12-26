@@ -435,7 +435,11 @@ def _schedule_worker():
         try:
             due_items=db.rows("SELECT * FROM routine_schedules WHERE status='scheduled' AND run_at<=?",(now_iso(),))
             for item in due_items:
-                db.write("UPDATE routine_schedules SET status='running' WHERE id=? AND status='scheduled'",(item["id"],))
+                with db.lock:
+                    claim=db.db.execute("UPDATE routine_schedules SET status='running' WHERE id=? AND status='scheduled'",(item["id"],))
+                    db.db.commit()
+                if claim.rowcount != 1:
+                    continue
                 try:
                     run_routine(item["routine_id"])
                     if item.get("recurrence","none") != "none":
@@ -496,10 +500,14 @@ def _process_routine_triggers():
         active=_trigger_condition(trigger["kind"],config)
         state="1" if active else "0"
         if active and trigger["last_state"]!="1":
+            with db.lock:
+                claim=db.db.execute("UPDATE routine_triggers SET last_state='1',last_fired_at=? WHERE id=? AND last_state!='1'",(now_iso(),trigger["id"]))
+                db.db.commit()
+            if claim.rowcount != 1:
+                continue
             routine=db.one("SELECT * FROM routines WHERE id=? AND enabled=1",(trigger["routine_id"],))
             if routine and all(step["action"]=="create_todo" for step in json.loads(routine["steps"])):
                 run_routine(trigger["routine_id"])
-                db.write("UPDATE routine_triggers SET last_state=?,last_fired_at=? WHERE id=?",(state,now_iso(),trigger["id"]))
         elif state!=trigger["last_state"]:
             db.write("UPDATE routine_triggers SET last_state=? WHERE id=?",(state,trigger["id"]))
 
@@ -541,8 +549,11 @@ def _reminder_worker():
                     if due_at.tzinfo is None: due_at=due_at.replace(tzinfo=timezone.utc)
                     if due_at>now: continue
                     message=item.get("details") or "A reminder is due."
-                    show_toast("Arcana reminder: "+item["title"],message)
-                    db.write("UPDATE reminders SET notified_at=? WHERE id=? AND notified_at IS NULL",(now_iso(),item["id"]))
+                    with db.lock:
+                        claim=db.db.execute("UPDATE reminders SET notified_at=? WHERE id=? AND notified_at IS NULL",(now_iso(),item["id"]))
+                        db.db.commit()
+                    if claim.rowcount == 1:
+                        show_toast("Arcana reminder: "+item["title"],message)
                 except Exception:
                     continue
         except Exception:
