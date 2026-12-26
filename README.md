@@ -252,3 +252,10 @@ API: `GET /windows/system`, `GET /windows/apps`, `GET /windows/files?q=...`,
 `GET /windows/windows`, `GET /windows/controls/status`,
 `POST /windows/actions/propose`, `POST /windows/actions/{token}/confirm`,
 `POST /windows/permissions/clipboard`, and `GET/PUT /windows/clipboard`.
+
+
+## Phase 4 — Unified intelligence and action engine
+
+Chat now has a bounded natural-language Windows intent router. It recognises a small set of explicit requests such as checking volume/battery/Wi-Fi/brightness, setting volume or brightness, muting audio, searching common user folders, and opening an installed app or matching file. Changes and launches are converted into one-time, expiring confirmation proposals; nothing is executed from raw model output or arbitrary user text. Requests outside this supported grammar continue to the normal Gemini/Groq conversation path.
+
+This is an initial deterministic action layer, not unrestricted autonomous computer control. App/file matching can be ambiguous, file search remains filename-only, and multi-step planning, broad semantic intent parsing, and physical Windows validation remain future work.
