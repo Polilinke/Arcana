@@ -79,7 +79,7 @@ class KnowledgeFolderSources:
                         if count>500:
                             truncated=True
                             break
-                        seen_paths.add(str(path)
+                        seen_paths.add(str(path))
                         try:
                             stat=path.stat()
                             if stat.st_size>15*1024*1024: skipped+=1; continue
@@ -96,7 +96,10 @@ class KnowledgeFolderSources:
                             result=self.library.add(path.name,data)
                             doc_id=result.get("id")
                             if old and old["document_id"] and old["document_id"]!=doc_id:
-                                self.library.delete(int(old["document_id"]))
+                                with self.lock:
+                                    referenced=self.db.execute("SELECT 1 FROM knowledge_source_files WHERE document_id=? AND NOT (source_id=? AND path=?) LIMIT 1",(old["document_id"],source["id"],str(path))).fetchone()
+                                if not referenced:
+                                    self.library.delete(int(old["document_id"]))
                             with self.lock:
                                 self.db.execute("""INSERT INTO knowledge_source_files(source_id,path,mtime,size,digest,document_id)
                                     VALUES(?,?,?,?,?,?) ON CONFLICT(source_id,path) DO UPDATE SET
