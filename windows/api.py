@@ -145,7 +145,7 @@ async def clipboard_write(body: ClipboardText) -> dict[str, bool]:
         raise HTTPException(status_code=503, detail=str(exc)) from exc
 
 
-@router.post("/intelligence/route")
+@router.post("/windows/intelligence/route")
 async def route_intelligence_intent(body: dict[str, Any]) -> dict[str, Any]:
     """Understand a bounded natural-language request and propose a safe local action."""
     from intelligence.action_engine import understand
