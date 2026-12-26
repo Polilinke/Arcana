@@ -1,0 +1,59 @@
+"""Local-first productivity database and modular capability registry for Arcana."""
+from __future__ import annotations
+import json, os, sqlite3, threading, uuid
+from datetime import datetime, timezone
+from pathlib import Path
+from typing import Any
+
+DATA_DIR = Path(os.environ.get("ARCANA_DATA_DIR", Path(__file__).resolve().parents[1] / "data")).expanduser()
+DB_PATH = DATA_DIR / "productivity.db"
+
+BUILTIN_PLUGINS = [
+    {"id":"calendar.local","name":"Local Calendar","category":"calendar","description":"Private events stored on this device.","enabled":True,"provider":"local"},
+    {"id":"tasks.local","name":"Tasks & To-dos","category":"productivity","description":"Prioritised tasks, due dates and completion tracking.","enabled":True,"provider":"local"},
+    {"id":"notes.local","name":"Notes","category":"productivity","description":"Quick notes with tags and search.","enabled":True,"provider":"local"},
+    {"id":"reminders.local","name":"Reminders","category":"automation","description":"Scheduled reminders while Arcana is running.","enabled":True,"provider":"local"},
+    {"id":"routines.local","name":"Routines","category":"automation","description":"Reusable, permission-aware sequences of supported actions.","enabled":True,"provider":"local"},
+    {"id":"music.arcana","name":"Arcana Music","category":"entertainment","description":"Connect routines to the existing music workspace.","enabled":True,"provider":"internal"},
+    {"id":"web.search","name":"Web Search","category":"research","description":"Provider slot for a configured search integration.","enabled":False,"provider":"external"},
+    {"id":"calendar.google","name":"Google Calendar","category":"calendar","description":"Connect an authorised Google Calendar account to sync events.","enabled":False,"provider":"connector"},
+]
+
+class ProductivityStore:
+    def __init__(self, path: Path = DB_PATH):
+        path.parent.mkdir(parents=True, exist_ok=True)
+        self.lock = threading.RLock()
+        self.db = sqlite3.connect(path, check_same_thread=False)
+        self.db.row_factory = sqlite3.Row
+        self.db.execute("PRAGMA journal_mode=WAL")
+        self.db.execute("PRAGMA foreign_keys=ON")
+        self.db.executescript("""
+        CREATE TABLE IF NOT EXISTS plugins(id TEXT PRIMARY KEY,name TEXT NOT NULL,category TEXT NOT NULL,description TEXT NOT NULL,enabled INTEGER NOT NULL,provider TEXT NOT NULL,config TEXT NOT NULL DEFAULT '{}');
+        CREATE TABLE IF NOT EXISTS todos(id TEXT PRIMARY KEY,title TEXT NOT NULL,details TEXT NOT NULL DEFAULT '',priority TEXT NOT NULL DEFAULT 'normal',due_at TEXT,status TEXT NOT NULL DEFAULT 'open',created_at TEXT NOT NULL,updated_at TEXT NOT NULL);
+        CREATE TABLE IF NOT EXISTS notes(id TEXT PRIMARY KEY,title TEXT NOT NULL,body TEXT NOT NULL DEFAULT '',tags TEXT NOT NULL DEFAULT '[]',updated_at TEXT NOT NULL);
+        CREATE TABLE IF NOT EXISTS events(id TEXT PRIMARY KEY,title TEXT NOT NULL,details TEXT NOT NULL DEFAULT '',start_at TEXT NOT NULL,end_at TEXT,all_day INTEGER NOT NULL DEFAULT 0,source TEXT NOT NULL DEFAULT 'local',created_at TEXT NOT NULL);
+        CREATE TABLE IF NOT EXISTS reminders(id TEXT PRIMARY KEY,title TEXT NOT NULL,due_at TEXT NOT NULL,details TEXT NOT NULL DEFAULT '',status TEXT NOT NULL DEFAULT 'pending',created_at TEXT NOT NULL);
+        CREATE TABLE IF NOT EXISTS routines(id TEXT PRIMARY KEY,name TEXT NOT NULL,description TEXT NOT NULL DEFAULT '',steps TEXT NOT NULL,enabled INTEGER NOT NULL DEFAULT 1,created_at TEXT NOT NULL,updated_at TEXT NOT NULL);
+        CREATE TABLE IF NOT EXISTS routine_runs(id TEXT PRIMARY KEY,routine_id TEXT NOT NULL,status TEXT NOT NULL,results TEXT NOT NULL DEFAULT '[]',created_at TEXT NOT NULL);
+        CREATE TABLE IF NOT EXISTS dashboard_widgets(id TEXT PRIMARY KEY,kind TEXT NOT NULL,title TEXT NOT NULL,position INTEGER NOT NULL,visible INTEGER NOT NULL DEFAULT 1,config TEXT NOT NULL DEFAULT '{}');
+        """)
+        for item in BUILTIN_PLUGINS:
+            self.db.execute("INSERT OR IGNORE INTO plugins VALUES(?,?,?,?,?,?,?)",(item["id"],item["name"],item["category"],item["description"],int(item["enabled"]),item["provider"],"{}"))
+        defaults=[("clock","clock","Local time",0),("calendar","calendar","Upcoming events",1),("todos","todos","My tasks",2),("reminders","reminders","Reminders",3),("notes","notes","Recent notes",4),("system","system","System status",5)]
+        for ident,kind,title,pos in defaults:
+            self.db.execute("INSERT OR IGNORE INTO dashboard_widgets(id,kind,title,position) VALUES(?,?,?,?)",(ident,kind,title,pos))
+        self.db.commit()
+
+    def rows(self, sql: str, args: tuple=()) -> list[dict[str,Any]]:
+        with self.lock: return [dict(r) for r in self.db.execute(sql,args).fetchall()]
+    def one(self, sql: str, args: tuple=()) -> dict[str,Any] | None:
+        with self.lock:
+            r=self.db.execute(sql,args).fetchone()
+            return dict(r) if r else None
+    def write(self, sql: str, args: tuple=()) -> None:
+        with self.lock: self.db.execute(sql,args); self.db.commit()
+    def close(self):
+        with self.lock: self.db.close()
+
+def now_iso() -> str: return datetime.now(timezone.utc).isoformat()
+def new_id() -> str: return uuid.uuid4().hex
