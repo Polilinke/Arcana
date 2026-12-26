@@ -130,6 +130,12 @@ class EventIn(BaseModel):
     start_at:str=Field(min_length=10,max_length=64); end_at:str|None=None; all_day:bool=False; recurrence:Literal['none','daily','weekly','monthly']='none'
 class ReminderIn(BaseModel):
     title:str=Field(min_length=1,max_length=180); due_at:str=Field(min_length=10,max_length=64); details:str=Field(default="",max_length=2000)
+class StudySessionIn(BaseModel):
+    subject:str=Field(default="General study",min_length=1,max_length=100)
+    planned_minutes:int=Field(ge=1,le=360)
+class StudySessionUpdate(BaseModel):
+    actual_seconds:int=Field(ge=0,le=21600)
+    completed:bool=False
 class RoutineIn(BaseModel):
     name:str=Field(min_length=1,max_length=100); description:str=Field(default="",max_length=1000)
     steps:list[dict[str,Any]]=Field(min_length=1,max_length=12)
@@ -307,6 +313,54 @@ def add_reminder(body:ReminderIn):
 def dismiss_reminder(ident:str):
     _require_enabled("reminders.local")
     db.write("UPDATE reminders SET status='dismissed' WHERE id=?",(ident,)); return {"dismissed":True}
+
+@router.get("/study-sessions")
+def study_sessions(limit:int=Query(default=50,ge=1,le=200)):
+    return {"items":db.rows("SELECT * FROM study_sessions ORDER BY started_at DESC LIMIT ?",(limit,))}
+
+@router.post("/study-sessions")
+def start_study_session(body:StudySessionIn):
+    ident=new_id()
+    db.write("INSERT INTO study_sessions(id,subject,planned_minutes,started_at) VALUES(?,?,?,?)",
+             (ident,body.subject.strip(),body.planned_minutes,now_iso()))
+    return db.one("SELECT * FROM study_sessions WHERE id=?",(ident,))
+
+@router.patch("/study-sessions/{ident}")
+def finish_study_session(ident:str,body:StudySessionUpdate):
+    session=db.one("SELECT * FROM study_sessions WHERE id=?",(ident,))
+    if not session: raise HTTPException(404,"Study session not found.")
+    db.write("UPDATE study_sessions SET actual_seconds=?,completed=?,ended_at=? WHERE id=?",
+             (body.actual_seconds,int(body.completed),now_iso(),ident))
+    return db.one("SELECT * FROM study_sessions WHERE id=?",(ident,))
+
+@router.get("/insights")
+def productivity_insights():
+    since=(datetime.now(timezone.utc)-timedelta(days=30)).isoformat()
+    sessions=db.rows("SELECT * FROM study_sessions WHERE started_at>=? ORDER BY started_at",(since,))
+    total_seconds=sum(int(item["actual_seconds"] or 0) for item in sessions)
+    subject_totals={}
+    hour_totals={}
+    for item in sessions:
+        subject=item["subject"] or "General study"
+        subject_totals[subject]=subject_totals.get(subject,0)+int(item["actual_seconds"] or 0)
+        try:
+            hour=datetime.fromisoformat(item["started_at"].replace("Z","+00:00")).astimezone().hour
+            hour_totals[hour]=hour_totals.get(hour,0)+1
+        except ValueError: pass
+    todos=db.rows("SELECT status,COUNT(*) AS count FROM todos GROUP BY status")
+    notes=db.rows("SELECT tags FROM notes ORDER BY updated_at DESC LIMIT 200")
+    tag_counts={}
+    for note in notes:
+        try:
+            tags=json.loads(note["tags"] or "[]")
+            for tag in tags: tag_counts[tag]=tag_counts.get(tag,0)+1
+        except Exception: pass
+    return {"period_days":30,"study_sessions":len(sessions),"completed_sessions":sum(bool(x["completed"]) for x in sessions),
+            "study_minutes":round(total_seconds/60),"subjects":[{"subject":key,"minutes":round(value/60)} for key,value in sorted(subject_totals.items(),key=lambda x:x[1],reverse=True)[:8]],
+            "most_active_hour":max(hour_totals,key=hour_totals.get) if hour_totals else None,
+            "task_counts":{item["status"]:item["count"] for item in todos},
+            "frequent_note_tags":sorted(tag_counts.items(),key=lambda x:x[1],reverse=True)[:8],
+            "source":"local productivity history only"}
 
 # Routines are declarative data. Only these bounded, registered action types are accepted.
 ALLOWED_ROUTINE_ACTIONS={"show_notification","open_workspace","start_study_timer","create_todo"}
