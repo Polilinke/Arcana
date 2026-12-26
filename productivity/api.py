@@ -79,6 +79,7 @@ def _expand_calendar_events(rows:list[dict],start:datetime,end:datetime,limit:in
             continue
         duration=finish-first
         recurrence=event.get("recurrence","none")
+        anchor_day=first.day
         current=first
         if current<start and recurrence=="daily":
             jumps=max(0,((start-current).days))
@@ -96,7 +97,7 @@ def _expand_calendar_events(rows:list[dict],start:datetime,end:datetime,limit:in
             for _ in range(max(0,months)):
                 month=month%12+1
                 year=year+(1 if month==1 else 0)
-            current=current.replace(year=year,month=month,day=min(current.day,_calendar.monthrange(year,month)[1]))
+            current=current.replace(year=year,month=month,day=min(anchor_day,_calendar.monthrange(year,month)[1]))
             if current<start:
                 month=current.month%12+1
                 year=current.year+(1 if current.month==12 else 0)
