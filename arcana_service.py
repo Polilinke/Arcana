@@ -247,6 +247,11 @@ async def startup() -> None:
             assistant.auto_memory = bool(settings.get('auto_memory', True))
         except ValueError:
             assistant = None
+    # Start the opt-in local knowledge-folder watcher on every service launch.
+    try:
+        _knowledge()
+    except Exception:
+        pass
 
 
 async def shutdown() -> None:
