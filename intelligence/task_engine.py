@@ -245,6 +245,22 @@ def deterministic_plan(task: str, context: str = "") -> list[dict[str, Any]]:
         query = value[len("open "):].removeprefix("file ").removeprefix("folder ").strip()
         if query:
             steps.append({"tool": "windows.propose_open_file", "title": f"Find and request permission to open {query[:70]}", "arguments": {"query": query[:80]}})
+    if any(phrase in value for phrase in ("list my tasks","show my tasks","what are my tasks","pending tasks","open tasks")):
+        steps.append({"tool":"productivity.list_todos","title":"Read your open tasks from the Productivity workspace","arguments":{}})
+    if value.startswith(("add task ","create task ","add a task ","create a task ","remind me to ")):
+        title=task
+        for prefix in ("add task ","create task ","add a task ","create a task ","remind me to "):
+            if title.casefold().startswith(prefix):
+                title=title[len(prefix):].strip()
+                break
+        if title:
+            steps.append({"tool":"productivity.create_todo","title":"Add this item to your local task list","arguments":{"title":title[:180]}})
+    if any(phrase in value for phrase in ("list my calendar","show my calendar","upcoming events","what is on my calendar")):
+        steps.append({"tool":"productivity.list_calendar","title":"Read upcoming events from your local calendar","arguments":{}})
+    if value.startswith(("search my notes for ","find in my notes ","search notes for ")):
+        query=value.split(" for ",1)[-1].strip()[:160]
+        if query:
+            steps.append({"tool":"productivity.search_notes","title":"Search your local notes","arguments":{"query":query}})
     if any(word in value for word in ("remember", "what did we decide", "recall", "my preferences", "previous conversation")):
         steps.append({"tool": "memory.search", "title": "Retrieve relevant local memories and prior conversations", "arguments": {"query": task[:200]}})
     summary_intent = any(term in value for term in ("summarise", "summarize", "summary of", "make a summary"))
@@ -273,7 +289,7 @@ def deterministic_plan(task: str, context: str = "") -> list[dict[str, Any]]:
     unsupported = any(word in value for word in ("write a file", "save the summary", "send an email", "send a message", "browse the web", "search the web", "create a document"))
     if unsupported:
         steps.append({"tool": "task.manual_step", "title": "Complete the part Arcana cannot yet automate",
-                      "arguments": {"instruction": "Arcana can discover filenames and retrieve local memory, but it cannot yet read document contents or create/save documents. Open the relevant file yourself and complete this part, then mark this step complete."}})
+                      "arguments": {"instruction": "This request includes an operation that is not currently supported by Arcana's registered tools. Complete this part manually, then mark this step complete."}})
     if not steps:
         steps.append({"tool": "task.manual_step", "title": "Review the request and decide the next action",
                       "arguments": {"instruction": "No supported automatic tool matches this request yet. Please complete the task manually and mark this step complete."}})
