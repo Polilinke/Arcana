@@ -231,12 +231,17 @@ async def startup() -> None:
 
 
 async def shutdown() -> None:
+    global _knowledge_library, music_library, store, assistant
     if _knowledge_library is not None:
         _knowledge_library.close()
+        _knowledge_library = None
     if music_library is not None:
         music_library.close()
+        music_library = None
     if store is not None:
         store.close()
+        store = None
+    assistant = None
 
 
 def _music_error(exc: Exception) -> HTTPException:
