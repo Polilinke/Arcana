@@ -96,6 +96,10 @@ Typed chat sends the message, bounded recent conversation history, and relevant 
 
 The Tauri interface loads its fonts from the app itself and makes no font requests to external sites.
 
+## Phase 1 Brain
+
+The Brain workspace provides locally stored memory categories and importance metadata, duplicate suggestions, cross-conversation recall, conversation summaries, a document library for PDF/TXT/Markdown/CSV/LOG files, passage retrieval in chat context, and Gemini/Groq routing controls. Document extraction and indexing are local. Search uses a lightweight local lexical relevance ranker with token overlap; it is not an embedding-based semantic search engine. PDF support extracts selectable text and does not perform OCR on scanned pages. Uploads are limited to 15 MB per file and 250 PDF pages.
+
 ## Music tab (adapted from Resona)
 
 The Music tab brings Resona's architecture into Arcana:

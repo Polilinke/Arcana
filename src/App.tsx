@@ -6,6 +6,7 @@ import {
 import "./style.css";
 import { API, errorText, readJson } from "./service";
 import MusicPanel from "./MusicPanel";
+import BrainPanel from "./BrainPanel";
 import { KONAMI, matchEgg } from "./eggs";
 import HudCanvas from "./hud/HudCanvas";
 import { PRESETS, PRESET_NAMES, TOKENS, effectiveColors, themeVariables, type ThemePreset, type TokenKey } from "./theme";
@@ -33,6 +34,7 @@ const TABS = [
   { id: "Chat", icon: MessageCircle, label: "Chat" },
   { id: "History", icon: Clock3, label: "History" },
   { id: "Memory", icon: Bot, label: "Memory" },
+  { id: "Brain", icon: Sparkles, label: "Brain" },
   { id: "Music", icon: Music, label: "Music" },
   { id: "Voice", icon: AudioLines, label: "Voice" },
   { id: "Settings", icon: Settings2, label: "Settings" },
@@ -902,6 +904,7 @@ export default function App() {
           </div>
         </section>}
 
+        {activeTab === "Brain" && <BrainPanel />}
         {activeTab === "Music" && <MusicPanel />}
         {activeTab === "Voice" && <section className="content-page">
           <div className="page-title"><div><span className="eyebrow">SPEECH & LISTENING</span><h1>Voice</h1><p>Choose how Arcana sounds and how you speak to it.</p></div></div>

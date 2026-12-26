@@ -14,7 +14,7 @@ from pathlib import Path
 from typing import Any, Literal
 
 from dotenv import load_dotenv
-from fastapi import FastAPI, HTTPException, Query
+from fastapi import FastAPI, HTTPException, Query, UploadFile, File
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field, field_validator
@@ -45,6 +45,10 @@ DEFAULT_SETTINGS: dict[str, Any] = {
     "voice_rate": 0,
     "voice_volume": 100,
     "auto_memory": True,
+    "primary_provider": "gemini",
+    "fallback_enabled": True,
+    "gemini_model": "gemini-3.5-flash-lite",
+    "groq_model": "llama-3.3-70b-versatile",
     "schema_version": 2,
 }
 
@@ -73,7 +77,7 @@ app.add_middleware(
         "http://localhost:1420", "http://127.0.0.1:1420",
     ],
     allow_credentials=False,
-    allow_methods=["GET", "POST", "OPTIONS", "DELETE"],
+    allow_methods=["GET", "POST", "OPTIONS", "DELETE", "PATCH"],
     allow_headers=["content-type"],
 )
 
@@ -113,6 +117,10 @@ class SettingsRequest(BaseModel):
     voice_rate: int | None = Field(default=None, ge=-10, le=10)
     voice_volume: int | None = Field(default=None, ge=0, le=100)
     auto_memory: bool | None = None
+    primary_provider: Literal["gemini", "groq"] | None = None
+    fallback_enabled: bool | None = None
+    gemini_model: str | None = Field(default=None, min_length=1, max_length=100)
+    groq_model: str | None = Field(default=None, min_length=1, max_length=100)
     theme_preset: ThemePreset | None = None
     theme_overrides: dict[str, str] | None = None
 
@@ -434,6 +442,9 @@ async def ai_provider_status() -> dict[str, Any]:
             ) if present
         ],
         "routing": assistant.provider.status() if assistant is not None and hasattr(assistant.provider, "status") else None,
+        "primary": getattr(assistant.provider, "primary_name", "gemini") if assistant is not None else settings.get("primary_provider", "gemini"),
+        "fallback_enabled": bool(getattr(assistant.provider, "fallback", None)) if assistant is not None else bool(settings.get("fallback_enabled", True)),
+        "models": {"gemini": settings.get("gemini_model"), "groq": settings.get("groq_model")},
     }
 
 
@@ -756,6 +767,14 @@ async def update_settings(request: SettingsRequest) -> dict[str, Any]:
         assistant.auto_memory = bool(settings.get("auto_memory", True))
     if assistant is not None and "response_style" in updates:
         assistant.provider.response_style = str(updates["response_style"])
+    if assistant is not None and ({"primary_provider", "fallback_enabled", "gemini_model", "groq_model"} & updates.keys()):
+        from providers.manager import build_provider_router
+        try:
+            router = build_provider_router(str(settings.get("primary_provider", "gemini")), bool(settings.get("fallback_enabled", True)), str(settings.get("gemini_model") or ""), str(settings.get("groq_model") or ""))
+            router.response_style = str(settings.get("response_style", "Balanced"))
+            assistant.provider = router
+        except ValueError as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
     _save_settings()
     return dict(settings)
 
@@ -772,3 +791,102 @@ def main() -> None:
 
 if __name__ == "__main__":
     main()
+
+
+# Phase 1 Brain endpoints: local memory intelligence, conversation recall and document library.
+_brain_intelligence = None
+_knowledge_library = None
+
+def _brain():
+    global _brain_intelligence, _knowledge_library
+    if store is None: raise HTTPException(status_code=503, detail="Arcana storage is not ready.")
+    if _brain_intelligence is None:
+        from memory.intelligence import MemoryIntelligence
+        _brain_intelligence = MemoryIntelligence(store)
+    if _knowledge_library is None:
+        from memory.knowledge import KnowledgeLibrary
+        _knowledge_library = KnowledgeLibrary(str(DATABASE_FILE))
+    return _brain_intelligence
+
+def _knowledge():
+    _brain()
+    return _knowledge_library
+
+@app.get("/brain/memories")
+async def brain_memories(q: str = Query(default="", max_length=200), category: str | None = Query(default=None, max_length=30), limit: int = Query(default=200, ge=1, le=500)):
+    return await asyncio.to_thread(_brain().list_memories, q, category, limit)
+
+class MemoryEnrichment(BaseModel):
+    category: str | None = Field(default=None, max_length=30)
+    importance: int | None = Field(default=None, ge=1, le=5)
+    expires_at: str | None = Field(default=None, max_length=40)
+
+@app.patch("/brain/memories/{memory_id}/metadata")
+async def update_memory_metadata(memory_id: int, body: MemoryEnrichment):
+    if not await asyncio.to_thread(_brain().enrich, memory_id, body.category, body.importance, body.expires_at): raise HTTPException(status_code=404, detail="Memory not found.")
+    return {"updated": True}
+
+@app.get("/brain/memories/duplicates")
+async def find_memory_duplicates(): return await asyncio.to_thread(_brain().duplicates)
+
+class MemoryMerge(BaseModel):
+    keep_id: int
+    duplicate_id: int
+
+@app.post("/brain/memories/merge")
+async def merge_memory_duplicates(body: MemoryMerge):
+    if not await asyncio.to_thread(_brain().merge, body.keep_id, body.duplicate_id): raise HTTPException(status_code=404, detail="One of those memories no longer exists.")
+    return {"merged": True}
+
+@app.get("/brain/search")
+async def brain_search(q: str = Query(min_length=1, max_length=300)):
+    brain = _brain()
+    conversations, documents = await asyncio.gather(asyncio.to_thread(brain.search_conversations, q, 8), asyncio.to_thread(_knowledge().search, q, 8))
+    return sorted(conversations + documents, key=lambda item: item.get("score", 0), reverse=True)
+
+@app.get("/brain/summaries")
+async def conversation_summaries(): return await asyncio.to_thread(_brain().summaries)
+
+@app.post("/brain/conversations/{conversation_id}/summarise")
+async def summarise_conversation(conversation_id: int):
+    if assistant is None: raise HTTPException(status_code=503, detail=_gemini_setup_message())
+    if not await asyncio.to_thread(store.conversation_exists, conversation_id): raise HTTPException(status_code=404, detail="Conversation not found.")
+    messages = await asyncio.to_thread(store.list_messages, conversation_id)
+    if len(messages) < 4: raise HTTPException(status_code=400, detail="There are not enough messages to summarise yet.")
+    transcript = "\\n".join(f'{m["role"]}: {m["content"][:1800]}' for m in messages[-80:])
+    prompt = "Create a concise factual summary. Preserve decisions, ongoing projects, unresolved questions and useful preferences. Do not infer facts. Use short bullets, maximum 1800 characters.\\n\\n" + transcript
+    try: summary = await asyncio.to_thread(assistant.provider.reply, prompt, [], [])
+    except Exception as exc: raise HTTPException(status_code=502, detail="The configured AI provider could not create a summary.") from exc
+    await asyncio.to_thread(_brain().save_summary, conversation_id, summary, len(messages))
+    return {"conversation_id": conversation_id, "summary": summary}
+
+@app.get("/knowledge/documents")
+async def knowledge_documents(): return await asyncio.to_thread(_knowledge().list)
+
+@app.post("/knowledge/documents")
+async def add_knowledge_document(file: UploadFile = File(...)):
+    name = Path(file.filename or "document").name
+    data = await file.read(15 * 1024 * 1024 + 1)
+    try: return await asyncio.to_thread(_knowledge().add, name, data)
+    except ValueError as exc: raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+@app.delete("/knowledge/documents/{document_id}")
+async def delete_knowledge_document(document_id: int): return {"deleted": await asyncio.to_thread(_knowledge().delete, document_id)}
+
+@app.get("/knowledge/search")
+async def search_knowledge(q: str = Query(min_length=1, max_length=300), limit: int = Query(default=5, ge=1, le=10)):
+    return await asyncio.to_thread(_knowledge().search, q, limit)
+
+class ProviderSelection(BaseModel):
+    primary: Literal["gemini", "groq"]
+    fallback: bool = True
+
+@app.post("/ai/providers/select")
+async def select_ai_provider(body: ProviderSelection):
+    if assistant is None: raise HTTPException(status_code=503, detail=_gemini_setup_message())
+    from providers.manager import build_provider_router
+    try: router = build_provider_router(body.primary, body.fallback, str(settings.get("gemini_model") or ""), str(settings.get("groq_model") or ""))
+    except ValueError as exc: raise HTTPException(status_code=422, detail=str(exc)) from exc
+    router.response_style = str(settings.get("response_style", "Balanced")); assistant.provider = router
+    settings["primary_provider"] = body.primary; settings["fallback_enabled"] = body.fallback; _save_settings()
+    return await ai_provider_status()

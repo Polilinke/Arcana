@@ -36,3 +36,17 @@ Status key: ✅ done · 🔨 in progress · ⏳ planned · 💭 idea
 ## Housekeeping
 - ✅ Removed the old Qt desktop app and its dependencies
 - ⏳ Update the README's endpoint list
+
+
+## Phase 1 Brain implementation
+
+- [x] Local memory metadata and automatic category inference
+- [x] Similar-memory detection and explicit merge action
+- [x] Cross-conversation message retrieval
+- [x] Local document ingestion, chunking and passage retrieval
+- [x] Conversation summary storage and generation endpoint
+- [x] Gemini/Groq primary-provider selection and fallback control
+- [x] Brain workspace UI for memory, knowledge, recall and providers
+- [ ] Embedding-based semantic retrieval (current search is local lexical ranking)
+- [ ] OCR for scanned PDFs
+- [ ] End-to-end Windows installer and live-provider verification

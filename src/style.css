@@ -462,3 +462,22 @@ select:focus,input:focus,textarea:focus{outline:none;border-color:var(--accent-b
 .app.egg-pulse::before{content:"";position:absolute;inset:0;pointer-events:none;z-index:60;
   background:radial-gradient(circle at 50% 45%,color-mix(in srgb,var(--hud) 30%,transparent),transparent 62%);animation:egg-flash 1.4s ease-out forwards}
 .app.egg-pulse .rail-core{box-shadow:0 0 40px var(--accent);transform:scale(1.15);transition:transform .3s,box-shadow .3s}
+
+/* Phase 1 Brain workspace */
+.brain-tabs{display:flex;gap:7px;flex-wrap:wrap;margin:0 0 17px;padding:5px;border:1px solid color-mix(in srgb,var(--line) 8%,transparent);border-radius:13px;background:var(--surface-2)}
+.brain-tabs button{padding:9px 13px;border:1px solid transparent;border-radius:9px;background:transparent;color:var(--text-muted);font-size:10px;cursor:pointer}
+.brain-tabs button.active{border-color:var(--accent-border);background:var(--accent-soft);color:var(--text)}
+.brain-toolbar,.brain-provider-head{display:flex;align-items:center;justify-content:space-between;gap:12px;margin:12px 0;color:var(--text-muted);font-size:10px}
+.brain-memory-grid,.brain-doc-list,.brain-results{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:11px;margin-top:13px}
+.brain-memory-grid .memory-card,.brain-doc-list .memory-card,.brain-results .memory-card{min-width:0}
+.brain-memory-grid .memory-card small,.brain-doc-list .memory-card small{display:block;margin-top:10px;color:var(--text-muted);font-size:9px}
+.brain-doc-list .memory-card{position:relative}
+.brain-doc-list .memory-card .delete-button{position:absolute;right:0;bottom:10px}
+.brain-search{display:flex;gap:9px;margin-top:14px}
+.brain-search input{flex:1;min-width:0;height:39px;padding:0 12px;border:1px solid color-mix(in srgb,var(--line) 13%,transparent);border-radius:10px;background:var(--surface-2);color:var(--text);outline:0}
+.brain-search input:focus{border-color:var(--accent-border)}
+.brain-provider-head{justify-content:flex-start;color:var(--accent)}
+.brain-page .settings-card{margin-bottom:13px}
+.brain-page label.primary-button{position:relative;width:max-content;margin-top:14px;overflow:hidden}
+.brain-page label.primary-button input{position:absolute;inset:0;opacity:0;cursor:pointer}
+@media(max-width:700px){.brain-memory-grid,.brain-doc-list,.brain-results{grid-template-columns:1fr}.brain-search{flex-direction:column}}

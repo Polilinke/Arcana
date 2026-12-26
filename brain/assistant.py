@@ -151,6 +151,35 @@ class Jarvis:
             if content:
                 selected.append(Memory(item.id, content, item.created_at, item.tags))
                 remaining -= len(content)
+        # Cross-chat recall: retrieve a few matching messages without mixing whole histories.
+        try:
+            from memory.intelligence import MemoryIntelligence
+            for item in MemoryIntelligence(self.store).search_conversations(message, limit=3):
+                if remaining <= 0: break
+                excerpt = 'Prior conversation ' + item['title'] + ': ' + item['role'] + ': ' + item['content']
+                excerpt = excerpt[:remaining]
+                selected.append(Memory(-int(item['id']), excerpt, item['created_at'], 'conversation-recall'))
+                remaining -= len(excerpt)
+        except Exception:
+            pass
+        # Local document retrieval: only matching passages are added to the model context.
+        try:
+            rows = self.store.connection.execute('PRAGMA database_list').fetchall()
+            db_path = next((row[2] for row in rows if row[1] == 'main'), '')
+            if db_path:
+                from memory.knowledge import KnowledgeLibrary
+                library = KnowledgeLibrary(db_path)
+                try:
+                    for item in library.search(message, limit=3):
+                        if remaining <= 0: break
+                        excerpt = 'Knowledge source ' + item['document'] + ', passage ' + str(item['ordinal'] + 1) + ': ' + item['text']
+                        excerpt = excerpt[:remaining]
+                        selected.append(Memory(-int(item['chunk_id']), excerpt, '', 'knowledge-source'))
+                        remaining -= len(excerpt)
+                finally:
+                    library.close()
+        except Exception:
+            pass
         return selected
 
     def _command_reply(self, command: str, lower: str) -> str | None:
