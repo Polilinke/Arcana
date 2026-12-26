@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState, useRef } from "react";
 import { API, errorText, readJson } from "./service";
-import { CalendarDays, Check, ChevronRight, Clock3, LayoutDashboard, ListTodo, NotebookPen, Plus, Plug, Play, Search, Settings2, Sparkles, Trash2, Calculator, Bell, GripVertical } from "lucide-react";
+import { CalendarDays, Check, ChevronRight, Clock3, LayoutDashboard, ListTodo, NotebookPen, Plus, Plug, Play, Settings2, Sparkles, Trash2, Calculator, Bell, GripVertical } from "lucide-react";
 
 type Tab="Dashboard"|"Tasks"|"Calendar"|"Reminders"|"Notes"|"Routines"|"Plugins"|"Tools";
 const request=async(path:string,init?:RequestInit)=>readJson(await fetch(API+path,{...init,headers:{"content-type":"application/json",...(init?.headers||{})}}));
@@ -19,7 +19,8 @@ export default function ProductivityPanel(){
  const [priority,setPriority]=useState("normal"),[noteBody,setNoteBody]=useState(""),[noteId,setNoteId]=useState<string|null>(null);
  const [eventStart,setEventStart]=useState(dateInput()),[eventEnd,setEventEnd]=useState("");
  const [routineSteps,setRoutineSteps]=useState<any[]>([{action:"open_workspace",arguments:{workspace:"Tasks"}}]);
- const [calc,setCalc]=useState("12 * (8 + 4)"),[calcResult,setCalcResult]=useState<any>(null);\n const notified=useRef(new Set<string>());
+ const [calc,setCalc]=useState("12 * (8 + 4)"),[calcResult,setCalcResult]=useState<any>(null);
+ const notified=useRef(new Set<string>());
  const [widgets,setWidgets]=useState<any[]>([]);
  const refresh=useCallback(async()=>{
    try{const data=await request("/productivity/overview");setOverview(data);setWidgets(data.widgets||[]);
