@@ -28,7 +28,8 @@ def embedding_status() -> dict[str, Any]:
     if package_available and not cached:
         try:
             from huggingface_hub import try_to_load_from_cache
-            cached = bool(try_to_load_from_cache(requested, "config.json"))
+            cached_path = try_to_load_from_cache(requested, "config.json")
+            cached = isinstance(cached_path, str) and os.path.isfile(cached_path)
         except Exception:
             cached = False
     return {
