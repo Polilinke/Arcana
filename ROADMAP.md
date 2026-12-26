@@ -108,3 +108,23 @@ Status key: ✅ done · 🔨 in progress · ⏳ planned · 💭 idea
 - [ ] Generate and execute multi-step plans using the prepared memory context
 - [ ] Add action logs, cancellation, rollback/undo and task resumption
 - [ ] Add voice-driven confirmations and task follow-ups
+
+
+## Phase 5 — Autonomous task planning and execution
+
+- [x] Task interpreter input with bounded natural-language goal
+- [x] Strict tool registry and argument validation; no arbitrary command execution
+- [x] Local deterministic planner and optional configured-provider planning with validated JSON
+- [x] Apply cloud policy: disabled, selective multi-step reasoning, or always
+- [x] Retrieve relevant local memory context before planning, respecting the memory setting
+- [x] Persist task plans, ordered steps, results, status and errors in SQLite
+- [x] Execute registered read-only Windows and memory tools step by step
+- [x] Require one-time confirmation for file opening and app launching
+- [x] Pause/resume after failed steps and cancel pending tasks
+- [x] Tasks workspace for creating, reviewing, running and cancelling plans
+- [x] Bind confirmation tokens to the task that created them
+- [ ] Expand registry to document-content search/summarisation and safe file creation
+- [ ] Integrate music and knowledge-library tools into multi-step workflows
+- [ ] Durable execution across application restarts while a step is actively running
+- [ ] Per-step undo/rollback where the underlying Windows operation supports it
+- [ ] End-to-end tests on physical Windows hardware and provider-enabled runs
