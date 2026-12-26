@@ -152,7 +152,7 @@ def run_routine(ident:str):
         action,args=step["action"],step["arguments"]
         if action=="create_todo":
             tid=new_id(); now=now_iso()
-            db.write("INSERT INTO todos VALUES(?,?,?,?,?,?,?,?,?)",(tid,str(args["title"])[:180],"","normal",None,"open",now,now))
+            db.write("INSERT INTO todos VALUES(?,?,?,?,?,?,?,?)",(tid,str(args["title"])[:180],"","normal",None,"open",now,now))
             results.append({"action":action,"created_todo":tid})
         else:
             # UI-only actions are returned to the client and executed there, never as arbitrary code.
