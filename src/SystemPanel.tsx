@@ -119,7 +119,7 @@ export default function SystemPanel() {
     <h2 className="group-title">System monitor</h2>
     <div className="preset-grid">
       <div className="settings-card"><div><strong><Cpu size={15}/> Processor</strong><p>{system?.processor || "Loading…"}</p><h2>{system ? `${system.cpu_percent.toFixed(0)}%` : "—"}</h2><small>CPU utilisation</small></div></div>
-      <div className="settings-card"><div><strong><Database size={15}/> Memory</strong><p>{system ? `${bytes(system.memory.used)} / ${bytes(system.memory.total)}` : "Loading…"}</p><h2>{system ? `${system.memory.percent.toFixed(0)}%` : "—"}</h2><small>RAM in use</small></div></div>
+      <div className="settings-card"><div><strong><MemoryStick size={15}/> Memory</strong><p>{system ? `${bytes(system.memory.used)} / ${bytes(system.memory.total)}` : "Loading…"}</p><h2>{system ? `${system.memory.percent.toFixed(0)}%` : "—"}</h2><small>RAM in use</small></div></div>
       <div className="settings-card"><div><strong><HardDrive size={15}/> Storage</strong><p>{system?.disk ? `${bytes(system.disk.free)} free of ${bytes(system.disk.total)}` : "Unavailable"}</p><h2>{system?.disk ? `${system.disk.percent.toFixed(0)}%` : "—"}</h2><small>System drive used</small></div></div>
       <div className="settings-card"><div><strong><Battery size={15}/> Battery</strong><p>{system?.battery ? (system.battery.plugged_in ? "Plugged in" : "On battery") : "No battery detected"}</p><h2>{system?.battery ? `${system.battery.percent}%` : "—"}</h2><small>Uptime: {system ? duration(system.uptime_seconds) : "—"}</small></div></div>
     </div>
