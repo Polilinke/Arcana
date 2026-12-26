@@ -21,15 +21,25 @@ def embedding_status() -> dict[str, Any]:
     requested = os.getenv("ARCANA_EMBEDDING_MODEL", "sentence-transformers/all-MiniLM-L6-v2")
     try:
         from sentence_transformers import SentenceTransformer  # noqa: F401
-        installed = True
+        package_available = True
     except Exception:
-        installed = False
+        package_available = False
+    cached = os.path.isdir(requested)
+    if package_available and not cached:
+        try:
+            from huggingface_hub import try_to_load_from_cache
+            cached = bool(try_to_load_from_cache(requested, "config.json"))
+        except Exception:
+            cached = False
     return {
-        "available": installed,
+        "available": package_available and cached,
+        "package_available": package_available,
+        "model_cached": cached,
         "enabled": _model is not None,
         "model": _model_name or requested,
         "mode": "local-only",
-        "message": "Install sentence-transformers and place the model in the local Hugging Face cache to enable semantic search." if not installed else "Model loads only from the local cache; no automatic download is performed."
+        "message": ("Local embedding model is ready." if package_available and cached else
+                    "Install sentence-transformers and cache the model locally; Arcana will not download it automatically.")
     }
 
 
