@@ -36,6 +36,20 @@ def understand(text: str) -> Intent | None:
     if value in {"check bluetooth", "bluetooth status", "is bluetooth available"}:
         return Intent("status", {"target": "bluetooth"}, "Check Bluetooth adapter status.")
 
+    radio_match=re.fullmatch(r"(?:turn|switch|enable|disable) (wi-?fi|bluetooth) (on|off)",value)
+    if radio_match:
+        radio="wifi" if radio_match.group(1) in {"wifi","wi-fi"} else "bluetooth"
+        enabled=radio_match.group(2)=="on"
+        return Intent("system_action",{"action":"set_"+radio+"_enabled","enabled":enabled},
+                      ("Enable " if enabled else "Disable ")+radio.upper()+" radio?")
+
+    radio_match=re.fullmatch(r"(enable|disable) (wi-?fi|bluetooth)",value)
+    if radio_match:
+        radio="wifi" if radio_match.group(2) in {"wifi","wi-fi"} else "bluetooth"
+        enabled=radio_match.group(1)=="enable"
+        return Intent("system_action",{"action":"set_"+radio+"_enabled","enabled":enabled},
+                      ("Enable " if enabled else "Disable ")+radio.upper()+" radio?")
+
     match = re.fullmatch(r"(?:set )?(?:the )?(?:volume|sound)(?: to)? (\d{1,3})\s*%?", value)
     if match:
         percent = int(match.group(1))
