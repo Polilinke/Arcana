@@ -140,9 +140,10 @@ class TaskManager:
     def complete_manual_step(self, task_id: str, position: int) -> dict[str, Any] | None:
         with self.lock:
             row = self.store.connection.execute(
-                "SELECT tool,status FROM task_steps WHERE task_id=? AND position=?", (task_id, position)
+                "SELECT s.tool,s.status,r.status AS task_status FROM task_steps s JOIN task_runs r ON r.id=s.task_id WHERE s.task_id=? AND s.position=?",
+                (task_id, position),
             ).fetchone()
-            if row is None or row["tool"] != "task.manual_step" or row["status"] in {"completed", "cancelled"}:
+            if row is None or row["tool"] != "task.manual_step" or row["status"] != "needs_input" or row["task_status"] == "cancelled":
                 return None
             self.store.connection.execute(
                 "UPDATE task_steps SET status='completed',result_json=?,updated_at=CURRENT_TIMESTAMP WHERE task_id=? AND position=?",
@@ -251,7 +252,7 @@ def execute_task(manager: TaskManager, task_id: str, store: Any, windows: Any, a
         current = manager.get(task_id)
         if current is None or current["status"] == "cancelled":
             return manager.get(task_id) or task
-        if step["status"] == "completed":
+        if step["status"] in {"completed", "needs_input"}:
             previous = step.get("result")
             if isinstance(previous, list):
                 for item in previous:
@@ -308,7 +309,8 @@ def execute_task(manager: TaskManager, task_id: str, store: Any, windows: Any, a
                 result = {"requires_user": True, "instruction": args["instruction"]}
             else:
                 raise TaskError("Tool is not registered.")
-            manager.step_state(task_id, position, "completed", result=result)
+            waiting = isinstance(result, dict) and (result.get("requires_user") or result.get("requires_confirmation"))
+            manager.step_state(task_id, position, "needs_input" if waiting else "completed", result=result)
             if isinstance(result, list):
                 for item in result:
                     if isinstance(item, dict) and isinstance(item.get("path"), str): discovered_paths.add(item["path"])
