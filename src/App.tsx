@@ -1097,7 +1097,7 @@ export default function App() {
 
           <h2 className="group-title">Intelligence & API usage</h2>
           <div className="settings-card appearance-card">
-            <div><strong>Cloud reasoning policy</strong><p>Local commands are handled on this computer. Cloud reasoning is reserved for requests that need flexible understanding or complex planning.</p></div>
+            <div><strong>Cloud policy for task planning</strong><p>These preferences define how the upcoming AI task planner should use cloud reasoning. Current recognised Windows commands already run locally; ordinary AI chat still uses your configured provider.</p></div>
             <select value={settings.cloud_ai_policy} onChange={event => { const next = { ...settings, cloud_ai_policy: event.target.value as Settings["cloud_ai_policy"] }; setSettings(next); void saveSettings(next); }} aria-label="Cloud reasoning policy">
               <option value="disabled">Disabled for tool execution</option>
               <option value="selective">Selective (recommended)</option>
@@ -1105,11 +1105,11 @@ export default function App() {
             </select>
           </div>
           <div className="settings-card appearance-card">
-            <div><strong>Use local memories when planning</strong><p>Relevant saved memories can inform task planning without sending a separate request to Gemini or Groq.</p></div>
+            <div><strong>Include local memories in task planning</strong><p>When the multi-step planner is enabled, it will retrieve relevant saved memories locally without a separate Gemini or Groq request.</p></div>
             <button className={`switch ${settings.local_memory_planning ? "on" : ""}`} onClick={() => { const next = { ...settings, local_memory_planning: !settings.local_memory_planning }; setSettings(next); void saveSettings(next); }} aria-label="Toggle local memory planning"><span/></button>
           </div>
           <div className="settings-card appearance-card">
-            <div><strong>Automatic Groq fallback</strong><p>When disabled, Arcana will not contact Groq automatically if Gemini fails.</p></div>
+            <div><strong>Automatic Groq fallback</strong><p>When disabled, Arcana will not contact Groq automatically if Gemini fails. This also applies to ordinary AI chat.</p></div>
             <button className={`switch ${settings.fallback_enabled ? "on" : ""}`} onClick={() => { const next = { ...settings, fallback_enabled: !settings.fallback_enabled }; setSettings(next); void saveSettings(next); }} aria-label="Toggle Groq fallback"><span/></button>
           </div>
 
