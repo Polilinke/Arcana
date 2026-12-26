@@ -128,7 +128,7 @@ export default function TasksPanel() {
                 {step.result && !step.result.summary && !step.result.content && <pre>{JSON.stringify(step.result, null, 2)}</pre>}
                 {isConfirmation && <button className="primary-button" disabled={busy}
                   onClick={() => void confirm(selected.id, proposal)}><ShieldCheck size={14}/> Confirm Windows action</button>}
-                {selected.status !== "cancelled" && step.result?.requires_user && step.status !== "completed" && <button className="secondary-button"
+                {selected.status !== "cancelled" && step.tool === "task.manual_step" && step.result?.requires_user && step.status !== "completed" && <button className="secondary-button"
                   onClick={async () => {
                     setBusy(true);
                     try {
