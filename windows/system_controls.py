@@ -194,7 +194,10 @@ def open_settings(page: str) -> str:
 def open_search_result(path_value: str) -> str:
     _windows_only()
     from windows.integration import _search_roots
-    candidate = Path(path_value).expanduser().resolve(strict=True)
+    try:
+        candidate = Path(path_value).expanduser().resolve(strict=True)
+    except OSError as exc:
+        raise ValueError("That file or folder no longer exists.") from exc
     allowed = False
     for root in _search_roots():
         try:
@@ -218,6 +221,12 @@ def controls_status() -> dict[str, Any]:
 
 
 def perform_action(action: str, payload: dict[str, Any]) -> str:
+    if action == "set_volume" and payload.get("percent") is None:
+        raise ValueError("A volume percentage is required.")
+    if action == "set_mute" and payload.get("muted") is None:
+        raise ValueError("A mute state is required.")
+    if action == "set_brightness" and payload.get("percent") is None:
+        raise ValueError("A brightness percentage is required.")
     actions = {
         "set_volume": lambda: set_volume(percent=payload.get("percent")),
         "set_mute": lambda: set_volume(muted=payload.get("muted")),
