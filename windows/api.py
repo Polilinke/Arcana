@@ -172,13 +172,21 @@ async def route_intelligence_intent(body: dict[str, Any]) -> dict[str, Any]:
         return {"matched": True, "type": "search", "summary": intent.summary, "items": items}
     if intent.kind == "launch_app":
         items = await asyncio.to_thread(integration.list_applications, intent.params["query"])
-        if not items:
-            return {"matched": True, "type": "message", "message": "I couldn't find that application in the Start Menu."}
-        exact = [item for item in items if item.get("name", "").casefold() == intent.params["query"].casefold()]
-        chosen = exact[0] if exact else items[0]
-        proposal = actions.propose("launch_app", {"app_id": chosen["id"]})
-        return {"matched": True, "type": "action", **proposal, "label": f"Open {chosen['name']}",
-                "description": f"Open the {chosen['name']} application?"}
+        if items:
+            exact = [item for item in items if item.get("name", "").casefold() == intent.params["query"].casefold()]
+            chosen = exact[0] if exact else items[0]
+            proposal = actions.propose("launch_app", {"app_id": chosen["id"]})
+            return {"matched": True, "type": "action", **proposal, "label": f"Open {chosen['name']}",
+                    "description": f"Open the {chosen['name']} application?"}
+        files = await asyncio.to_thread(integration.search_files, intent.params["query"], 5)
+        if files:
+            chosen_file = files[0]
+            proposal = actions.propose("open_path", {"path": chosen_file["path"]})
+            return {"matched": True, "type": "action", **proposal,
+                    "label": f"Open {chosen_file['name']}",
+                    "description": f"Open this {chosen_file['kind']}: {chosen_file['name']}?"}
+        return {"matched": True, "type": "message",
+                "message": "I couldn't find that application or a matching file in the searchable folders."}
     if intent.kind == "system_action":
         action = intent.params["action"]
         allowed = {"set_volume", "set_mute", "set_brightness"}
