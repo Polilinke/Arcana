@@ -53,7 +53,7 @@ def list_todos(status:str="all"):
 @router.post("/todos")
 def add_todo(body:TodoIn):
     ident=new_id(); now=now_iso()
-    db.write("INSERT INTO todos VALUES(?,?,?,?,?,?,?,?,?)",(ident,body.title.strip(),body.details,body.priority,body.due_at,"open",now,now))
+    db.write("INSERT INTO todos VALUES(?,?,?,?,?,?,?,?)",(ident,body.title.strip(),body.details,body.priority,body.due_at,"open",now,now))
     return db.one("SELECT * FROM todos WHERE id=?",(ident,))
 @router.patch("/todos/{ident}")
 def update_todo(ident:str,body:dict[str,Any]):
