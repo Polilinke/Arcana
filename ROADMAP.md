@@ -174,6 +174,6 @@ Status key: ✅ done · 🔨 in progress · ⏳ planned · 💭 idea
 - [x] Local recently-played history for YouTube and Audius
 - [x] Basic listening-history-based artist discovery and similar-track search
 - [ ] Personalised ranking and true cross-provider audio visualisation
-- [ ] Full dashboard drag-and-drop, user-created widgets and layout presets
+- [x] User-created text widgets and built-in widget visibility/title/order controls\n- [ ] Full drag-and-drop layout editing and richer data widgets
 - [x] Safe calculator, provider-backed translation and DuckDuckGo web search tools
 - [ ] End-to-end UI and Windows hardware verification
