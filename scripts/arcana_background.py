@@ -1,8 +1,12 @@
 """Optional headless Arcana scheduler. Install through the supplied user-level Task Scheduler script."""
 from __future__ import annotations
 import os
+import sys
 import time
 from pathlib import Path
+
+ROOT=Path(__file__).resolve().parents[1]
+sys.path.insert(0,str(ROOT))
 
 if os.name=="nt":
     appdata=Path(os.environ.get("APPDATA",str(Path.home()/"AppData/Roaming")))
