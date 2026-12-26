@@ -69,6 +69,7 @@ def semantic_search(library: Any, query: str, limit: int = 8) -> list[dict[str, 
             )
         """)
         library.db.execute("DELETE FROM knowledge_embeddings WHERE chunk_id NOT IN (SELECT id FROM knowledge_chunks)")
+        library.db.commit()
         rows = library.db.execute(
             """SELECT c.id,c.document_id,c.ordinal,c.content,c.source_ref,d.name,e.vector
                FROM knowledge_chunks c JOIN knowledge_documents d ON d.id=c.document_id
