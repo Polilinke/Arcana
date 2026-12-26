@@ -52,10 +52,10 @@ class ProductivityStore:
             self.db.execute('ALTER TABLE events ADD COLUMN google_event_id TEXT')
         self.db.execute('CREATE UNIQUE INDEX IF NOT EXISTS idx_events_google_id ON events(google_event_id) WHERE google_event_id IS NOT NULL')
         if 'recurrence' not in event_columns:
-            self.db.execute(\"ALTER TABLE events ADD COLUMN recurrence TEXT NOT NULL DEFAULT 'none'\")
+            self.db.execute("ALTER TABLE events ADD COLUMN recurrence TEXT NOT NULL DEFAULT 'none'")
         schedule_columns={row['name'] for row in self.db.execute('PRAGMA table_info(routine_schedules)')}
         if 'recurrence' not in schedule_columns:
-            self.db.execute(\"ALTER TABLE routine_schedules ADD COLUMN recurrence TEXT NOT NULL DEFAULT 'none'\")
+            self.db.execute("ALTER TABLE routine_schedules ADD COLUMN recurrence TEXT NOT NULL DEFAULT 'none'")
         for item in BUILTIN_PLUGINS:
             self.db.execute("INSERT OR IGNORE INTO plugins VALUES(?,?,?,?,?,?,?)",(item["id"],item["name"],item["category"],item["description"],int(item["enabled"]),item["provider"],"{}"))
         defaults=[("clock","clock","Local time",0),("calendar","calendar","Upcoming events",1),("todos","todos","My tasks",2),("reminders","reminders","Reminders",3),("notes","notes","Recent notes",4),("system","system","System status",5),("weather","weather","Local weather",6)]
