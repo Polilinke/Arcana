@@ -40,10 +40,12 @@ export default function AdvancedPanel() {
 
   async function refresh() {
     try {
+      const safe=async(path:string,fallback:any)=>{try{return await call(path);}catch{return fallback;}};
       const [s,g,f,r,t,p,i,d]=await Promise.all([
-        call("/knowledge/semantic/status"),call("/productivity/google/status"),
-        call("/knowledge/sources"),call("/productivity/routines"),
-        call("/productivity/triggers"),call("/productivity/plugins/external"),call("/productivity/insights"),call("/productivity/documents")
+        safe("/knowledge/semantic/status",{}),safe("/productivity/google/status",{}),
+        safe("/knowledge/sources",{items:[]}),safe("/productivity/routines",{items:[]}),
+        safe("/productivity/triggers",{items:[]}),safe("/productivity/plugins/external",{items:[]}),
+        safe("/productivity/insights",{}),safe("/productivity/documents",{items:[]})
       ]);
       setSemantic(s);setGoogle(g);setSources(f.items||[]);setRoutines(r.items||[]);
       setTriggers(t.items||[]);setPlugins(p.items||[]);setInsights(i);setDocuments(d.items||[]);
