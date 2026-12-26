@@ -43,7 +43,7 @@ jobs:
         run: npm run build
 
       - name: Run Python tests
-        run: python -m unittest discover -v
+        run: python -m pytest -q
 
       - name: Build Windows desktop app
         run: npm run tauri:build
