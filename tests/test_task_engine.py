@@ -119,3 +119,25 @@ def test_manual_steps_wait_for_user_completion():
         assert completed["steps"][0]["status"] == "completed"
     finally:
         store.close()
+
+
+def test_deterministic_planner_creates_confirmation_gated_app_launch():
+    plan = deterministic_plan("open app Notes")
+    assert plan[0]["tool"] == "windows.propose_launch_app_by_name"
+
+def test_deterministic_planner_marks_document_summarising_as_manual():
+    plan = deterministic_plan("find biology notes and summarise the PDF")
+    assert any(step["tool"] == "windows.search_files" for step in plan)
+    assert any(step["tool"] == "task.manual_step" for step in plan)
+
+def test_app_launch_by_name_only_creates_a_proposal():
+    store = make_store()
+    try:
+        manager = TaskManager(store)
+        plan = [{"tool": "windows.propose_launch_app_by_name", "title": "Launch Notes", "arguments": {"query": "Notes"}}]
+        task = manager.create("Open Notes", plan)
+        result = execute_task(manager, task["id"], store, FakeWindows(), FakeActions())
+        assert result["status"] == "needs_input"
+        assert result["steps"][0]["result"]["requires_confirmation"] is True
+    finally:
+        store.close()
