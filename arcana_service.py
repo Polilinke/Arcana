@@ -250,7 +250,7 @@ async def startup() -> None:
 
 
 async def shutdown() -> None:
-    global _knowledge_library, _knowledge_sources, music_library, store, assistant, voice_session
+    global _knowledge_library, _knowledge_sources, _knowledge_watcher_started, _brain_intelligence, _task_manager_instance, music_library, store, assistant, voice_session
     if voice_session is not None:
         voice_session.stop()
         voice_session = None
@@ -266,6 +266,9 @@ async def shutdown() -> None:
     if store is not None:
         store.close()
         store = None
+    _brain_intelligence = None
+    _task_manager_instance = None
+    _knowledge_watcher_started = False
     assistant = None
 
 
