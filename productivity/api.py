@@ -227,7 +227,7 @@ def reminders():
 @router.post("/reminders")
 def add_reminder(body:ReminderIn):
     _require_enabled("reminders.local")
-    ident=new_id(); db.write("INSERT INTO reminders VALUES(?,?,?,?,?,?)",(ident,body.title.strip(),body.due_at,body.details,"pending",now_iso()))
+    ident=new_id(); db.write("INSERT INTO reminders(id,title,due_at,details,status,created_at,notified_at) VALUES(?,?,?,?,?,?,NULL)",(ident,body.title.strip(),body.due_at,body.details,"pending",now_iso()))
     return db.one("SELECT * FROM reminders WHERE id=?",(ident,))
 @router.post("/reminders/{ident}/dismiss")
 def dismiss_reminder(ident:str):
@@ -465,7 +465,8 @@ def _trigger_condition(kind:str, config:dict[str,Any]) -> bool:
             if not target or len(target)>120: return False
             return any(proc.info.get("name","").casefold()==target for proc in psutil.process_iter(["name"]))
         if kind=="network_connected":
-            return any(item.isup for item in psutil.net_if_stats().values())
+            stats=psutil.net_if_stats()
+            return any(item.isup and name.casefold() not in {"lo","loopback"} for name,item in stats.items())
         if kind=="battery_below":
             battery=psutil.sensors_battery()
             threshold=max(5,min(95,int(config.get("percent",25))))
@@ -528,9 +529,34 @@ def delete_trigger(ident:str):
     db.write("DELETE FROM routine_triggers WHERE id=?",(ident,))
     return {"deleted":True}
 
-@router.on_event("startup")
-def start_productivity_scheduler():
+def _reminder_worker():
+    from windows.notifications import show_toast
+    while True:
+        try:
+            due=db.rows("SELECT * FROM reminders WHERE status='pending' AND notified_at IS NULL")
+            now=datetime.now(timezone.utc)
+            for item in due:
+                try:
+                    due_at=datetime.fromisoformat(item["due_at"].replace("Z","+00:00"))
+                    if due_at.tzinfo is None: due_at=due_at.replace(tzinfo=timezone.utc)
+                    if due_at>now: continue
+                    message=item.get("details") or "A reminder is due."
+                    show_toast("Arcana reminder: "+item["title"],message)
+                    db.write("UPDATE reminders SET notified_at=? WHERE id=? AND notified_at IS NULL",(now_iso(),item["id"]))
+                except Exception:
+                    continue
+        except Exception:
+            pass
+        time.sleep(15)
+
+def run_background_service():
+    """Run the same local scheduler and reminder delivery without opening the UI."""
     global _scheduler_started
     if not _scheduler_started:
         threading.Thread(target=_schedule_worker,name="arcana-productivity-scheduler",daemon=True).start()
+        threading.Thread(target=_reminder_worker,name="arcana-reminder-notifications",daemon=True).start()
         _scheduler_started=True
+
+@router.on_event("startup")
+def start_productivity_scheduler():
+    run_background_service()
