@@ -22,6 +22,7 @@ class ActionProposal(BaseModel):
     path: str | None = Field(default=None, max_length=1000)
     percent: int | None = Field(default=None, ge=0, le=100)
     muted: bool | None = None
+    enabled: bool | None = None
 
 
 class ClipboardPermission(BaseModel):
@@ -40,7 +41,8 @@ def _description(body: ActionProposal) -> str:
     if body.kind == "open_path":
         return "Open the selected file or folder?"
     labels = {"set_volume": "Change system volume", "set_mute": "Change mute state",
-              "set_brightness": "Change screen brightness", "open_wifi_settings": "Open Wi-Fi settings",
+              "set_brightness": "Change screen brightness", "set_wifi_enabled": "Change Wi-Fi radio state",
+              "set_bluetooth_enabled": "Change Bluetooth radio state", "open_wifi_settings": "Open Wi-Fi settings",
               "open_bluetooth_settings": "Open Bluetooth settings",
               "open_notification_settings": "Open notification settings",
               "open_battery_settings": "Open battery settings"}
@@ -95,7 +97,7 @@ async def propose_windows_action(body: ActionProposal) -> dict[str, Any]:
             raise HTTPException(status_code=422, detail="A file or folder path is required.")
         payload["path"] = body.path
     else:
-        allowed = {"set_volume", "set_mute", "set_brightness", "open_wifi_settings",
+        allowed = {"set_volume", "set_mute", "set_brightness", "set_wifi_enabled", "set_bluetooth_enabled", "open_wifi_settings",
                    "open_bluetooth_settings", "open_notification_settings", "open_battery_settings"}
         if body.action not in allowed:
             raise HTTPException(status_code=422, detail="Unsupported Windows control.")
@@ -104,6 +106,10 @@ async def propose_windows_action(body: ActionProposal) -> dict[str, Any]:
             payload["percent"] = body.percent
         if body.muted is not None:
             payload["muted"] = body.muted
+        if body.enabled is not None:
+            payload["enabled"] = body.enabled
+        if body.action in {"set_wifi_enabled","set_bluetooth_enabled"} and body.enabled is None:
+            raise HTTPException(status_code=422,detail="A radio enabled state is required.")
     proposal = actions.propose(body.kind, payload)
     return {**proposal, "description": _description(body)}
 
