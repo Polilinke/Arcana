@@ -47,7 +47,9 @@ DEFAULT_SETTINGS: dict[str, Any] = {
     "voice_volume": 100,
     "auto_memory": True,
     "primary_provider": "gemini",
-    "fallback_enabled": True,
+    "fallback_enabled": False,
+    "cloud_ai_policy": "selective",
+    "local_memory_planning": True,
     "gemini_model": "gemini-3.5-flash-lite",
     "groq_model": "llama-3.3-70b-versatile",
     "schema_version": 2,
@@ -124,6 +126,8 @@ class SettingsRequest(BaseModel):
     auto_memory: bool | None = None
     primary_provider: Literal["gemini", "groq"] | None = None
     fallback_enabled: bool | None = None
+    cloud_ai_policy: Literal["disabled", "selective", "always"] | None = None
+    local_memory_planning: bool | None = None
     gemini_model: str | None = Field(default=None, min_length=1, max_length=100)
     groq_model: str | None = Field(default=None, min_length=1, max_length=100)
     theme_preset: ThemePreset | None = None
@@ -802,6 +806,16 @@ async def delete_memory(memory_id: int) -> dict[str, bool]:
 @app.get("/settings")
 async def get_settings() -> dict[str, Any]:
     return dict(settings)
+
+@app.get("/intelligence/policy")
+async def intelligence_policy() -> dict[str, Any]:
+    """Expose local/cloud routing policy without exposing provider credentials."""
+    return {
+        "cloud_ai_policy": settings.get("cloud_ai_policy", "selective"),
+        "fallback_enabled": bool(settings.get("fallback_enabled", False)),
+        "local_memory_planning": bool(settings.get("local_memory_planning", True)),
+        "local_first": True,
+    }
 
 
 @app.post("/settings")
