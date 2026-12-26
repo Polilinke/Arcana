@@ -1,0 +1,86 @@
+from memory.store import MemoryStore
+from intelligence.task_engine import (
+    TaskError, TaskManager, deterministic_plan, execute_task, validate_plan,
+)
+
+
+class FakeWindows:
+    def system_status(self):
+        return {"battery": {"percent": 80}}
+
+    def search_files(self, query, limit):
+        return [{"name": "biology.pdf", "path": "C:/Users/test/biology.pdf", "kind": "file"}][:limit]
+
+    def list_applications(self, query):
+        return [{"id": "a" * 32, "name": "Notes"}]
+
+
+class FakeActions:
+    def propose(self, kind, payload):
+        return {"id": "token123", "expires_in": "90"}
+
+
+def make_store():
+    return MemoryStore(":memory:")
+
+
+def test_plan_validation_rejects_unknown_tools_and_bad_arguments():
+    import pytest
+    with pytest.raises(TaskError):
+        validate_plan([{"tool": "shell.execute", "title": "Run command", "arguments": {"command": "whoami"}}])
+    with pytest.raises(TaskError):
+        validate_plan([{"tool": "windows.search_files", "title": "Search", "arguments": {"path": "C:/secret"}}])
+
+
+def test_task_plan_is_persisted_and_can_be_retrieved():
+    store = make_store()
+    try:
+        manager = TaskManager(store)
+        task = manager.create("Find my biology notes", deterministic_plan("Find my biology notes"))
+        restored = manager.get(task["id"])
+        assert restored["status"] == "planned"
+        assert restored["task"] == "Find my biology notes"
+        assert restored["steps"][0]["tool"] == "windows.search_files"
+    finally:
+        store.close()
+
+
+def test_executor_runs_only_registered_read_only_tools():
+    store = make_store()
+    try:
+        manager = TaskManager(store)
+        plan = [{"tool": "windows.search_files", "title": "Find biology notes", "arguments": {"query": "biology"}}]
+        task = manager.create("Find biology notes", plan)
+        result = execute_task(manager, task["id"], store, FakeWindows(), FakeActions())
+        assert result["status"] == "completed"
+        assert result["steps"][0]["status"] == "completed"
+        assert result["steps"][0]["result"][0]["name"] == "biology.pdf"
+    finally:
+        store.close()
+
+
+def test_windows_changes_create_confirmation_instead_of_running():
+    store = make_store()
+    try:
+        manager = TaskManager(store)
+        plan = [{"tool": "windows.propose_open_path", "title": "Open the selected file", "arguments": {"path": "C:/Users/test/biology.pdf"}}]
+        task = manager.create("Open biology notes", plan)
+        result = execute_task(manager, task["id"], store, FakeWindows(), FakeActions())
+        assert result["status"] == "completed"
+        assert result["steps"][0]["result"]["id"] == "token123"
+        assert result["steps"][0]["result"]["requires_confirmation"] is True
+    finally:
+        store.close()
+
+
+def test_cancelled_task_does_not_execute_pending_steps():
+    store = make_store()
+    try:
+        manager = TaskManager(store)
+        task = manager.create("Check battery", [{"tool": "windows.system_status", "title": "Check battery", "arguments": {}}])
+        assert manager.cancel(task["id"]) is True
+        result = execute_task(manager, task["id"], store, FakeWindows(), FakeActions())
+        assert result["status"] == "cancelled"
+        assert result["steps"][0]["status"] == "cancelled"
+    finally:
+        store.close()
