@@ -275,6 +275,7 @@ class _SearchParser(HTMLParser):
 
 @router.post("/translate")
 def translate_text(body:TranslationIn):
+    _require_enabled("translation.ai")
     from arcana_service import assistant
     if assistant is None: raise HTTPException(503,"AI provider is not ready.")
     prompt=("Translate the text below into "+body.target_language+". Preserve meaning, tone and formatting. "
@@ -286,6 +287,7 @@ def translate_text(body:TranslationIn):
 
 @router.post("/search/summarise")
 def summarise_search(body:SearchSummaryIn):
+    _require_enabled("web.search")
     from arcana_service import assistant
     if assistant is None: raise HTTPException(503,"AI provider is not ready.")
     snippets=json.dumps(body.items,ensure_ascii=False)[:12000]
@@ -299,6 +301,7 @@ def summarise_search(body:SearchSummaryIn):
 
 @router.get("/search")
 def web_search(query:str=Query(min_length=2,max_length=180)):
+    _require_enabled("web.search")
     url="https://html.duckduckgo.com/html/?"+urllib.parse.urlencode({"q":query})
     request=urllib.request.Request(url,headers={"User-Agent":"ArcanaDesktop/2.0 (search)"})
     try:
