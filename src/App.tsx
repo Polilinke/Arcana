@@ -75,6 +75,7 @@ export default function App() {
   const [status, setStatus] = useState("Connecting…");
   const [busy, setBusy] = useState(false);
   const [listening, setListening] = useState(false);
+  const [voiceSessionActive, setVoiceSessionActive] = useState(false);
   // Microphone loudness and Arcana's speaking state feed the HUD without re-rendering the app.
   const micLevel = useRef(0);
   const speakingRef = useRef(false);
@@ -273,6 +274,54 @@ export default function App() {
     })();
     return () => unlisten?.();
   }, []);
+
+  // Voice session events arrive from the local Vosk wake-word listener. Poll only while opted in.
+  useEffect(() => {
+    if (!voiceSessionActive) return;
+    let stopped = false;
+    const poll = async () => {
+      if (stopped || busy || conversationId === null) return;
+      try {
+        const response = await fetch(`${API}/voice/session/events`, { cache: "no-store" });
+        if (!response.ok) return;
+        const data = await response.json();
+        for (const event of data.events || []) {
+          if (stopped) return;
+          if (event.type === "wake") setStatus("Arcana heard you. Go ahead.");
+          else if (event.type === "ready") setStatus("Wake word active — say “Arcana” to begin.");
+          else if (event.type === "starting") setStatus("Loading offline voice recognition…");
+          else if (event.type === "session_end") setStatus("Voice session paused. Say “Arcana” to resume.");
+          else if (event.type === "interrupted") setStatus("Speech interrupted.");
+          else if (event.type === "stopped") { setVoiceSessionActive(false); setStatus("Wake word disabled."); }
+          else if (event.type === "error") { setStatus(event.text || "Voice session error."); setVoiceSessionActive(false); }
+          else if (event.type === "transcript" && event.text) {
+            setMessages(current => [...current, { role: "you", text: event.text }]);
+            await runTurn({ text: event.text, conversation_id: conversationId });
+          }
+        }
+      } catch { /* the local service may be restarting */ }
+    };
+    void poll();
+    const timer = window.setInterval(() => { void poll(); }, 450);
+    return () => { stopped = true; window.clearInterval(timer); };
+  }, [voiceSessionActive, busy, conversationId]);
+
+  async function toggleVoiceSession() {
+    try {
+      if (voiceSessionActive) {
+        await readJson(await fetch(`${API}/voice/session/stop`, { method: "POST" }));
+        setVoiceSessionActive(false);
+        setStatus("Wake word disabled.");
+      } else {
+        const data = await readJson(await fetch(`${API}/voice/session/start`, { method: "POST" }));
+        setVoiceSessionActive(true);
+        setStatus(data.status?.error || "Starting offline wake-word listener…");
+      }
+    } catch (error) {
+      setVoiceSessionActive(false);
+      setStatus(errorText(error));
+    }
+  }
 
   async function send() {
     const value = draft.trim();
@@ -966,6 +1015,10 @@ export default function App() {
           <div className="settings-card voice-toggle">
             <div><strong>Spoken AI replies</strong><p>Read Arcana's replies aloud using your selected Windows voice. No extra Gemini speech request.</p></div>
             <button className={`switch ${settings.voice_enabled ? "on" : ""}`} onClick={() => { const next = { ...settings, voice_enabled: !settings.voice_enabled }; setSettings(next); void saveSettings(next); }} aria-label="Toggle spoken replies"><span/></button>
+          </div>
+          <div className="settings-card voice-toggle">
+            <div><strong>Wake word & continuous conversation</strong><p>When enabled, Arcana listens locally for “Arcana” using Vosk. After activation, it handles multiple spoken turns and pauses after 30 seconds of silence. The microphone stays active until you switch this off.</p></div>
+            <button className={`switch ${voiceSessionActive ? "on" : ""}`} onClick={() => void toggleVoiceSession()} aria-label="Toggle wake word listening"><span/></button>
           </div>
           <div className="settings-card voice-toggle">
             <div><strong>Microphone input</strong><p>Use your microphone to dictate a message. Recognition uses the selected language when supported.</p></div>

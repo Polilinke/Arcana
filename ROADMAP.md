@@ -50,3 +50,15 @@ Status key: ✅ done · 🔨 in progress · ⏳ planned · 💭 idea
 - [ ] Embedding-based semantic retrieval (current search is local lexical ranking)
 - [ ] OCR for scanned PDFs
 - [ ] End-to-end Windows installer and live-provider verification
+
+
+## Phase 2 — The Voice
+
+- [x] Opt-in local wake-word listener ("Arcana") using Vosk
+- [x] Continuous phrase capture with voice-activity / silence detection
+- [x] Multi-turn voice session that pauses after 30 seconds of silence
+- [x] Voice interruption commands ("stop", "stop speaking", "cancel speech")
+- [x] Explicit start/stop control and local-only recognition
+- [ ] Echo cancellation and microphone feedback suppression
+- [ ] Wake-word accuracy tuning across accents and noisy rooms
+- [ ] End-to-end microphone testing on supported Windows hardware

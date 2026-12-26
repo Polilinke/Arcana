@@ -26,6 +26,7 @@ import traceback
 from fastapi.responses import JSONResponse
 from fastapi import Request
 from providers.speech_output import SpeechOutput, choose_voice
+from providers.voice_session import VoiceSession
 from providers.voice_diagnostics import run_diagnostics
 
 ROOT = Path(__file__).resolve().parent
@@ -61,6 +62,7 @@ music = None
 music_library = None
 chat_lock = threading.Lock()
 voice_state = VoiceState()
+voice_session: VoiceSession | None = None
 
 @asynccontextmanager
 async def lifespan(_app: FastAPI):
@@ -231,7 +233,10 @@ async def startup() -> None:
 
 
 async def shutdown() -> None:
-    global _knowledge_library, music_library, store, assistant
+    global _knowledge_library, music_library, store, assistant, voice_session
+    if voice_session is not None:
+        voice_session.stop()
+        voice_session = None
     if _knowledge_library is not None:
         _knowledge_library.close()
         _knowledge_library = None
@@ -615,6 +620,34 @@ async def listen() -> dict[str, str]:
 @app.get("/voice/state")
 async def get_voice_state() -> dict[str, object]:
     return voice_state.snapshot()
+
+@app.post("/voice/session/start")
+async def start_voice_session() -> dict[str, Any]:
+    """Start the opt-in local wake-word listener."""
+    global voice_session
+    if voice_session is None or not voice_session.status()["running"]:
+        voice_session = VoiceSession(voice_state, on_interrupt=(speech.stop if speech is not None else None))
+        voice_session.start()
+    return {"started": True, "status": voice_session.status()}
+
+
+@app.post("/voice/session/stop")
+async def stop_voice_session() -> dict[str, bool]:
+    global voice_session
+    if voice_session is not None:
+        voice_session.stop()
+        voice_session = None
+    return {"stopped": True}
+
+
+@app.get("/voice/session/status")
+async def voice_session_status() -> dict[str, Any]:
+    return voice_session.status() if voice_session is not None else {"running": False, "active": False, "error": ""}
+
+
+@app.get("/voice/session/events")
+async def voice_session_events() -> dict[str, Any]:
+    return {"events": voice_session.drain_events() if voice_session is not None else []}
 
 
 @app.post("/speak")
