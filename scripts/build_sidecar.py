@@ -50,6 +50,8 @@ def main() -> int:
         "--collect-all", "pypdf",
         "--collect-all", "multipart",
         "--collect-all", "tzdata",
+        "--collect-all", "pycaw",
+        "--collect-all", "comtypes",
         "--hidden-import", "uvicorn.logging",
         "--hidden-import", "uvicorn.loops.auto",
         "--hidden-import", "uvicorn.protocols.http.auto",
