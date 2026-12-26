@@ -36,6 +36,9 @@ jobs:
       - name: Install Python sidecar dependencies
         run: python -m pip install -r requirements-tauri.txt
 
+      - name: Install test dependencies
+        run: python -m pip install pytest
+
       - name: Build and type-check frontend
         run: npm run build
 
