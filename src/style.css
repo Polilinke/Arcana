@@ -511,3 +511,11 @@ select:focus,input:focus,textarea:focus{outline:none;border-color:var(--accent-b
   .integration-row > div { width:100%; }
   .integration-actions { flex-direction:column; }
 }
+
+.integration-control-card{display:flex;flex-direction:column;gap:13px;min-width:0}
+.integration-control-card>div:first-child{min-width:0}
+.integration-control-card>div:first-child p{overflow-wrap:anywhere}
+.integration-control-card small{color:var(--text-muted);font-size:10px;line-height:1.5}
+.integration-range{display:flex;flex-direction:column;gap:8px;color:var(--text-muted);font-size:11px}
+.integration-range input{width:100%;accent-color:var(--accent);cursor:pointer}
+.integration-control-card .integration-actions{display:flex;flex-wrap:wrap;gap:8px}
