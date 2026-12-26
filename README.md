@@ -264,3 +264,14 @@ This is an initial deterministic action layer, not unrestricted autonomous compu
 ### Phase 4 defaults and API usage
 
 Arcana now defaults to **selective cloud reasoning**, **Groq automatic fallback off**, and **local memory enabled for future task planning**. Existing settings are migrated to these defaults when the Phase 4 policy is first introduced. The Settings page exposes these preferences. These preferences do not change ordinary chat: normal AI conversations still use the configured primary provider. The current Windows intent grammar and system controls run locally and do not make a Gemini/Groq request. The local task-planning preparation endpoint now retrieves task-relevant saved memories, prior conversation excerpts and summaries from SQLite, ranks them, filters expired memories, and applies strict context limits. This retrieval is local-only and makes no Gemini/Groq request. The endpoint prepares context for a planner; AI-generated multi-step plans and execution are still future work.
+
+
+## Phase 5 — Task planning and execution
+
+The **Tasks** workspace turns a goal into a persisted plan. Plans use a strict tool registry: model output is treated as untrusted data, validated against exact tool names and argument schemas, and never interpreted as code. The planner uses local deterministic planning when cloud reasoning is disabled or unavailable. With the cloud policy set to **Selective**, Gemini/Groq planning is attempted only for requests that appear multi-step; **Always** requests cloud planning for every task. Any invalid or failed model plan falls back to the local planner.
+
+Relevant saved memories, prior conversation excerpts and summaries are retrieved locally when the memory-planning setting is enabled. The bounded context is supplied to the planner; it is not itself a permission to perform an action.
+
+Task plans and step results are saved in the existing local SQLite database and can be revisited, run, resumed after a failed step, or cancelled. Read-only registered tools can run automatically. Opening a file or launching an application only creates an expiring Windows confirmation proposal; the user must explicitly confirm it. There is no shell, PowerShell, arbitrary script, or free-form command tool.
+
+Current tool coverage includes Windows status, filename search, Start Menu application discovery and local memory/conversation recall. Document-content summarisation, writing/saving files, web actions, messaging, and other unsupported operations are surfaced as manual steps rather than falsely reported as completed. Full undo is not possible for actions that Windows does not expose a reversible API for.
