@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import math
 import os
+import json
 import sqlite3
 import threading
 from typing import Any
@@ -60,27 +61,51 @@ def semantic_search(library: Any, query: str, limit: int = 8) -> list[dict[str, 
         return []
     model = _load_model()
     with library._lock:
+        library.db.execute("""
+            CREATE TABLE IF NOT EXISTS knowledge_embeddings(
+                chunk_id INTEGER NOT NULL,model_name TEXT NOT NULL,vector TEXT NOT NULL,
+                created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                PRIMARY KEY(chunk_id,model_name)
+            )
+        """)
+        library.db.execute("DELETE FROM knowledge_embeddings WHERE chunk_id NOT IN (SELECT id FROM knowledge_chunks)")
         rows = library.db.execute(
-            """SELECT c.id,c.document_id,c.ordinal,c.content,c.source_ref,d.name
+            """SELECT c.id,c.document_id,c.ordinal,c.content,c.source_ref,d.name,e.vector
                FROM knowledge_chunks c JOIN knowledge_documents d ON d.id=c.document_id
-               ORDER BY c.document_id,c.ordinal"""
+               LEFT JOIN knowledge_embeddings e ON e.chunk_id=c.id AND e.model_name=?
+               ORDER BY c.document_id,c.ordinal LIMIT 3000""", (_model_name,)
         ).fetchall()
-    if not rows:
-        return []
-    texts = [str(row["content"])[:5000] for row in rows]
-    vectors = model.encode([query, *texts], normalize_embeddings=True, convert_to_numpy=True, show_progress_bar=False)
-    query_vector = vectors[0].tolist()
-    ranked = sorted(
-        ((_cosine(query_vector, vectors[index + 1].tolist()), row) for index, row in enumerate(rows)),
-        key=lambda pair: pair[0], reverse=True
-    )
+    missing=[row for row in rows if not row["vector"]]
+    for offset in range(0,len(missing),32):
+        batch=missing[offset:offset+32]
+        vectors=model.encode([str(row["content"])[:5000] for row in batch],
+                             normalize_embeddings=True,convert_to_numpy=True,show_progress_bar=False)
+        with library._lock:
+            library.db.executemany(
+                "INSERT OR REPLACE INTO knowledge_embeddings(chunk_id,model_name,vector) VALUES(?,?,?)",
+                [(int(row["id"]),_model_name,json.dumps(vector.tolist())) for row,vector in zip(batch,vectors)]
+            )
+            library.db.commit()
+    query_vector=model.encode([query],normalize_embeddings=True,convert_to_numpy=True,show_progress_bar=False)[0].tolist()
+    ranked=[]
+    for row in rows:
+        vector_text=row["vector"]
+        if not vector_text:
+            with library._lock:
+                cached=library.db.execute("SELECT vector FROM knowledge_embeddings WHERE chunk_id=? AND model_name=?",(row["id"],_model_name)).fetchone()
+            vector_text=cached["vector"] if cached else None
+        if not vector_text:
+            continue
+        score=_cosine(query_vector,json.loads(vector_text))
+        ranked.append((score,row))
+    ranked.sort(key=lambda pair:pair[0],reverse=True)
     return [{
-        "kind": "document", "document_id": int(row["document_id"]),
-        "document": row["name"], "chunk_id": int(row["id"]),
-        "ordinal": int(row["ordinal"]), "source_ref": row["source_ref"],
-        "score": round(float(score), 5), "text": row["content"],
-        "citation": f'{row["name"]} — {row["source_ref"] or "passage " + str(row["ordinal"] + 1)}'
-    } for score, row in ranked[:max(1, min(int(limit), 12))] if score > 0.12]
+        "kind":"document","document_id":int(row["document_id"]),
+        "document":row["name"],"chunk_id":int(row["id"]),
+        "ordinal":int(row["ordinal"]),"source_ref":row["source_ref"],
+        "score":round(float(score),5),"text":row["content"],
+        "citation":f'{row["name"]} — {row["source_ref"] or "passage " + str(row["ordinal"] + 1)}'
+    } for score,row in ranked[:max(1,min(int(limit),12))] if score>0.12]
 
 
 def grounded_answer(library: Any, query: str, provider: Any, limit: int = 8) -> dict[str, Any]:
