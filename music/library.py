@@ -62,6 +62,12 @@ class MusicLibrary:
                     created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
                     UNIQUE(source, track_id)
                 );
+                CREATE TABLE IF NOT EXISTS recent_plays (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    source TEXT NOT NULL, track_id TEXT NOT NULL,
+                    title TEXT NOT NULL, artist TEXT NOT NULL, thumbnail TEXT NOT NULL DEFAULT '',
+                    played_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+                );
                 CREATE TABLE IF NOT EXISTS playlists (
                     id INTEGER PRIMARY KEY AUTOINCREMENT,
                     name TEXT NOT NULL UNIQUE,
@@ -113,6 +119,29 @@ class MusicLibrary:
         with self._lock:
             return self._connection.execute(
                 "SELECT 1 FROM saved_tracks WHERE source=? AND track_id=?", (source, track_id)).fetchone() is not None
+
+
+    def record_play(self, track: dict[str, Any]) -> None:
+        t = clean_track(track)
+        with self._lock:
+            self._connection.execute(
+                "INSERT INTO recent_plays(source,track_id,title,artist,thumbnail) VALUES(?,?,?,?,?)",
+                (t["source"], t["track_id"], t["title"], t["artist"], t["thumbnail"]),
+            )
+            self._connection.execute(
+                """DELETE FROM recent_plays WHERE id NOT IN
+                   (SELECT id FROM recent_plays ORDER BY id DESC LIMIT 100)"""
+            )
+            self._connection.commit()
+
+    def recent_plays(self) -> list[dict[str, Any]]:
+        with self._lock:
+            rows = self._connection.execute(
+                "SELECT * FROM recent_plays ORDER BY id DESC LIMIT 100"
+            ).fetchall()
+        return [{"id": row["track_id"], "source": row["source"], "title": row["title"],
+                 "artist": row["artist"], "thumbnail": row["thumbnail"],
+                 "played_at": row["played_at"]} for row in rows]
 
     def playlists(self) -> list[dict[str, Any]]:
         with self._lock:
