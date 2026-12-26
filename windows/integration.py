@@ -306,6 +306,10 @@ class IntegrationActions:
             self._pending.pop(next(iter(self._pending)))
         return {"id": token, "expires_in": str(TOKEN_TTL)}
 
+    def cancel(self, token: str) -> bool:
+        """Discard a pending proposal without executing it."""
+        return self._pending.pop(token, None) is not None
+
     def confirm(self, token: str) -> str:
         item = self._pending.pop(token, None)
         if item is None or time.monotonic() - item.created > TOKEN_TTL:
