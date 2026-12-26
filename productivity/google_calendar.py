@@ -72,7 +72,6 @@ class GoogleCalendar:
         return response.json() if response.content else {}
 
     def sync(self)->dict[str,Any]:
-        self.store._require_enabled_google = True
         now=datetime.now(timezone.utc).isoformat().replace("+00:00","Z")
         remote=self._request("GET","https://www.googleapis.com/calendar/v3/calendars/primary/events",
             params={"timeMin":now,"maxResults":250,"singleEvents":"true","orderBy":"startTime"})
