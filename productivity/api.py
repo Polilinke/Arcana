@@ -27,7 +27,9 @@ class RoutineIn(BaseModel):
 class TranslationIn(BaseModel):
     text:str=Field(min_length=1,max_length=4000)
     target_language:str=Field(min_length=2,max_length=60)
-class ScheduleIn(BaseModel):\n    run_at:str=Field(min_length=10,max_length=64)\nclass WidgetIn(BaseModel):
+class ScheduleIn(BaseModel):
+    run_at:str=Field(min_length=10,max_length=64)
+class WidgetIn(BaseModel):
     id:str=Field(min_length=1,max_length=40); visible:bool; position:int=Field(ge=0,le=30); title:str=Field(min_length=1,max_length=80)
 
 @router.get("/overview")
