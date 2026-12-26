@@ -226,3 +226,107 @@ async def prepare_intelligence_plan(body: TaskPlanRequest) -> dict[str, Any]:
         )
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+
+class TaskCreateRequest(BaseModel):
+    task: str = Field(min_length=1, max_length=500)
+
+
+@router.post("/intelligence/tasks")
+async def create_intelligence_task(body: TaskCreateRequest) -> dict[str, Any]:
+    """Create a persisted task plan using bounded local context and optional cloud reasoning."""
+    from arcana_service import assistant, settings, store
+    from intelligence.task_engine import TaskManager, TaskError, ai_plan, deterministic_plan
+    from intelligence.memory_context import prepare_task_plan
+
+    if store is None:
+        raise HTTPException(status_code=503, detail="Arcana's local memory store is not ready.")
+    clean = " ".join(body.task.split())
+    memory_enabled = bool(settings.get("local_memory_planning", True))
+    context_bundle = await asyncio.to_thread(prepare_task_plan, clean, store, memory_enabled)
+    context = context_bundle.get("context", "")
+    policy = settings.get("cloud_ai_policy", "selective")
+    complex_task = any(word in clean.casefold() for word in (
+        " and ", " then ", " after ", " before ", "summarise", "summarize",
+        "organise", "organize", "compare", "multiple", "step", "workflow",
+    ))
+    use_cloud = policy == "always" or (policy == "selective" and complex_task)
+    planner = "local"
+    steps = None
+    if use_cloud and assistant is not None:
+        try:
+            steps = await asyncio.to_thread(ai_plan, clean, context, assistant)
+            planner = "cloud-validated"
+        except Exception:
+            # A failed or malformed model plan never blocks safe local planning.
+            steps = None
+    if steps is None:
+        steps = deterministic_plan(clean, context)
+    manager = TaskManager(store)
+    try:
+        task = manager.create(clean, steps, context)
+    except TaskError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    task["planner"] = planner
+    task["memory_context_items"] = context_bundle.get("item_count", 0)
+    return task
+
+
+@router.get("/intelligence/tasks")
+async def list_intelligence_tasks(limit: int = Query(default=30, ge=1, le=100)) -> dict[str, Any]:
+    from arcana_service import store
+    from intelligence.task_engine import TaskManager
+    if store is None:
+        raise HTTPException(status_code=503, detail="Arcana's local memory store is not ready.")
+    return {"items": await asyncio.to_thread(TaskManager(store).list, limit)}
+
+
+@router.get("/intelligence/tasks/{task_id}")
+async def get_intelligence_task(task_id: str) -> dict[str, Any]:
+    from arcana_service import store
+    from intelligence.task_engine import TaskManager
+    if store is None:
+        raise HTTPException(status_code=503, detail="Arcana's local memory store is not ready.")
+    task = await asyncio.to_thread(TaskManager(store).get, task_id)
+    if task is None:
+        raise HTTPException(status_code=404, detail="Task not found.")
+    return task
+
+
+@router.post("/intelligence/tasks/{task_id}/execute")
+async def execute_intelligence_task(task_id: str) -> dict[str, Any]:
+    from arcana_service import store
+    from intelligence.task_engine import TaskManager, TaskError, execute_task
+    if store is None:
+        raise HTTPException(status_code=503, detail="Arcana's local memory store is not ready.")
+    try:
+        return await asyncio.to_thread(execute_task, TaskManager(store), task_id, store, integration, actions)
+    except TaskError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+
+
+@router.post("/intelligence/tasks/{task_id}/cancel")
+async def cancel_intelligence_task(task_id: str) -> dict[str, bool]:
+    from arcana_service import store
+    from intelligence.task_engine import TaskManager
+    if store is None:
+        raise HTTPException(status_code=503, detail="Arcana's local memory store is not ready.")
+    return {"cancelled": await asyncio.to_thread(TaskManager(store).cancel, task_id)}
+
+
+@router.post("/intelligence/tasks/{task_id}/actions/{token}/confirm")
+async def confirm_intelligence_task_action(task_id: str, token: str) -> dict[str, Any]:
+    from arcana_service import store
+    from intelligence.task_engine import TaskManager
+    if store is None:
+        raise HTTPException(status_code=503, detail="Arcana's local memory store is not ready.")
+    task = await asyncio.to_thread(TaskManager(store).get, task_id)
+    if task is None:
+        raise HTTPException(status_code=404, detail="Task not found.")
+    try:
+        message = await asyncio.to_thread(actions.confirm, token)
+        return {"confirmed": True, "message": message}
+    except ValueError as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
+    except RuntimeError as exc:
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
