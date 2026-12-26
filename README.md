@@ -251,7 +251,7 @@ App launching, window changes, opening search results and hardware changes use f
 API: `GET /windows/system`, `GET /windows/apps`, `GET /windows/files?q=...`,
 `GET /windows/windows`, `GET /windows/controls/status`,
 `POST /windows/actions/propose`, `POST /windows/actions/{token}/confirm`, `POST /windows/actions/{token}/cancel`,
-`POST /windows/permissions/clipboard`, `GET/PUT /windows/clipboard`, and `GET /intelligence/policy`.
+`POST /windows/permissions/clipboard`, `GET/PUT /windows/clipboard`, `GET /intelligence/policy`, and `POST /intelligence/plan/prepare`.
 
 
 ## Phase 4 — Unified intelligence and action engine
@@ -263,4 +263,4 @@ This is an initial deterministic action layer, not unrestricted autonomous compu
 
 ### Phase 4 defaults and API usage
 
-Arcana now defaults to **selective cloud reasoning**, **Groq automatic fallback off**, and **local memory enabled for future task planning**. Existing settings are migrated to these defaults when the Phase 4 policy is first introduced. The Settings page exposes these preferences. These preferences do not change ordinary chat: normal AI conversations still use the configured primary provider. The current Windows intent grammar and system controls run locally and do not make a Gemini/Groq request. The cloud policy and memory-planning preference are configuration for the next planner milestone; AI-assisted tool selection and memory-aware multi-step planning are not yet implemented.
+Arcana now defaults to **selective cloud reasoning**, **Groq automatic fallback off**, and **local memory enabled for future task planning**. Existing settings are migrated to these defaults when the Phase 4 policy is first introduced. The Settings page exposes these preferences. These preferences do not change ordinary chat: normal AI conversations still use the configured primary provider. The current Windows intent grammar and system controls run locally and do not make a Gemini/Groq request. The local task-planning preparation endpoint now retrieves task-relevant saved memories, prior conversation excerpts and summaries from SQLite, ranks them, filters expired memories, and applies strict context limits. This retrieval is local-only and makes no Gemini/Groq request. The endpoint prepares context for a planner; AI-generated multi-step plans and execution are still future work.
