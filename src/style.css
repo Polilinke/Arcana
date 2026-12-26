@@ -587,3 +587,7 @@ select:focus,input:focus,textarea:focus{outline:none;border-color:var(--accent-b
 .productivity-page .primary-button,.productivity-page .secondary-button,.productivity-page .icon-button{transition:transform .14s ease,filter .18s ease,box-shadow .18s ease}.productivity-page .primary-button:hover,.productivity-page .secondary-button:hover{filter:brightness(1.08);box-shadow:0 5px 16px #00000016}
 @media(max-width:650px){.productivity-welcome{align-items:flex-start;flex-direction:column}.productivity-clock{text-align:left}.routine-step{grid-template-columns:1fr}.productivity-form-row{display:grid;grid-template-columns:1fr}.widget-config{flex-wrap:wrap}}
 @media(prefers-reduced-motion:reduce){.productivity-page,.productivity-page *{animation:none!important;transition:none!important;scroll-behavior:auto!important}}
+
+.productivity-schedule-picker{display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:10px 12px;margin:10px 0;border:1px solid var(--line);border-radius:12px;background:var(--surface);font-size:12px;color:var(--textMuted)}
+.productivity-schedule-picker input{border:1px solid var(--line);border-radius:9px;padding:8px;background:var(--bg);color:var(--text)}
+.study-timer{display:flex;align-items:center;gap:14px}.study-timer span{font-size:22px;font-variant-numeric:tabular-nums;color:var(--accent)}
