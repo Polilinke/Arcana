@@ -4,7 +4,7 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-from windows import integration
+from windows import integration, system_controls
 
 
 class WindowsIntegrationTests(unittest.TestCase):
@@ -58,6 +58,47 @@ class WindowsIntegrationTests(unittest.TestCase):
 
     def test_clipboard_permission_starts_disabled(self):
         self.assertFalse(integration.IntegrationActions().clipboard_enabled)
+
+    def test_folder_search_returns_openable_folder_results(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            (root / "biology-folder").mkdir()
+            with patch.object(integration, "_search_roots", return_value=[root]):
+                rows = integration.search_files("biology")
+            self.assertEqual(len(rows), 1)
+            self.assertEqual(rows[0]["kind"], "folder")
+
+    def test_system_action_uses_one_time_confirmation(self):
+        actions = integration.IntegrationActions()
+        with patch("windows.system_controls.perform_action", return_value="Audio settings updated.") as perform:
+            proposal = actions.propose("system_action", {"action": "set_volume", "percent": 35})
+            self.assertEqual(actions.confirm(proposal["id"]), "Audio settings updated.")
+            perform.assert_called_once_with("set_volume", {"action": "set_volume", "percent": 35})
+
+    def test_invalid_volume_is_rejected_before_device_access(self):
+        with patch.object(system_controls, "IS_WINDOWS", True):
+            with self.assertRaisesRegex(ValueError, "between 0 and 100"):
+                system_controls.set_volume(percent=101)
+
+    def test_invalid_brightness_is_rejected_before_device_access(self):
+        with patch.object(system_controls, "IS_WINDOWS", True):
+            with self.assertRaisesRegex(ValueError, "between 0 and 100"):
+                system_controls.set_brightness(-1)
+
+    def test_unknown_settings_page_is_rejected(self):
+        with patch.object(system_controls, "IS_WINDOWS", True):
+            with self.assertRaisesRegex(ValueError, "Unsupported"):
+                system_controls.open_settings("arbitrary")
+
+    def test_file_open_rejects_paths_outside_search_roots(self):
+        with tempfile.TemporaryDirectory() as allowed, tempfile.TemporaryDirectory() as outside:
+            candidate = Path(outside) / "private.txt"
+            candidate.write_text("not opened", encoding="utf-8")
+            with patch.object(system_controls, "IS_WINDOWS", True), patch.object(
+                integration, "_search_roots", return_value=[Path(allowed)]
+            ):
+                with self.assertRaisesRegex(ValueError, "outside"):
+                    system_controls.open_search_result(str(candidate))
 
 
 if __name__ == "__main__":
