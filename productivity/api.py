@@ -1,6 +1,6 @@
 """Local-first productivity APIs and built-in Arcana capability plugins."""
 from __future__ import annotations
-import ast, math, operator, json
+import ast, math, operator, json, threading, time
 from datetime import datetime, timezone
 from typing import Any, Literal
 from fastapi import APIRouter, HTTPException, Query
@@ -23,7 +23,7 @@ class ReminderIn(BaseModel):
 class RoutineIn(BaseModel):
     name:str=Field(min_length=1,max_length=100); description:str=Field(default="",max_length=1000)
     steps:list[dict[str,Any]]=Field(min_length=1,max_length=12)
-class WidgetIn(BaseModel):
+class ScheduleIn(BaseModel):\n    run_at:str=Field(min_length=10,max_length=64)\nclass WidgetIn(BaseModel):
     id:str=Field(min_length=1,max_length=40); visible:bool; position:int=Field(ge=0,le=30); title:str=Field(min_length=1,max_length=80)
 
 @router.get("/overview")
@@ -160,6 +160,20 @@ def run_routine(ident:str):
     run_id=new_id()
     db.write("INSERT INTO routine_runs VALUES(?,?,?, ?,?)",(run_id,ident,"completed",json.dumps(results),now_iso()))
     return {"run_id":run_id,"routine":routine["name"],"results":results}
+@router.post("/routines/{ident}/schedule")
+def schedule_routine(ident:str,body:ScheduleIn):
+    if not db.one("SELECT id FROM routines WHERE id=? AND enabled=1",(ident,)): raise HTTPException(404,"Routine not found or disabled.")
+    try: datetime.fromisoformat(body.run_at.replace("Z","+00:00"))
+    except ValueError as exc: raise HTTPException(422,"Enter a valid ISO date and time.") from exc
+    sid=new_id(); db.write("INSERT INTO routine_schedules VALUES(?,?,?,?,?)",(sid,ident,body.run_at,"scheduled",now_iso()))
+    return db.one("SELECT * FROM routine_schedules WHERE id=?",(sid,))
+@router.get("/schedules")
+def list_schedules(): return {"items":db.rows("SELECT * FROM routine_schedules ORDER BY run_at")}
+@router.delete("/schedules/{ident}")
+def cancel_schedule(ident:str):
+    db.write("UPDATE routine_schedules SET status='cancelled' WHERE id=? AND status='scheduled'",(ident,))
+    return {"cancelled":True}
+
 @router.delete("/routines/{ident}")
 def delete_routine(ident:str):
     db.write("DELETE FROM routines WHERE id=?",(ident,)); return {"deleted":True}
@@ -193,3 +207,26 @@ def calculate(expression:str=Query(min_length=1,max_length=160)):
         if not math.isfinite(float(value)) or abs(value)>1e100: raise ValueError("Result is outside the supported range.")
         return {"expression":expression,"result":value}
     except (SyntaxError,ValueError,ZeroDivisionError,OverflowError) as exc: raise HTTPException(422,str(exc)) from exc
+
+_scheduler_started=False
+def _schedule_worker():
+    while True:
+        try:
+            due_items=db.rows("SELECT * FROM routine_schedules WHERE status='scheduled' AND run_at<=?",(now_iso(),))
+            for item in due_items:
+                db.write("UPDATE routine_schedules SET status='running' WHERE id=? AND status='scheduled'",(item["id"],))
+                try:
+                    run_routine(item["routine_id"])
+                    db.write("UPDATE routine_schedules SET status='completed' WHERE id=?",(item["id"],))
+                except Exception:
+                    db.write("UPDATE routine_schedules SET status='failed' WHERE id=?",(item["id"],))
+        except Exception:
+            pass
+        time.sleep(10)
+
+@router.on_event("startup")
+def start_productivity_scheduler():
+    global _scheduler_started
+    if not _scheduler_started:
+        threading.Thread(target=_schedule_worker,name="arcana-productivity-scheduler",daemon=True).start()
+        _scheduler_started=True
