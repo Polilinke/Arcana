@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import {
-  Activity, AudioLines, Bot, Check, ChevronDown, Clock3, Copy, Mic, MicOff, MessageCircle, ListTodo,
+  Activity, AudioLines, Bot, CalendarDays, Check, ChevronDown, Clock3, Copy, Mic, MicOff, MessageCircle, ListTodo,
   Palette, Pencil, Plus, RotateCcw, Search, Send, Settings2, Sparkles, Trash2, Volume2, VolumeX, Waves, X, Music
 } from "lucide-react";
 import "./style.css";
@@ -9,6 +9,7 @@ import MusicPanel from "./MusicPanel";
 import BrainPanel from "./BrainPanel";
 import SystemPanel from "./SystemPanel";
 import TasksPanel from "./TasksPanel";
+import ProductivityPanel from "./ProductivityPanel";
 import { KONAMI, matchEgg } from "./eggs";
 import HudCanvas from "./hud/HudCanvas";
 import { PRESETS, PRESET_NAMES, TOKENS, effectiveColors, themeVariables, type ThemePreset, type TokenKey } from "./theme";
@@ -42,6 +43,7 @@ const TABS = [
   { id: "Brain", icon: Sparkles, label: "Brain" },
   { id: "System", icon: Activity, label: "System" },
   { id: "Tasks", icon: ListTodo, label: "Tasks" },
+  { id: "Productivity", icon: CalendarDays, label: "Productivity" },
   { id: "Music", icon: Music, label: "Music" },
   { id: "Voice", icon: AudioLines, label: "Voice" },
   { id: "Settings", icon: Settings2, label: "Settings" },
@@ -282,7 +284,7 @@ export default function App() {
     return () => unlisten?.();
   }, []);
 
-  // Voice session events arrive from the local Vosk wake-word listener. Poll only while opted in.
+  useEffect(() => {\n    const handler = (event: Event) => { const target = (event as CustomEvent<string>).detail; if (target) setActiveTab(target); };\n    window.addEventListener("arcana:workspace", handler);\n    return () => window.removeEventListener("arcana:workspace", handler);\n  }, []);\n\n  // Voice session events arrive from the local Vosk wake-word listener. Poll only while opted in.
   useEffect(() => {
     if (!voiceSessionActive) return;
     let stopped = false;
@@ -991,6 +993,7 @@ export default function App() {
 
         {activeTab === "Brain" && <BrainPanel />}
         {activeTab === "System" && <SystemPanel />}
+        {activeTab === "Productivity" && <ProductivityPanel />}
         {activeTab === "Tasks" && <TasksPanel />}
         {activeTab === "Music" && <MusicPanel />}
         {activeTab === "Voice" && <section className="content-page">
