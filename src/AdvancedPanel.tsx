@@ -116,7 +116,7 @@ export default function AdvancedPanel() {
         <div className="advanced-status"><strong>Study sessions</strong><span>{insights?.completed_sessions??0} / {insights?.study_sessions??0} completed</span></div>
         {insights?.most_active_hour!==null&&insights?.most_active_hour!==undefined&&<p className="muted small">Most active study start: {String(insights.most_active_hour).padStart(2,"0")}:00 local time.</p>}
         {(insights?.subjects||[]).map((x:any)=><div className="advanced-status" key={x.subject}><strong>{x.subject}</strong><span>{x.minutes} min</span></div>)}
-        <p className="muted small">Task totals: {Object.entries(insights?.task_counts||{}).map(([k,v])=>k+": "+v).join(" · ")||"No tasks yet"}</p>
+        <p className="muted small">Task totals: {Object.entries(insights?.task_counts||{}).map(([k,v])=>k+": "+String(v)).join(" · ")||"No tasks yet"}</p>
       </article>
 
       <article className="settings-card advanced-card">
