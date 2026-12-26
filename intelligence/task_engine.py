@@ -1,0 +1,249 @@
+"""Permission-aware task planning, persistence and execution for Arcana.
+
+Plans are data, never executable code. Every step must name a registered tool;
+unknown tools and arguments are rejected. Side-effecting tools only create the
+existing short-lived Windows confirmation proposals.
+"""
+from __future__ import annotations
+
+import json
+import sqlite3
+import threading
+import uuid
+from datetime import datetime, timezone
+from typing import Any, Callable
+
+from intelligence.memory_context import prepare_task_plan
+
+MAX_TASK = 500
+MAX_STEPS = 12
+MAX_PLAN_CHARS = 8000
+
+
+class TaskError(ValueError):
+    pass
+
+
+class TaskManager:
+    """Task persistence backed by Arcana's existing SQLite connection."""
+
+    def __init__(self, store: Any) -> None:
+        self.store = store
+        self.lock = store._lock
+        with self.lock:
+            store.connection.executescript("""
+                CREATE TABLE IF NOT EXISTS task_runs (
+                    id TEXT PRIMARY KEY,
+                    task TEXT NOT NULL,
+                    status TEXT NOT NULL,
+                    plan_json TEXT NOT NULL,
+                    memory_context TEXT NOT NULL DEFAULT '',
+                    created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                    updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                    error TEXT
+                );
+                CREATE TABLE IF NOT EXISTS task_steps (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    task_id TEXT NOT NULL REFERENCES task_runs(id) ON DELETE CASCADE,
+                    position INTEGER NOT NULL,
+                    tool TEXT NOT NULL,
+                    title TEXT NOT NULL,
+                    arguments_json TEXT NOT NULL,
+                    status TEXT NOT NULL DEFAULT 'pending',
+                    result_json TEXT,
+                    error TEXT,
+                    created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                    updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                    UNIQUE(task_id, position)
+                );
+                CREATE INDEX IF NOT EXISTS idx_task_steps_task ON task_steps(task_id, position);
+            """)
+            store.connection.commit()
+
+    def create(self, task: str, steps: list[dict[str, Any]], context: str = "") -> dict[str, Any]:
+        clean = " ".join(str(task).split())
+        if not clean or len(clean) > MAX_TASK:
+            raise TaskError(f"Task must contain 1 to {MAX_TASK} characters.")
+        validated = validate_plan(steps)
+        task_id = uuid.uuid4().hex
+        now = datetime.now(timezone.utc).isoformat()
+        plan_json = json.dumps(validated, ensure_ascii=False)
+        with self.lock:
+            self.store.connection.execute(
+                "INSERT INTO task_runs(id,task,status,plan_json,memory_context,created_at,updated_at) VALUES(?,?,?,?,?,?,?)",
+                (task_id, clean, "planned", plan_json, context[:MAX_PLAN_CHARS], now, now),
+            )
+            for position, step in enumerate(validated):
+                self.store.connection.execute(
+                    "INSERT INTO task_steps(task_id,position,tool,title,arguments_json,status) VALUES(?,?,?,?,?,'pending')",
+                    (task_id, position, step["tool"], step["title"], json.dumps(step["arguments"])),
+                )
+            self.store.connection.commit()
+        return self.get(task_id)
+
+    def get(self, task_id: str) -> dict[str, Any] | None:
+        with self.lock:
+            row = self.store.connection.execute("SELECT * FROM task_runs WHERE id=?", (task_id,)).fetchone()
+            if row is None:
+                return None
+            steps = self.store.connection.execute(
+                "SELECT position,tool,title,arguments_json,status,result_json,error FROM task_steps WHERE task_id=? ORDER BY position",
+                (task_id,),
+            ).fetchall()
+        result = dict(row)
+        result["plan"] = json.loads(result.pop("plan_json"))
+        result.pop("memory_context", None)
+        result["steps"] = [
+            {"position": s["position"], "tool": s["tool"], "title": s["title"],
+             "arguments": json.loads(s["arguments_json"]), "status": s["status"],
+             "result": json.loads(s["result_json"]) if s["result_json"] else None, "error": s["error"]}
+            for s in steps
+        ]
+        return result
+
+    def list(self, limit: int = 30) -> list[dict[str, Any]]:
+        with self.lock:
+            rows = self.store.connection.execute(
+                "SELECT id FROM task_runs ORDER BY created_at DESC LIMIT ?", (max(1, min(limit, 100)),)
+            ).fetchall()
+        return [task for row in rows if (task := self.get(row["id"])) is not None]
+
+    def cancel(self, task_id: str) -> bool:
+        with self.lock:
+            row = self.store.connection.execute("SELECT status FROM task_runs WHERE id=?", (task_id,)).fetchone()
+            if row is None or row["status"] in {"completed", "cancelled"}:
+                return False
+            self.store.connection.execute(
+                "UPDATE task_runs SET status='cancelled',updated_at=CURRENT_TIMESTAMP WHERE id=?", (task_id,)
+            )
+            self.store.connection.execute(
+                "UPDATE task_steps SET status='cancelled',updated_at=CURRENT_TIMESTAMP WHERE task_id=? AND status IN ('pending','running')",
+                (task_id,),
+            )
+            self.store.connection.commit()
+        return True
+
+    def step_state(self, task_id: str, position: int, status: str, result: Any = None, error: str | None = None) -> None:
+        with self.lock:
+            self.store.connection.execute(
+                """UPDATE task_steps SET status=?,result_json=?,error=?,updated_at=CURRENT_TIMESTAMP
+                   WHERE task_id=? AND position=?""",
+                (status, json.dumps(result, ensure_ascii=False)[:12000] if result is not None else None,
+                 error[:1000] if error else None, task_id, position),
+            )
+            self.store.connection.execute(
+                "UPDATE task_runs SET updated_at=CURRENT_TIMESTAMP WHERE id=?", (task_id,)
+            )
+            self.store.connection.commit()
+
+    def run_state(self, task_id: str, status: str, error: str | None = None) -> None:
+        with self.lock:
+            self.store.connection.execute(
+                "UPDATE task_runs SET status=?,error=?,updated_at=CURRENT_TIMESTAMP WHERE id=?",
+                (status, error[:1000] if error else None, task_id),
+            )
+            self.store.connection.commit()
+
+
+# A deliberately small registry. Tools are registered in code, never supplied
+# by the model or user. Only read-only operations are executable automatically.
+def validate_plan(steps: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    if not isinstance(steps, list) or not 1 <= len(steps) <= MAX_STEPS:
+        raise TaskError(f"A plan must contain between 1 and {MAX_STEPS} steps.")
+    allowed = {
+        "windows.system_status": set(),
+        "windows.search_files": {"query"},
+        "windows.list_apps": {"query"},
+        "memory.search": {"query"},
+        "windows.propose_open_path": {"path"},
+        "windows.propose_launch_app": {"app_id"},
+    }
+    validated = []
+    for item in steps:
+        if not isinstance(item, dict):
+            raise TaskError("Each plan step must be an object.")
+        tool = item.get("tool")
+        title = " ".join(str(item.get("title", "")).split())[:120]
+        arguments = item.get("arguments", {})
+        if tool not in allowed or not title or not isinstance(arguments, dict):
+            raise TaskError("A plan contains an unsupported tool or invalid step.")
+        if set(arguments) != allowed[tool]:
+            raise TaskError(f"Invalid arguments for {tool}.")
+        if any(not isinstance(v, str) or not v.strip() or len(v) > 1000 for v in arguments.values()):
+            raise TaskError("Tool arguments must be non-empty, bounded text.")
+        validated.append({"tool": tool, "title": title, "arguments": arguments})
+    return validated
+
+
+def deterministic_plan(task: str, context: str = "") -> list[dict[str, Any]]:
+    """Create a conservative local plan; unsupported work becomes an explicit step."""
+    value = " ".join(task.lower().split())
+    steps: list[dict[str, Any]] = []
+    if any(word in value for word in ("battery", "volume", "brightness", "wifi", "wi-fi", "bluetooth", "system status")):
+        steps.append({"tool": "windows.system_status", "title": "Check the relevant Windows system information", "arguments": {}})
+    if any(word in value for word in ("find", "search", "locate", "biology notes", "document", "file", "folder")):
+        query = value
+        for prefix in ("please ", "find ", "search for ", "locate ", "look for "):
+            if query.startswith(prefix):
+                query = query[len(prefix):]
+                break
+        query = query[:100].strip() or value[:100]
+        steps.append({"tool": "windows.search_files", "title": f"Search local folders for {query}", "arguments": {"query": query}})
+    if any(word in value for word in ("open app", "launch ", "start application")):
+        query = value
+        for prefix in ("launch ", "open app ", "start application "):
+            if query.startswith(prefix):
+                query = query[len(prefix):]
+                break
+        steps.append({"tool": "windows.list_apps", "title": f"Find the requested application: {query[:70]}", "arguments": {"query": query[:80]}})
+    if any(word in value for word in ("remember", "what did we decide", "recall", "my preferences", "previous conversation")):
+        steps.append({"tool": "memory.search", "title": "Retrieve relevant local memories and prior conversations", "arguments": {"query": task[:200]}})
+    if not steps:
+        steps.append({"tool": "memory.search", "title": "Check whether relevant local context exists", "arguments": {"query": task[:200]}})
+    return validate_plan(steps)
+
+
+def execute_task(manager: TaskManager, task_id: str, store: Any, windows: Any, actions: Any) -> dict[str, Any]:
+    task = manager.get(task_id)
+    if task is None:
+        raise TaskError("Task not found.")
+    if task["status"] in {"completed", "cancelled"}:
+        return task
+    manager.run_state(task_id, "running")
+    for step in task["steps"]:
+        current = manager.get(task_id)
+        if current is None or current["status"] == "cancelled":
+            return manager.get(task_id) or task
+        if step["status"] == "completed":
+            continue
+        position, tool, args = step["position"], step["tool"], step["arguments"]
+        manager.step_state(task_id, position, "running")
+        try:
+            if tool == "windows.system_status":
+                result = windows.system_status()
+            elif tool == "windows.search_files":
+                result = windows.search_files(args["query"], 8)
+            elif tool == "windows.list_apps":
+                result = windows.list_applications(args["query"])
+            elif tool == "memory.search":
+                from memory.intelligence import MemoryIntelligence
+                intelligence = MemoryIntelligence(store)
+                result = {
+                    "memories": intelligence.list_memories(args["query"], limit=5),
+                    "conversations": intelligence.search_conversations(args["query"], limit=5),
+                }
+            elif tool == "windows.propose_open_path":
+                result = actions.propose("open_path", {"path": args["path"]})
+                result["requires_confirmation"] = True
+            elif tool == "windows.propose_launch_app":
+                result = actions.propose("launch_app", {"app_id": args["app_id"]})
+                result["requires_confirmation"] = True
+            else:
+                raise TaskError("Tool is not registered.")
+            manager.step_state(task_id, position, "completed", result=result)
+        except Exception as exc:
+            manager.step_state(task_id, position, "failed", error=str(exc))
+            manager.run_state(task_id, "failed", error=str(exc))
+            return manager.get(task_id) or task
+    manager.run_state(task_id, "completed")
+    return manager.get(task_id) or task
