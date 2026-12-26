@@ -221,8 +221,13 @@ def deterministic_plan(task: str, context: str = "") -> list[dict[str, Any]]:
         steps.append({"tool": "windows.list_apps", "title": f"Find the requested application: {query[:70]}", "arguments": {"query": query[:80]}})
     if any(word in value for word in ("remember", "what did we decide", "recall", "my preferences", "previous conversation")):
         steps.append({"tool": "memory.search", "title": "Retrieve relevant local memories and prior conversations", "arguments": {"query": task[:200]}})
+    unsupported = any(word in value for word in ("summarise", "summarize", "read the contents", "write a file", "save the summary", "send an email", "send a message", "browse the web", "search the web", "create a document"))
+    if unsupported:
+        steps.append({"tool": "task.manual_step", "title": "Complete the part Arcana cannot yet automate",
+                      "arguments": {"instruction": "Arcana can discover filenames and retrieve local memory, but it cannot yet read document contents or create/save documents. Open the relevant file yourself and complete this part, then mark this step complete."}})
     if not steps:
-        steps.append({"tool": "memory.search", "title": "Check whether relevant local context exists", "arguments": {"query": task[:200]}})
+        steps.append({"tool": "task.manual_step", "title": "Review the request and decide the next action",
+                      "arguments": {"instruction": "No supported automatic tool matches this request yet. Please complete the task manually and mark this step complete."}})
     return validate_plan(steps)
 
 
