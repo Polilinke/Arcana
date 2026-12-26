@@ -39,6 +39,18 @@ export default function MusicPanel() {
   queueRef.current = queue;
 
   useEffect(() => {
+    if (!now || !("mediaSession" in navigator) || typeof MediaMetadata === "undefined") return;
+    navigator.mediaSession.metadata = new MediaMetadata({ title: now.title, artist: now.artist, album: "Arcana Music",
+      artwork: now.thumbnail ? [{ src: now.thumbnail, sizes: "96x96", type: "image/jpeg" }] : [] });
+    try {
+      navigator.mediaSession.setActionHandler("nexttrack", () => playNextRef.current());
+      navigator.mediaSession.setActionHandler("pause", () => { audiusAudio.current?.pause(); setYoutubeId(null); });
+      navigator.mediaSession.setActionHandler("play", () => { if (now.source === "audius") void audiusAudio.current?.play(); });
+    } catch { /* Media Session actions vary by WebView version. */ }
+    return () => { try { navigator.mediaSession.metadata = null; } catch { /* optional API */ } };
+  }, [now]);
+
+  useEffect(() => {
     setGains([...equalizer.gains]);
     const audio = new Audio();
     audiusAudio.current = audio;
@@ -81,6 +93,22 @@ export default function MusicPanel() {
   }
 
   useEffect(() => { void loadTrending(source); }, [source]);
+  useEffect(() => {
+    const handler = (event: Event) => {
+      const detail = (event as CustomEvent<{action:string;query?:string}>).detail;
+      if (detail.action === "pause") { audiusAudio.current?.pause(); setLocalPlaying(false); setYoutubeId(null); return; }
+      if (detail.action === "next") { playNextRef.current(); return; }
+      if (!detail.query) return;
+      const term = detail.query;
+      setQuery(term); setTab("discover"); setLoading(true);
+      void fetch(`${API}/music/search?source=${source}&q=${encodeURIComponent(term)}`)
+        .then(response => readJson(response))
+        .then(data => { setTracks(data.items || []); setHeading(`Results for “${term}”`); if(detail.action==="play"&&data.items?.[0]) playTrack(data.items[0]); })
+        .catch(error => setStatus(errorText(error))).finally(() => setLoading(false));
+    };
+    window.addEventListener("arcana:music", handler);
+    return () => window.removeEventListener("arcana:music", handler);
+  }, [source]);
 
   async function search() {
     const term = query.trim();
@@ -116,6 +144,15 @@ export default function MusicPanel() {
     if (!track.stream_url || !audiusAudio.current) { setStatus("This track can't be played."); return; }
     audiusAudio.current.src = track.stream_url;
     audiusAudio.current.play().catch(() => setStatus("Playback was blocked. Try again."));
+  }
+
+  async function findSimilar() {
+    if (!now) return;
+    const term = [now.artist, now.title].filter(Boolean).join(" ");
+    setQuery(term); setTab("discover"); setLoading(true); setStatus("");
+    try { const data = await readJson(await fetch(`${API}/music/search?source=${now.source}&q=${encodeURIComponent(term)}`)); setTracks(data.items || []); setHeading(`More like ${now.title}`); }
+    catch (error) { setStatus(errorText(error)); }
+    finally { setLoading(false); }
   }
 
   // Plays the next queued track. The first queued track is removed from the queue when it starts.
@@ -294,6 +331,7 @@ export default function MusicPanel() {
       {now && (
         <div className="now-bar">
           <div className="track-meta"><strong>{now.title}</strong><span className="muted">{now.artist}</span></div>
+          <button className="icon-button" onClick={() => void findSimilar()} title="Find similar music" aria-label="Find similar music"><Search size={16}/></button>
           <button className="icon-button" onClick={() => playNext()} disabled={queue.length === 0} title="Next in queue" aria-label="Next in queue"><SkipForward size={16}/></button>
           <button className="icon-button" onClick={() => { stopAll(); setNow(null); }} title="Stop" aria-label="Stop"><X size={16}/></button>
         </div>
