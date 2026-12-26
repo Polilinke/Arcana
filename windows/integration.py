@@ -188,6 +188,16 @@ def search_files(query: str, limit: int = 40) -> list[dict[str, Any]]:
     for root in _search_roots():
         for current, dirs, filenames in os.walk(root, topdown=True):
             dirs[:] = [d for d in dirs if not d.startswith(".") and d.casefold() not in SKIP_DIRS]
+            matching_dirs = [name for name in dirs if needle in name.casefold()]
+            for dirname in matching_dirs:
+                visited += 1
+                if visited > 25000:
+                    return results
+                path = Path(current) / dirname
+                results.append({"name": dirname[:200], "path": str(path),
+                                "size": 0, "modified": path.stat().st_mtime, "kind": "folder"})
+                if len(results) >= limit:
+                    return results
             for filename in filenames:
                 visited += 1
                 if visited > 25000:
@@ -198,7 +208,7 @@ def search_files(query: str, limit: int = 40) -> list[dict[str, Any]]:
                 try:
                     stat = path.stat()
                     results.append({"name": filename[:200], "path": str(path),
-                                    "size": stat.st_size, "modified": stat.st_mtime})
+                                    "size": stat.st_size, "modified": stat.st_mtime, "kind": "file"})
                 except OSError:
                     continue
                 if len(results) >= limit:
@@ -283,7 +293,7 @@ class IntegrationActions:
         self.clipboard_enabled = False
 
     def propose(self, kind: str, payload: dict[str, Any]) -> dict[str, str]:
-        if kind not in {"launch_app", "window"}:
+        if kind not in {"launch_app", "window", "open_path", "system_action"}:
             raise ValueError("Unsupported Windows action.")
         now = time.monotonic()
         self._pending = {key: item for key, item in self._pending.items() if now - item.created <= TOKEN_TTL}
@@ -301,4 +311,10 @@ class IntegrationActions:
             return launch_application(str(item.payload["app_id"]))
         if item.kind == "window":
             return control_window(int(item.payload["window_id"]), str(item.payload["action"]))
+        if item.kind == "open_path":
+            from windows.system_controls import open_search_result
+            return open_search_result(str(item.payload["path"]))
+        if item.kind == "system_action":
+            from windows.system_controls import perform_action
+            return perform_action(str(item.payload["action"]), item.payload)
         raise ValueError("Unknown Windows action.")
