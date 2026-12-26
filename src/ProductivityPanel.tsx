@@ -26,8 +26,10 @@ export default function ProductivityPanel(){
  const notified=useRef(new Set<string>());
  const [widgets,setWidgets]=useState<any[]>([]),[studySeconds,setStudySeconds]=useState(0),[schedules,setSchedules]=useState<any[]>([]);
  const [widgetTitle,setWidgetTitle]=useState(""),[widgetContent,setWidgetContent]=useState("");
+ const [systemStatus,setSystemStatus]=useState<any>(null),[weatherInfo,setWeatherInfo]=useState<any>(null),[draggedWidget,setDraggedWidget]=useState<string|null>(null);
  const refresh=useCallback(async()=>{
    try{const data=await request("/productivity/overview");setOverview(data);setWidgets(data.widgets||[]);
+     if(tab==="Dashboard"){try{setSystemStatus(await request("/windows/system"));}catch{/* telemetry can be unavailable on unsupported systems */}}
      if(tab==="Tasks")setItems((await request("/productivity/todos")).items);
      else if(tab==="Calendar")setItems((await request("/productivity/calendar")).items);
      else if(tab==="Reminders")setItems((await request("/productivity/reminders")).items);
@@ -40,6 +42,28 @@ export default function ProductivityPanel(){
  useEffect(()=>{void refresh();},[refresh]);
  useEffect(()=>{if(studySeconds<=0)return;const timer=window.setInterval(()=>setStudySeconds(value=>Math.max(0,value-1)),1000);return()=>window.clearInterval(timer);},[studySeconds>0]);
 
+ useEffect(()=>{
+   if(tab!=="Dashboard")return;
+   let stopped=false;
+   const update=async()=>{try{const value=await request("/windows/system");if(!stopped)setSystemStatus(value);}catch{/* system telemetry is optional */}};
+   void update();const timer=window.setInterval(()=>void update(),15000);
+   return()=>{stopped=true;window.clearInterval(timer);};
+ },[tab]);
+ useEffect(()=>{
+   if(tab!=="Dashboard")return;
+   let stopped=false;
+   const update=async()=>{
+     try{
+       const raw=localStorage.getItem("arcana.weather.location");
+       if(!raw)return;
+       const location=JSON.parse(raw);
+       const data=await request("/productivity/weather?lat="+encodeURIComponent(location.lat)+"&lon="+encodeURIComponent(location.lon));
+       if(!stopped)setWeatherInfo(data);
+     }catch{/* weather is opt-in and network-dependent */}
+   };
+   void update();const timer=window.setInterval(()=>void update(),900000);
+   return()=>{stopped=true;window.clearInterval(timer);};
+ },[tab]);
  useEffect(()=>{if(tab!=="Reminders")return;let stopped=false;const check=async()=>{try{const data=await request("/productivity/reminders");if(stopped||typeof Notification==="undefined"||Notification.permission!=="granted")return;for(const item of data.due||[]){if(!notified.current.has(item.id)){notified.current.add(item.id);new Notification("Arcana reminder",{body:item.title});}}}catch{/* service may be starting */}};void check();const timer=window.setInterval(()=>void check(),30000);return()=>{stopped=true;window.clearInterval(timer);};},[tab]);
  const visibleWidgets=useMemo(()=>widgets.filter(w=>w.visible),[widgets]);
  async function act(fn:()=>Promise<any>,success:string){setBusy(true);setMessage("");try{await fn();setMessage(success);await refresh();}catch(e){setMessage(errorText(e));}finally{setBusy(false);}}
@@ -65,16 +89,17 @@ export default function ProductivityPanel(){
 
   {tab==="Dashboard"&&<div className="productivity-dashboard">
     <div className="productivity-welcome"><div><span className="eyebrow">PERSONAL COMMAND CENTRE</span><h2>Good {new Date().getHours()<12?"morning":new Date().getHours()<18?"afternoon":"evening"}.</h2><p>Here's what's happening across your workspace.</p></div><div className="productivity-clock">{new Date().toLocaleTimeString([],{hour:"2-digit",minute:"2-digit"})}<small>{new Date().toLocaleDateString([],{weekday:"long",day:"numeric",month:"long"})}</small></div></div>
-    <div className="productivity-widget-grid">{visibleWidgets.map(w=><article className="productivity-widget" key={w.id}><div className="productivity-widget-head"><strong>{w.title}</strong><button className="icon-button" onClick={()=>setTab(w.kind==="todos"?"Tasks":w.kind==="calendar"?"Calendar":w.kind==="reminders"?"Reminders":w.kind==="notes"?"Notes":"Plugins")}><ChevronRight size={15}/></button></div>
+    <div className="productivity-widget-grid">{visibleWidgets.map(w=><article className="productivity-widget" key={w.id} draggable onDragStart={()=>setDraggedWidget(w.id)} onDragOver={e=>e.preventDefault()} onDrop={e=>{e.preventDefault();if(!draggedWidget||draggedWidget===w.id)return;setWidgets(old=>{const ordered=[...old].sort((a,b)=>a.position-b.position);const from=ordered.findIndex(x=>x.id===draggedWidget),to=ordered.findIndex(x=>x.id===w.id);if(from<0||to<0)return old;const [moved]=ordered.splice(from,1);ordered.splice(to,0,moved);return ordered.map((x,i)=>({...x,position:i}));});setDraggedWidget(null);}} onDragEnd={()=>setDraggedWidget(null)}><div className="productivity-widget-head"><strong>{w.title}</strong><button className="icon-button" onClick={()=>setTab(w.kind==="todos"?"Tasks":w.kind==="calendar"?"Calendar":w.kind==="reminders"?"Reminders":w.kind==="notes"?"Notes":w.kind==="system"?"Dashboard":"Advanced")}><ChevronRight size={15}/></button></div>
       {w.kind==="clock"?<div className="widget-clock">{new Date().toLocaleTimeString([],{hour:"2-digit",minute:"2-digit"})}</div>
       :w.kind==="todos"?overview?.todos?.slice(0,4).map((x:any)=><div className="widget-line" key={x.id}>{x.title}<small>{x.priority}</small></div>)
       :w.kind==="calendar"?overview?.events?.slice(0,3).map((x:any)=><div className="widget-line" key={x.id}>{x.title}<small>{new Date(x.start_at).toLocaleString()}</small></div>)
       :w.kind==="reminders"?overview?.reminders?.slice(0,3).map((x:any)=><div className="widget-line" key={x.id}>{x.title}<small>{new Date(x.due_at).toLocaleString()}</small></div>)
       :w.kind==="notes"?overview?.notes?.slice(0,3).map((x:any)=><div className="widget-line" key={x.id}>{x.title}<small>{new Date(x.updated_at).toLocaleDateString()}</small></div>)
+      :w.kind==="weather"?weatherInfo?.current?<div className="widget-weather"><strong>{weatherInfo.current.temperature_2m}{weatherInfo.units?.temperature_2m}</strong><small>Feels like {weatherInfo.current.apparent_temperature}{weatherInfo.units?.apparent_temperature} · Humidity {weatherInfo.current.relative_humidity_2m}%</small></div>:<div className="widget-line">Set coordinates in Advanced to enable local weather.</div>
       :w.kind==="custom"?<div className="widget-line">{JSON.parse(w.config||"{}").content||"Your custom widget."}</div>
-      :<div className="widget-line">Open System for live device information.</div>}
+      :<div className="widget-system"><span>CPU <strong>{systemStatus?.cpu_percent??"—"}%</strong></span><span>RAM <strong>{systemStatus?.memory?.percent??"—"}%</strong></span><span>Battery <strong>{systemStatus?.battery?.percent??"—"}%</strong></span></div>}
       </article>)}</div>
-    <details className="productivity-customise"><summary><Settings2 size={15}/> Customise dashboard</summary><p>Choose which widgets appear. Drag ordering is represented by the position controls.</p>
+    <details className="productivity-customise"><summary><Settings2 size={15}/> Customise dashboard</summary><p>Drag widgets to reorder them, or use the position controls below. Weather uses the coordinates set in Advanced.</p>
       {widgets.map((w,i)=><div className="widget-config" key={w.id}><GripVertical size={14}/><input value={w.title} aria-label="Widget title" onChange={e=>setWidgets(old=>old.map(x=>x.id===w.id?{...x,title:e.target.value}:x))}/><label><input type="checkbox" checked={!!w.visible} onChange={e=>setWidgets(old=>old.map(x=>x.id===w.id?{...x,visible:e.target.checked}:x))}/> Visible</label><button className="icon-button" onClick={()=>setWidgets(old=>old.map(x=>x.id===w.id?{...x,position:Math.max(0,x.position-1)}:x))}>↑</button><button className="icon-button" onClick={()=>setWidgets(old=>old.map(x=>x.id===w.id?{...x,position:x.position+1}:x))}>↓</button></div>)}
       <div className="widget-config widget-add"><input value={widgetTitle} onChange={e=>setWidgetTitle(e.target.value)} placeholder="New widget title"/><input value={widgetContent} onChange={e=>setWidgetContent(e.target.value)} placeholder="Widget text"/><button className="secondary-button" disabled={!widgetTitle.trim()||!widgetContent.trim()} onClick={()=>void act(async()=>{await request("/productivity/widgets",send("POST",{title:widgetTitle,content:widgetContent}));setWidgetTitle("");setWidgetContent("");},"Custom widget added.")}><Plus size={14}/> Add widget</button></div><button className="primary-button" onClick={()=>void saveWidgets([...widgets].sort((a,b)=>a.position-b.position))}>Save layout</button>
     </details>
