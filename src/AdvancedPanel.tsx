@@ -18,6 +18,11 @@ export default function AdvancedPanel() {
   const [triggers,setTriggers]=useState<any[]>([]);
   const [plugins,setPlugins]=useState<any[]>([]);
   const [insights,setInsights]=useState<any>(null);
+  const [documents,setDocuments]=useState<any[]>([]);
+  const [docTitle,setDocTitle]=useState("");
+  const [docContent,setDocContent]=useState("");
+  const [docFormat,setDocFormat]=useState("md");
+  const [editingDoc,setEditingDoc]=useState<string|null>(null);
   const [folder,setFolder]=useState("");
   const [question,setQuestion]=useState("");
   const [answer,setAnswer]=useState<any>(null);
@@ -35,13 +40,13 @@ export default function AdvancedPanel() {
 
   async function refresh() {
     try {
-      const [s,g,f,r,t,p,i]=await Promise.all([
+      const [s,g,f,r,t,p,i,d]=await Promise.all([
         call("/knowledge/semantic/status"),call("/productivity/google/status"),
         call("/knowledge/sources"),call("/productivity/routines"),
-        call("/productivity/triggers"),call("/productivity/plugins/external"),call("/productivity/insights")
+        call("/productivity/triggers"),call("/productivity/plugins/external"),call("/productivity/insights"),call("/productivity/documents")
       ]);
       setSemantic(s);setGoogle(g);setSources(f.items||[]);setRoutines(r.items||[]);
-      setTriggers(t.items||[]);setPlugins(p.items||[]);setInsights(i);
+      setTriggers(t.items||[]);setPlugins(p.items||[]);setInsights(i);setDocuments(d.items||[]);
       if(!routineId&&r.items?.length)setRoutineId(r.items[0].id);
     } catch(e) { setMessage(errorText(e)); }
   }
@@ -104,6 +109,15 @@ export default function AdvancedPanel() {
     const form=new FormData();form.append("file",file);
     await run("OCR document imported into Brain → Knowledge.",()=>call("/knowledge/ocr",{method:"POST",body:form}));
   }
+  async function saveDocument() {
+    const payload={title:docTitle,content:docContent,format:docFormat};
+    const result=await run(editingDoc?"Document updated in Documents/Arcana.":"Document created in Documents/Arcana.",()=>call(editingDoc?"/productivity/documents/"+editingDoc:"/productivity/documents",post(payload).method==="POST"?{...post(payload),method:editingDoc?"PUT":"POST"}:{}));
+    if(result){setEditingDoc(null);setDocTitle("");setDocContent("");await refresh();}
+  }
+  async function editDocument(id:string) {
+    const result=await run("Document loaded for editing.",()=>call("/productivity/documents/"+id));
+    if(result){setEditingDoc(id);setDocTitle(result.title);setDocContent(result.content);setDocFormat(result.format);}
+  }
 
   return <section className="content-page advanced-page">
     <div className="page-title"><div><span className="eyebrow">EXTENDED CAPABILITIES</span><h1>Advanced</h1><p>Knowledge intelligence, research, automations, integrations and background services.</p></div><button className="secondary-button" onClick={()=>void refresh()}><RefreshCw size={15}/> Refresh</button></div>
@@ -135,6 +149,16 @@ export default function AdvancedPanel() {
         <input value={folder} onChange={e=>setFolder(e.target.value)} placeholder="C:\Users\You\Documents\Study"/>
         <button className="primary-button" disabled={busy||!folder.trim()} onClick={()=>void addFolder()}>Add and scan folder</button>
         <div className="advanced-list">{sources.map((x:any)=><div key={x.id}><span>{x.path}<small>{x.last_scan?"Last scan: "+new Date(x.last_scan+"Z").toLocaleString():"Not scanned yet"}</small></span><button className="icon-button" onClick={()=>void run("Folder rescanned.",()=>call("/knowledge/sources/"+x.id+"/scan",post({})))}>↻</button><button className="icon-button danger-hover" onClick={()=>void run("Folder source removed.",()=>call("/knowledge/sources/"+x.id,{method:"DELETE"})).then(refresh)}>×</button></div>)}</div>
+      </article>
+
+      <article className="settings-card advanced-card">
+        <h2><FileSearch size={18}/> Document editor and creator</h2>
+        <p className="muted small">Create and edit Markdown, plain-text and CSV files in your user Documents/Arcana folder. Files are stored locally.</p>
+        <input value={docTitle} onChange={e=>setDocTitle(e.target.value)} maxLength={120} placeholder="Document title"/>
+        <select value={docFormat} onChange={e=>setDocFormat(e.target.value)}><option value="md">Markdown</option><option value="txt">Plain text</option><option value="csv">CSV</option></select>
+        <textarea rows={8} maxLength={100000} value={docContent} onChange={e=>setDocContent(e.target.value)} placeholder="Write your document…"/>
+        <div className="inline-actions"><button className="primary-button" disabled={busy||!docTitle.trim()} onClick={()=>void saveDocument()}>{editingDoc?"Save changes":"Create document"}</button>{editingDoc&&<button className="secondary-button" onClick={()=>{setEditingDoc(null);setDocTitle("");setDocContent("");}}>Cancel edit</button>}</div>
+        <div className="advanced-list">{documents.map((x:any)=><div key={x.id}><span><strong>{x.title}</strong><small>{x.filename} · {x.format}</small></span><button className="icon-button" onClick={()=>void editDocument(x.id)}>Edit</button><button className="icon-button danger-hover" onClick={()=>void run("Document deleted.",()=>call("/productivity/documents/"+x.id,{method:"DELETE"})).then(refresh)}>×</button></div>)}</div>
       </article>
 
       <article className="settings-card advanced-card">
