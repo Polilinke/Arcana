@@ -29,7 +29,7 @@ class TranslationIn(BaseModel):
     target_language:str=Field(min_length=2,max_length=60)
 class ScheduleIn(BaseModel):
     run_at:str=Field(min_length=10,max_length=64)
-class WidgetIn(BaseModel):
+class CustomWidgetIn(BaseModel):\n    title:str=Field(min_length=1,max_length=80)\n    content:str=Field(min_length=1,max_length=1000)\nclass WidgetIn(BaseModel):
     id:str=Field(min_length=1,max_length=40); visible:bool; position:int=Field(ge=0,le=30); title:str=Field(min_length=1,max_length=80)
 
 @router.get("/overview")
@@ -190,6 +190,13 @@ def routine_runs(): return {"items":db.rows("SELECT * FROM routine_runs ORDER BY
 
 @router.get("/widgets")
 def widgets(): return {"items":db.rows("SELECT * FROM dashboard_widgets ORDER BY position")}
+@router.post("/widgets")
+def add_custom_widget(body:CustomWidgetIn):
+    ident="custom-"+new_id()[:12]
+    position=db.one("SELECT COALESCE(MAX(position),-1)+1 AS p FROM dashboard_widgets")["p"]
+    db.write("INSERT INTO dashboard_widgets(id,kind,title,position,visible,config) VALUES(?,?,?,?,1,?)",(ident,"custom",body.title.strip(),position,json.dumps({"content":body.content})))
+    return db.one("SELECT * FROM dashboard_widgets WHERE id=?",(ident,))
+
 @router.put("/widgets")
 def update_widgets(body:list[WidgetIn]):
     if len(body)>30 or len({w.id for w in body})!=len(body): raise HTTPException(422,"Invalid widget layout.")
