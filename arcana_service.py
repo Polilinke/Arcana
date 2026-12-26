@@ -1209,7 +1209,3 @@ async def select_ai_provider(body: ProviderSelection):
 
 if __name__ == "__main__":
     main()
-
-
-if __name__ == "__main__":
-    main()
