@@ -1,12 +1,12 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Heart, ListMusic, ListPlus, Music, Pause, Play, Plus, Search, SkipForward, Trash2, Upload, X } from "lucide-react";
+import { Clock3, Heart, ListMusic, ListPlus, Music, Pause, Play, Plus, Search, SkipForward, Trash2, Upload, X } from "lucide-react";
 import { API, errorText, readJson } from "./service";
 import { Equalizer, EQ_FREQUENCIES, EQ_MAX_DB, EQ_MIN_DB, EQ_PRESETS } from "./audio/equalizer";
 
 type Source = "youtube" | "audius";
 type Track = { id: string; title: string; artist: string; thumbnail: string; source: Source; stream_url?: string; permalink?: string };
 type Playlist = { id: number; name: string; count: number };
-type Tab = "discover" | "queue" | "library";
+type Tab = "discover" | "queue" | "library" | "history";
 
 const BAND_LABELS = ["32", "64", "125", "250", "500", "1k", "2k", "4k", "8k", "16k"];
 const keyOf = (track: Track) => `${track.source}:${track.id}`;
@@ -26,6 +26,7 @@ export default function MusicPanel() {
   const [gains, setGains] = useState<number[]>([]);
   const [queue, setQueue] = useState<Track[]>([]);
   const [saved, setSaved] = useState<Track[]>([]);
+  const [history, setHistory] = useState<(Track & { played_at?: string })[]>([]);
   const [playlists, setPlaylists] = useState<Playlist[]>([]);
   const [openPlaylist, setOpenPlaylist] = useState<{ id: number; name: string; tracks: (Track & { item_id: number })[] } | null>(null);
   const [newPlaylist, setNewPlaylist] = useState("");
@@ -61,6 +62,8 @@ export default function MusicPanel() {
       const data = await readJson(await fetch(`${API}/music/library`));
       setSaved(data.saved);
       setPlaylists(data.playlists);
+      const recent = await readJson(await fetch(`${API}/music/history`));
+      setHistory(recent.items || []);
     } catch { /* the library is optional while the service starts */ }
   }
 
@@ -105,6 +108,7 @@ export default function MusicPanel() {
   function playTrack(track: Track) {
     stopAll();
     setNow(track);
+    void fetch(`${API}/music/history`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(track) }).then(async response => { if (response.ok) { const data = await readJson(await fetch(`${API}/music/history`)); setHistory(data.items || []); } }).catch(() => undefined);
     if (track.source === "youtube") {
       setYoutubeId(track.id);
       return;
@@ -274,6 +278,7 @@ export default function MusicPanel() {
           <button className={tab === "discover" ? "active" : ""} onClick={() => setTab("discover")}>Discover</button>
           <button className={tab === "queue" ? "active" : ""} onClick={() => setTab("queue")}>Queue {queue.length > 0 && <small>{queue.length}</small>}</button>
           <button className={tab === "library" ? "active" : ""} onClick={() => setTab("library")}>Library</button>
+          <button className={tab === "history" ? "active" : ""} onClick={() => { setTab("history"); void loadLibrary(); }}><Clock3 size={13}/> Recently played</button>
         </div>
         {tab === "discover" && (
           <div className="music-search">
@@ -330,6 +335,18 @@ export default function MusicPanel() {
               </li>
             ))}
           </ul>
+        </>
+      )}
+
+      {tab === "history" && (
+        <>
+          <div className="music-heading-row"><h2 className="music-heading">Recently played</h2><button className="text-button" onClick={async()=>{await fetch(`${API}/music/history`,{method:"DELETE"});setHistory([]);}}>Clear history</button></div>
+          {history.length===0&&<p className="empty-state">Tracks you play from YouTube or Audius will appear here.</p>}
+          <ul className="track-list stagger">{history.map((track,index)=><li key={`${keyOf(track)}-${index}`} className="track-row">
+            {track.thumbnail&&<img src={track.thumbnail} alt="" width={48} height={48}/>}
+            <div className="track-meta"><strong>{track.title}</strong><span className="muted">{track.artist} · {track.source} · {track.played_at?new Date(track.played_at).toLocaleString():""}</span></div>
+            <button className="icon-button" onClick={()=>playTrack(track)} title="Play again"><Play size={16}/></button>
+          </li>)}</ul>
         </>
       )}
 
