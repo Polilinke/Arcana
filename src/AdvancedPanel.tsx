@@ -90,9 +90,8 @@ export default function AdvancedPanel() {
     if(result)await refresh();
   }
   async function togglePlugin(plugin:any) {
-    const result=await run("Plugin permissions updated.",()=>call("/productivity/plugins/external/"+encodeURIComponent(plugin.id),post({
-      enabled:!plugin.enabled,permissions:!plugin.enabled?(plugin.manifest?.permissions||[]):[]
-    }).method==="POST"?{...post({enabled:!plugin.enabled,permissions:!plugin.enabled?(plugin.manifest?.permissions||[]):[]}),method:"PATCH"}:{}));
+    const grant={enabled:!plugin.enabled,permissions:!plugin.enabled?(plugin.manifest?.permissions||[]):[]};
+    const result=await run("Plugin permissions updated.",()=>call("/productivity/plugins/external/"+encodeURIComponent(plugin.id),{...post(grant),method:"PATCH"}));
     if(result)await refresh();
   }
   async function getWeather() {
