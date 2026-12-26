@@ -4,7 +4,7 @@ import { API, errorText, readJson } from "./service";
 
 type MemoryItem = { id:number; content:string; source:string; created_at:string; category:string; importance:number; tags:string };
 type Doc = { id:number; name:string; mime:string; characters:number; chunks:number; created_at:string };
-type Providers = { configured:string[]; primary:string; fallback_enabled:boolean; models:Record<string,string> };
+type Providers = { configured:string[]; primary:string; fallback_enabled:boolean; models:Record<string,string>; routing?:any };
 
 export default function BrainPanel() {
  const [section,setSection] = useState("Memory");
@@ -85,7 +85,7 @@ export default function BrainPanel() {
   </>}
   {section==="Providers"&&<>
    <div className="settings-card"><div className="brain-provider-head"><Brain size={20}/><strong>AI provider routing</strong></div><p>API keys remain in your local .env file. This changes the active provider and fallback order without exposing credentials.</p><div className="voice-fields"><label>Primary provider<select value={primary} onChange={e=>setPrimary(e.target.value)}>{["gemini","groq"].map(name=><option key={name} value={name} disabled={!providers.configured.includes(name)}>{name==="gemini"?"Google Gemini":"Groq"}{providers.configured.includes(name)?"":" · key missing"}</option>)}</select></label><label>Fallback<select value={fallback?"on":"off"} onChange={e=>setFallback(e.target.value==="on")}><option value="on">Other configured provider</option><option value="off">Disabled</option></select></label></div><label className="brain-model-field">Gemini model<input value={geminiModel} onChange={e=>setGeminiModel(e.target.value)}/></label><label className="brain-model-field">Groq model<input value={groqModel} onChange={e=>setGroqModel(e.target.value)}/></label><div className="inline-actions"><button className="primary-button" onClick={()=>void saveProvider()} disabled={busy||!providers.configured.includes(primary)}><Zap size={14}/> Apply routing</button></div></div>
-   <div className="brain-doc-list">{["gemini","groq"].map(name=><article className="memory-card" key={name}><span>{name.toUpperCase()}</span><p>{providers.configured.includes(name)?"API key configured":"API key not configured"}</p><small>{providers.models?.[name]||"Model configured in environment"}</small></article>)}</div>
+   <div className="brain-doc-list">{["gemini","groq"].map(name=><article className="memory-card" key={name}><span>{name.toUpperCase()}</span><p>{providers.configured.includes(name)?"API key configured":"API key not configured"}</p><small>{providers.models?.[name]||"Model configured in environment"}</small>{providers.routing?.metrics?.[name]&&<small>{providers.routing.metrics[name].requests} requests · ~{providers.routing.metrics[name].estimated_input_tokens} input tokens estimated · {providers.routing.metrics[name].failures} failures</small>}</article>)}</div>
   </>}
  </section>;
 }
