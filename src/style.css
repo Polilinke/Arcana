@@ -481,3 +481,9 @@ select:focus,input:focus,textarea:focus{outline:none;border-color:var(--accent-b
 .brain-page label.primary-button{position:relative;width:max-content;margin-top:14px;overflow:hidden}
 .brain-page label.primary-button input{position:absolute;inset:0;opacity:0;cursor:pointer}
 @media(max-width:700px){.brain-memory-grid,.brain-doc-list,.brain-results{grid-template-columns:1fr}.brain-search{flex-direction:column}}
+
+.brain-memory-controls{display:flex;gap:9px;margin-top:12px}
+.brain-memory-controls label,.brain-model-field{display:flex;flex:1;flex-direction:column;gap:6px;color:var(--text-muted);font-size:9px}
+.brain-memory-controls select,.brain-model-field input{height:34px;min-width:0;padding:0 8px;border:1px solid color-mix(in srgb,var(--line) 13%,transparent);border-radius:8px;background:var(--surface-2);color:var(--text);font-size:10px}
+.brain-model-field{margin:14px 0}
+.brain-summary-text{white-space:pre-wrap;line-height:1.65}

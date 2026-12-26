@@ -214,20 +214,20 @@ async def startup() -> None:
     music_library = MusicLibrary(DATA_DIR / "music_library.db")
     from music.providers import MusicService
     music = MusicService(os.getenv("YOUTUBE_API_KEY", "").strip(), DATA_DIR / "music_quota.json")
-    configured_providers = []
-    if api_key:
-        from providers.gemini import GeminiProvider
-        configured_providers.append(GeminiProvider(api_key, os.getenv("GEMINI_MODEL", "gemini-3.5-flash-lite")))
-    if groq_key:
-        from providers.groq import GroqProvider
-        configured_providers.append(GroqProvider(groq_key, os.getenv("GROQ_MODEL", "llama-3.3-70b-versatile")))
-    if configured_providers:
+    if api_key or groq_key:
         from brain.assistant import Jarvis
-        from providers.router import ProviderRouter
-        provider = ProviderRouter(configured_providers[0], configured_providers[1] if len(configured_providers) > 1 else None)
-        provider.response_style = str(settings.get("response_style", "Balanced"))
-        assistant = Jarvis(provider, store)
-        assistant.auto_memory = bool(settings.get("auto_memory", True))
+        from providers.manager import build_provider_router
+        preferred = str(settings.get('primary_provider', 'gemini'))
+        if preferred == 'gemini' and not api_key and groq_key: preferred = 'groq'
+        if preferred == 'groq' and not groq_key and api_key: preferred = 'gemini'
+        try:
+            provider = build_provider_router(preferred, bool(settings.get('fallback_enabled', True)),
+                str(settings.get('gemini_model') or ''), str(settings.get('groq_model') or ''))
+            provider.response_style = str(settings.get('response_style', 'Balanced'))
+            assistant = Jarvis(provider, store)
+            assistant.auto_memory = bool(settings.get('auto_memory', True))
+        except ValueError:
+            assistant = None
 
 
 async def shutdown() -> None:

@@ -41,7 +41,7 @@ class KnowledgeLibrary:
  def list(self):
   return [dict(r) for r in self.db.execute("SELECT d.id,d.name,d.mime,d.characters,d.created_at,COUNT(c.id) chunks FROM knowledge_documents d LEFT JOIN knowledge_chunks c ON c.document_id=d.id GROUP BY d.id ORDER BY d.created_at DESC,d.id DESC")]
  def delete(self,doc_id):
-  cur=self.db.execute("DELETE FROM knowledge_documents WHERE id=?",(doc_id,)); self.db.commit(); return cur.rowcount>0
+  self.db.execute("DELETE FROM knowledge_chunks WHERE document_id=?",(doc_id,)); cur=self.db.execute("DELETE FROM knowledge_documents WHERE id=?",(doc_id,)); self.db.commit(); return cur.rowcount>0
  def search(self,query,limit=5):
   q=_terms(query)
   if not q:return []
