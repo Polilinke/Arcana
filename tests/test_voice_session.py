@@ -50,6 +50,13 @@ class VoiceSessionTextTests(unittest.TestCase):
         self.session.process_text("Arcana, hello again")
         self.assertTrue(self.session.status()["active"])
 
+    def test_assistant_audio_is_ignored_during_speech(self):
+        self.session.process_text("Arcana")
+        self.session.drain_events()
+        self.session.voice_state.set_speaking(True)
+        self.session.process_text("This is the assistant speaking")
+        self.assertEqual(self.events(), [])
+
     def test_unrelated_speech_is_not_sent_to_the_assistant(self):
         self.session.process_text("Arcana")
         self.session.drain_events()

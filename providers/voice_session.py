@@ -65,8 +65,8 @@ class VoiceSession:
             self._error = ""
             self._running = True
             self._thread = threading.Thread(target=self._run, name="arcana-wake-word", daemon=True)
+            self._emit("starting")
             self._thread.start()
-        self._emit("starting")
 
     def stop(self) -> None:
         with self._lock:
