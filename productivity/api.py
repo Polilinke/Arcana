@@ -80,6 +80,10 @@ class RoutineIn(BaseModel):
 class SearchSummaryIn(BaseModel):
     query:str=Field(min_length=2,max_length=180)
     items:list[dict[str,str]]=Field(min_length=1,max_length=8)
+class ResearchExtractIn(BaseModel):
+    url:str=Field(min_length=10,max_length=2000)
+class ResearchReportIn(BaseModel):
+    query:str=Field(min_length=2,max_length=500)
 class TranslationIn(BaseModel):
     text:str=Field(min_length=1,max_length=4000)
     target_language:str=Field(min_length=2,max_length=60)
@@ -355,6 +359,28 @@ def summarise_search(body:SearchSummaryIn):
     try: result=assistant.provider.reply(prompt,[],[])
     except Exception as exc: raise HTTPException(502,"Search summary provider request failed.") from exc
     return {"summary":str(result).strip(),"query":body.query}
+
+@router.post("/research/extract")
+def research_extract(body:ResearchExtractIn):
+    _require_enabled("web.search")
+    from productivity.research import extract_page,ResearchError
+    try: return extract_page(body.url)
+    except ResearchError as exc: raise HTTPException(422,str(exc)) from exc
+
+@router.post("/research/report")
+def research_report(body:ResearchReportIn):
+    _require_enabled("web.search")
+    from productivity.research import extract_page,create_report,ResearchError
+    from arcana_service import assistant
+    if assistant is None: raise HTTPException(503,"AI provider is not ready.")
+    results=web_search(body.query)
+    pages=[]
+    for item in results.get("items",[])[:5]:
+        try: pages.append(extract_page(item["url"]))
+        except Exception: continue
+    if not pages: raise HTTPException(502,"Search results were found, but no webpages could be safely extracted.")
+    try: return create_report(body.query,pages,assistant.provider)
+    except ResearchError as exc: raise HTTPException(503,str(exc)) from exc
 
 @router.get("/search")
 def web_search(query:str=Query(min_length=2,max_length=180)):
