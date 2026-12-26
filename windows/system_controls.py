@@ -105,7 +105,7 @@ def _radio_info(kind_name: str, enabled: bool | None = None) -> dict[str, Any]:
     _windows_only()
     try:
         import asyncio
-        from winsdk.windows.devices.radios import Radio, RadioState
+        from winsdk.windows.devices.radios import Radio, RadioState, RadioAccessStatus
         async def operation():
             radios=await Radio.get_radios_async()
             target=next((radio for radio in radios if kind_name in str(radio.kind).casefold()),None)
@@ -117,7 +117,7 @@ def _radio_info(kind_name: str, enabled: bool | None = None) -> dict[str, Any]:
             if not enabled: state=getattr(RadioState,"OFF",None) or getattr(RadioState,"Off",None)
             if state is None: raise RuntimeError("Windows radio state API is unavailable.")
             result=await target.set_state_async(state)
-            if not str(result).casefold().endswith("allowed"):
+            if result != RadioAccessStatus.ALLOWED:
                 raise RuntimeError("Windows denied permission to change this radio state.")
             return {"available":True,"enabled":enabled}
         return asyncio.run(operation())
