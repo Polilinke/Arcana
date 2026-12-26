@@ -179,6 +179,8 @@ def validate_plan(steps: list[dict[str, Any]]) -> list[dict[str, Any]]:
         "memory.search": {"query"},
         "windows.propose_open_path": {"path"},
         "windows.propose_launch_app": {"app_id"},
+        "windows.propose_open_file": {"query"},
+        "windows.propose_launch_app_by_name": {"query"},
         "task.manual_step": {"instruction"},
     }
     validated = []
@@ -212,13 +214,17 @@ def deterministic_plan(task: str, context: str = "") -> list[dict[str, Any]]:
                 break
         query = query[:100].strip() or value[:100]
         steps.append({"tool": "windows.search_files", "title": f"Search local folders for {query}", "arguments": {"query": query}})
-    if any(word in value for word in ("open app", "launch ", "start application")):
+    if value.startswith(("launch ", "open app ", "start application ")):
         query = value
         for prefix in ("launch ", "open app ", "start application "):
             if query.startswith(prefix):
                 query = query[len(prefix):]
                 break
-        steps.append({"tool": "windows.list_apps", "title": f"Find the requested application: {query[:70]}", "arguments": {"query": query[:80]}})
+        steps.append({"tool": "windows.propose_launch_app_by_name", "title": f"Find and request permission to launch {query[:70]}", "arguments": {"query": query[:80]}})
+    elif value.startswith("open ") and not value.startswith(("open wifi", "open wi-fi", "open bluetooth", "open notification", "open battery")):
+        query = value[len("open "):].removeprefix("file ").removeprefix("folder ").strip()
+        if query:
+            steps.append({"tool": "windows.propose_open_file", "title": f"Find and request permission to open {query[:70]}", "arguments": {"query": query[:80]}})
     if any(word in value for word in ("remember", "what did we decide", "recall", "my preferences", "previous conversation")):
         steps.append({"tool": "memory.search", "title": "Retrieve relevant local memories and prior conversations", "arguments": {"query": task[:200]}})
     unsupported = any(word in value for word in ("summarise", "summarize", "read the contents", "write a file", "save the summary", "send an email", "send a message", "browse the web", "search the web", "create a document"))
@@ -278,6 +284,26 @@ def execute_task(manager: TaskManager, task_id: str, store: Any, windows: Any, a
                     raise TaskError("Arcana can only propose launching an application returned by an earlier app-discovery step.")
                 result = actions.propose("launch_app", {"app_id": args["app_id"]})
                 result["requires_confirmation"] = True
+            elif tool == "windows.propose_open_file":
+                matches = windows.search_files(args["query"], 8)
+                exact = [item for item in matches if item.get("name", "").casefold() == args["query"].casefold()]
+                chosen = exact[0] if len(exact) == 1 else (matches[0] if len(matches) == 1 else None)
+                if chosen is None:
+                    result = {"requires_user": True, "message": "No unique file match was found. Review the search results in the System workspace.", "matches": matches}
+                else:
+                    result = actions.propose("open_path", {"path": chosen["path"]})
+                    result["requires_confirmation"] = True
+                    result["target"] = chosen["name"]
+            elif tool == "windows.propose_launch_app_by_name":
+                matches = windows.list_applications(args["query"])
+                exact = [item for item in matches if item.get("name", "").casefold() == args["query"].casefold()]
+                chosen = exact[0] if len(exact) == 1 else (matches[0] if len(matches) == 1 else None)
+                if chosen is None:
+                    result = {"requires_user": True, "message": "No unique application match was found. Review the application list in the System workspace.", "matches": matches}
+                else:
+                    result = actions.propose("launch_app", {"app_id": chosen["id"]})
+                    result["requires_confirmation"] = True
+                    result["target"] = chosen["name"]
             elif tool == "task.manual_step":
                 result = {"requires_user": True, "instruction": args["instruction"]}
             else:
@@ -310,6 +336,7 @@ def ai_plan(task: str, context: str, provider: Any) -> list[dict[str, Any]]:
         "windows.search_files with {query}; windows.list_apps with {query}; "
         "memory.search with {query}; windows.propose_open_path with {path} returned by a prior search; "
         "windows.propose_launch_app with {app_id} returned by prior app discovery; "
+        "windows.propose_open_file with {query}; windows.propose_launch_app_by_name with {query}; "
         "task.manual_step with {instruction}. Never invent paths or app IDs. "
         "Use manual_step for document reading/summarising/writing, web access, messaging, "
         "purchases, shell, scripts, or unsupported capabilities. Never output code or commands. "
