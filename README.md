@@ -274,4 +274,36 @@ Relevant saved memories, prior conversation excerpts and summaries are retrieved
 
 Task plans and step results are saved in the existing local SQLite database and can be revisited, run, resumed after a failed step, or cancelled. Read-only registered tools can run automatically. Opening a file or launching an application only creates an expiring Windows confirmation proposal; the user must explicitly confirm it. There is no shell, PowerShell, arbitrary script, or free-form command tool.
 
-Current tool coverage includes Windows status, filename search, Start Menu application discovery and local memory/conversation recall. Document-content summarisation, writing/saving files, web actions, messaging, and other unsupported operations are surfaced as manual steps rather than falsely reported as completed. Full undo is not possible for actions that Windows does not expose a reversible API for.
+Current tool coverage includes Windows status, filename search, Start Menu application discovery, local memory/conversation recall, and direct knowledge-library search, document reading and summarisation. The local library accepts PDF, DOCX, TXT, Markdown, CSV and LOG files. PDF passages retain page references; DOCX extraction includes paragraphs and tables; text files retain line-range references. Full extracted text is stored locally in SQLite and can be read from the Tasks workspace. Document reading is bounded to 30,000 characters per task result, while summarisation can process up to 100,000 locally.
+
+Document summaries are local and extractive by default. An explicit **Allow cloud document summarisation** setting is off by default; only when enabled may Arcana send the selected document text to the configured provider. Cloud summarisation is bounded to 40,000 characters and uses section summaries followed by a combined summary. If the provider is unavailable or the document exceeds that limit, Arcana falls back to local summarisation. Ambiguous document matches are rejected with the matching filenames instead of silently choosing the wrong document.
+
+Scanned image-only PDFs still need OCR and currently return a clear unsupported-text message. The library does not yet extract embedded images, preserve complex page layout, or support XLSX/PPTX. Writing/saving files, web actions, messaging, and other unsupported operations remain manual steps rather than being falsely reported as completed. Full undo is not possible for actions that Windows does not expose a reversible API for.
+
+### Document and knowledge tools
+
+| Tool | Purpose |
+|---|---|
+| `knowledge.search` | Retrieve ranked passages from imported local documents, with page/line/table references |
+| `knowledge.read_document` | Read the selected document's extracted text, with a bounded output and truncation indicator |
+| `knowledge.summarise_document` | Create a local extractive summary, or an opt-in provider-assisted summary |
+
+These tools operate on documents already imported in **Brain → Knowledge**. They do not search arbitrary disk files or upload documents during import. The document-processing privacy setting is separate from the cloud task-planning setting.
+
+
+## Phase 6 — Deep Knowledge Intelligence (planned)
+
+Phase 6 builds on the new document tools and turns Arcana's imported library into a research assistant rather than a filename-and-passage index. The goal is to answer questions across several documents with traceable page-level evidence, compare sources, and make retrieval more reliable without sacrificing the local-first privacy model.
+
+Planned capabilities:
+
+- Hybrid semantic and lexical retrieval, with local embeddings and reranking rather than keyword overlap alone.
+- Grounded question answering across one or many documents, with citations to the exact document and page/section.
+- Cross-document summaries, comparisons, contradiction detection and source-aware study notes.
+- Local OCR for scanned PDFs and image-based pages, with an explicit status when OCR cannot read a page.
+- Better extraction of tables, headings, formulas and document structure, plus support for additional office formats where dependencies remain lightweight.
+- Incremental re-indexing, document version detection, duplicate handling and reliable deletion of derived chunks.
+- Knowledge-library filters, collections and tags that can be used directly by the task planner.
+- Voice-driven questions and follow-up tasks over the local library.
+
+Privacy remains central: imports and indexing stay local; any future cloud analysis must be explicitly enabled and clearly disclose which document text will leave the computer. Phase 6 is a plan, not implemented functionality.
