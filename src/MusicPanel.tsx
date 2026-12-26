@@ -155,6 +155,17 @@ export default function MusicPanel() {
     finally { setLoading(false); }
   }
 
+  async function recommendFromHistory() {
+    const counts = new Map<string, number>();
+    history.forEach(track => { if (track.artist) counts.set(track.artist, (counts.get(track.artist) || 0) + 1); });
+    const artist = [...counts.entries()].sort((a,b)=>b[1]-a[1])[0]?.[0];
+    if (!artist) { setStatus("Play a few tracks first so Arcana can build recommendations."); return; }
+    setQuery(artist); setTab("discover"); setLoading(true);
+    try { const data = await readJson(await fetch(`${API}/music/search?source=${source}&q=${encodeURIComponent(artist)}`)); setTracks(data.items || []); setHeading(`Because you listen to ${artist}`); }
+    catch (error) { setStatus(errorText(error)); }
+    finally { setLoading(false); }
+  }
+
   // Plays the next queued track. The first queued track is removed from the queue when it starts.
   function playNext() {
     const [next, ...rest] = queueRef.current;
@@ -378,7 +389,7 @@ export default function MusicPanel() {
 
       {tab === "history" && (
         <>
-          <div className="music-heading-row"><h2 className="music-heading">Recently played</h2><button className="text-button" onClick={async()=>{await fetch(`${API}/music/history`,{method:"DELETE"});setHistory([]);}}>Clear history</button></div>
+          <div className="music-heading-row"><h2 className="music-heading">Recently played</h2><div><button className="text-button" onClick={()=>void recommendFromHistory()}>For you</button><button className="text-button" onClick={async()=>{await fetch(`${API}/music/history`,{method:"DELETE"});setHistory([]);}}>Clear history</button></div></div>
           {history.length===0&&<p className="empty-state">Tracks you play from YouTube or Audius will appear here.</p>}
           <ul className="track-list stagger">{history.map((track,index)=><li key={`${keyOf(track)}-${index}`} className="track-row">
             {track.thumbnail&&<img src={track.thumbnail} alt="" width={48} height={48}/>}
