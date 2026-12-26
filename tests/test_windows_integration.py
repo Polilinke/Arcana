@@ -21,6 +21,15 @@ class WindowsIntegrationTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "expired"):
                 actions.confirm(proposal["id"])
 
+    def test_cancelled_action_cannot_run(self):
+        actions = integration.IntegrationActions()
+        proposal = actions.propose("launch_app", {"app_id": "c" * 32})
+        with patch.object(integration, "launch_application") as launch:
+            self.assertTrue(actions.cancel(proposal["id"]))
+            with self.assertRaisesRegex(ValueError, "expired"):
+                actions.confirm(proposal["id"])
+            launch.assert_not_called()
+
     def test_expired_action_cannot_run(self):
         actions = integration.IntegrationActions()
         proposal = actions.propose("launch_app", {"app_id": "b" * 32})
