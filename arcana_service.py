@@ -269,6 +269,12 @@ async def shutdown() -> None:
     assistant = None
 
 
+def _require_music_plugin() -> None:
+    from productivity.api import db as productivity_db
+    plugin = productivity_db.one("SELECT enabled FROM plugins WHERE id='music.arcana'")
+    if not plugin or not plugin["enabled"]:
+        raise HTTPException(status_code=403, detail="Arcana Music is disabled in Productivity → Plugins.")
+
 def _music_error(exc: Exception) -> HTTPException:
     from music.providers import MusicError
     if isinstance(exc, MusicError):
@@ -278,6 +284,7 @@ def _music_error(exc: Exception) -> HTTPException:
 
 @app.get("/music/status")
 async def music_status() -> dict[str, Any]:
+    _require_music_plugin()
     if music is None:
         raise HTTPException(status_code=503, detail="Arcana is still starting.")
     return music.status()
@@ -288,6 +295,7 @@ async def music_search(
     q: str = Query(default="", max_length=100),
     source: Literal["youtube", "audius"] = "youtube",
 ) -> dict[str, Any]:
+    _require_music_plugin()
     if music is None:
         raise HTTPException(status_code=503, detail="Arcana is still starting.")
     try:
@@ -301,6 +309,7 @@ async def music_trending(
     source: Literal["youtube", "audius"] = "youtube",
     region: str = Query(default="IN", max_length=2),
 ) -> dict[str, Any]:
+    _require_music_plugin()
     if music is None:
         raise HTTPException(status_code=503, detail="Arcana is still starting.")
     try:
@@ -323,6 +332,7 @@ class PlaylistIn(BaseModel):
 
 
 def _library() -> Any:
+    _require_music_plugin()
     if music_library is None:
         raise HTTPException(status_code=503, detail="Arcana is still starting.")
     return music_library
