@@ -351,8 +351,7 @@ async def record_music_play(track: TrackIn) -> dict[str, bool]:
 @app.delete("/music/history")
 async def clear_music_history() -> dict[str, bool]:
     library = _library()
-    await asyncio.to_thread(library._connection.execute, "DELETE FROM recent_plays")
-    await asyncio.to_thread(library._connection.commit)
+    await asyncio.to_thread(library.clear_history)
     return {"cleared": True}
 
 
