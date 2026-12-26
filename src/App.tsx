@@ -1103,11 +1103,11 @@ export default function App() {
 
           <h2 className="group-title">Intelligence & API usage</h2>
           <div className="settings-card appearance-card">
-            <div><strong>Cloud policy for task planning</strong><p>These preferences define how the upcoming AI task planner should use cloud reasoning. Current recognised Windows commands already run locally; ordinary AI chat still uses your configured provider.</p></div>
+            <div><strong>Cloud policy for task planning</strong><p>These preferences control cloud reasoning when Arcana creates task plans. Simple tasks can use the local planner; ordinary AI chat still uses your configured provider.</p></div>
             <select value={settings.cloud_ai_policy} onChange={event => { const next = { ...settings, cloud_ai_policy: event.target.value as Settings["cloud_ai_policy"] }; setSettings(next); void saveSettings(next); }} aria-label="Cloud reasoning policy">
               <option value="disabled">Disabled for tool execution</option>
               <option value="selective">Selective (recommended)</option>
-              <option value="always">Cloud-first</option>
+              <option value="always">Always use cloud planning</option>
             </select>
           </div>
           <div className="settings-card appearance-card">
