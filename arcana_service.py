@@ -835,7 +835,7 @@ async def update_settings(request: SettingsRequest) -> dict[str, Any]:
     if assistant is not None and ({"primary_provider", "fallback_enabled", "gemini_model", "groq_model"} & updates.keys()):
         from providers.manager import build_provider_router
         try:
-            router = build_provider_router(str(settings.get("primary_provider", "gemini")), bool(settings.get("fallback_enabled", True)), str(settings.get("gemini_model") or ""), str(settings.get("groq_model") or ""))
+            router = build_provider_router(str(settings.get("primary_provider", "gemini")), bool(settings.get("fallback_enabled", False)), str(settings.get("gemini_model") or ""), str(settings.get("groq_model") or ""))
             router.response_style = str(settings.get("response_style", "Balanced"))
             assistant.provider = router
         except ValueError as exc:
