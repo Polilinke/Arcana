@@ -318,6 +318,12 @@ def add_reminder(body:ReminderIn):
     _require_enabled("reminders.local")
     ident=new_id(); db.write("INSERT INTO reminders(id,title,due_at,details,status,created_at,notified_at) VALUES(?,?,?,?,?,?,NULL)",(ident,body.title.strip(),body.due_at,body.details,"pending",now_iso()))
     return db.one("SELECT * FROM reminders WHERE id=?",(ident,))
+@router.post("/reminders/{ident}/notified")
+def mark_reminder_notified(ident:str):
+    _require_enabled("reminders.local")
+    db.write("UPDATE reminders SET notified_at=COALESCE(notified_at,?) WHERE id=?",(now_iso(),ident))
+    return {"notified":True}
+
 @router.post("/reminders/{ident}/dismiss")
 def dismiss_reminder(ident:str):
     _require_enabled("reminders.local")
@@ -750,7 +756,9 @@ def _reminder_worker():
                         claim=db.db.execute("UPDATE reminders SET notified_at=? WHERE id=? AND notified_at IS NULL",(now_iso(),item["id"]))
                         db.db.commit()
                     if claim.rowcount == 1:
-                        show_toast("Arcana reminder: "+item["title"],message)
+                        sent=show_toast("Arcana reminder: "+item["title"],message)
+                        if not sent:
+                            db.write("UPDATE reminders SET notified_at=NULL WHERE id=?",(item["id"],))
                 except Exception:
                     continue
         except Exception:
