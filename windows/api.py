@@ -333,8 +333,30 @@ async def confirm_intelligence_task_action(task_id: str, token: str) -> dict[str
         raise HTTPException(status_code=403, detail="That confirmation does not belong to this task.")
     try:
         message = await asyncio.to_thread(actions.confirm, token)
+        for step in task.get("steps", []):
+            result = step.get("result")
+            if isinstance(result, dict) and result.get("id") == token:
+                result["confirmed"] = True
+                manager = TaskManager(store)
+                await asyncio.to_thread(manager.step_state, task_id, step["position"], "completed", result)
+                updated = await asyncio.to_thread(manager.get, task_id)
+                if updated and all(item["status"] == "completed" for item in updated["steps"]):
+                    await asyncio.to_thread(manager.run_state, task_id, "completed")
+                break
         return {"confirmed": True, "message": message}
     except ValueError as exc:
         raise HTTPException(status_code=409, detail=str(exc)) from exc
     except RuntimeError as exc:
         raise HTTPException(status_code=503, detail=str(exc)) from exc
+
+
+@router.post("/intelligence/tasks/{task_id}/steps/{position}/complete")
+async def complete_intelligence_manual_step(task_id: str, position: int) -> dict[str, Any]:
+    from arcana_service import store
+    from intelligence.task_engine import TaskManager
+    if store is None:
+        raise HTTPException(status_code=503, detail="Arcana's local memory store is not ready.")
+    result = await asyncio.to_thread(TaskManager(store).complete_manual_step, task_id, position)
+    if result is None:
+        raise HTTPException(status_code=404, detail="Manual step not found or already completed.")
+    return result
