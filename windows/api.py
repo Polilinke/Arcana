@@ -108,6 +108,11 @@ async def propose_windows_action(body: ActionProposal) -> dict[str, Any]:
     return {**proposal, "description": _description(body)}
 
 
+@router.post("/windows/actions/{token}/cancel")
+async def cancel_windows_action(token: str) -> dict[str, bool]:
+    return {"cancelled": actions.cancel(token)}
+
+
 @router.post("/windows/actions/{token}/confirm")
 async def confirm_windows_action(token: str) -> dict[str, str]:
     try:
