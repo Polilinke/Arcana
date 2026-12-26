@@ -142,7 +142,7 @@ class TaskManager:
             row = self.store.connection.execute(
                 "SELECT tool,status FROM task_steps WHERE task_id=? AND position=?", (task_id, position)
             ).fetchone()
-            if row is None or row["tool"] != "task.manual_step" or row["status"] == "completed":
+            if row is None or row["tool"] != "task.manual_step" or row["status"] in {"completed", "cancelled"}:
                 return None
             self.store.connection.execute(
                 "UPDATE task_steps SET status='completed',result_json=?,updated_at=CURRENT_TIMESTAMP WHERE task_id=? AND position=?",
