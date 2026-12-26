@@ -7,7 +7,7 @@ _STOP={"the","and","for","with","that","this","from","have","your","you","are","
 def terms(text): return {w for w in _WORDS.findall(text.lower()) if w not in _STOP}
 def category_for(text,tags=""):
  v=(text+" "+tags).lower()
- for name,words in {"preferences":("prefer","favourite","favorite","like","dislike","enjoy"),"learning":("study","school","exam","biology","math","science","learn","chapter"),"projects":("project","arcana","winterfall","resona","repository","app","build"),"music":("piano","music","song","album","playlist","instrument"),"workflows":("routine","workflow","remind","schedule","task")}.items():
+ for name,words in {"music":("piano","music","song","album","playlist","instrument"),"learning":("study","school","exam","biology","math","science","learn","chapter"),"projects":("project","arcana","winterfall","resona","repository","app","build"),"preferences":("prefer","favourite","favorite","like","dislike","enjoy"),"workflows":("routine","workflow","remind","schedule","task")}.items():
   if any(w in v for w in words): return name
  return "general"
 class MemoryIntelligence:
