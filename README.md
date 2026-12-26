@@ -345,6 +345,9 @@ The Advanced workspace exposes optional capabilities and their setup status:
 - **External plugins.** ZIP packages are accepted only as declarative manifests and static assets. Executable code is rejected and packages are not run. Requested capabilities must be explicitly granted. This is a safe registry/SDK foundation, not an executable third-party plugin runtime or marketplace.
 - **Live music spectrum.** Audius playback can drive a circular Web Audio analyser when the stream permits cross-origin analysis. YouTube's embedded player remains outside the browser audio graph. Global media controls use the WebView Media Session API where supported.
 - **HUD activity.** The HUD distinguishes listening, thinking, speaking and standby states.
+- **Learning insights.** Local study sessions started from routines are recorded with subject, duration and completion. The Advanced workspace summarises study time, frequent subjects, active hours, task totals and note tags from the last 30 days.
+- **Document editor.** Create and edit Markdown, plain-text and CSV files in the user's `Documents/Arcana` folder. The task engine can list, read, create and update these local documents through its allow-listed tools.
+- **Windows radio controls.** Direct Wi-Fi and Bluetooth radio toggles use the optional Windows Radio API bindings and remain behind expiring confirmation tokens. If the optional `winsdk` package is absent, the Settings handoff remains available.
 
 Optional dependencies are kept out of the default Windows build to avoid adding large model/OCR packages and external setup to every installation. Install only the capabilities you want:
 
@@ -352,4 +355,4 @@ Optional dependencies are kept out of the default Windows build to avoid adding 
 python -m pip install -r optional-capabilities-requirements.txt
 ```
 
-Some capabilities still require provider-side setup, optional packages, Windows hardware support, or a running background worker. They are not silently enabled.
+For an installed Tauri build, install the optional packages in the same Python environment used to build the sidecar, then rebuild the sidecar so PyInstaller can collect them. Large model dependencies can make the sidecar substantially bigger. Tesseract itself is a separate Windows installation and must be on PATH.\n\nSome capabilities still require provider-side setup, optional packages, Windows hardware support, or a running background worker. They are not silently enabled.
