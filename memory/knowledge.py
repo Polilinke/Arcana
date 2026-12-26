@@ -127,22 +127,27 @@ class KnowledgeLibrary:
                 document = Document(io.BytesIO(data))
             except Exception as exc:
                 raise ValueError("This DOCX file could not be opened. It may be damaged or encrypted.") from exc
+            from docx.text.paragraph import Paragraph
+            from docx.table import Table
             segments = []
             paragraph_number = 0
-            for paragraph in document.paragraphs:
-                paragraph_number += 1
-                text = paragraph.text.strip()
-                if text:
-                    style = getattr(paragraph.style, "name", "") or "Paragraph"
-                    segments.append((text, f"{style} · paragraph {paragraph_number}"))
-            for table_number, table in enumerate(document.tables, start=1):
-                rows = []
-                for row in table.rows:
-                    cells = [cell.text.strip().replace("\n", " / ") for cell in row.cells]
-                    rows.append(" | ".join(cells))
-                table_text = "\n".join(row for row in rows if row.strip())
-                if table_text:
-                    segments.append((table_text, f"Table {table_number}"))
+            table_number = 0
+            for block in document.iter_inner_content():
+                if isinstance(block, Paragraph):
+                    paragraph_number += 1
+                    text = block.text.strip()
+                    if text:
+                        style = getattr(block.style, "name", "") or "Paragraph"
+                        segments.append((text, f"{style} · paragraph {paragraph_number}"))
+                elif isinstance(block, Table):
+                    table_number += 1
+                    rows = []
+                    for row in block.rows:
+                        cells = [cell.text.strip().replace("\n", " / ") for cell in row.cells]
+                        rows.append(" | ".join(cells))
+                    table_text = "\n".join(row for row in rows if row.strip())
+                    if table_text:
+                        segments.append((table_text, f"Table {table_number}"))
             if not segments:
                 raise ValueError("No readable text was found in this DOCX document.")
             return segments
