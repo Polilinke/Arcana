@@ -327,3 +327,29 @@ The Quick Tools workspace includes a safe arithmetic calculator, provider-backed
 The productivity endpoints also include `GET /productivity/schedules`, `POST /productivity/routines/{id}/schedule`, `DELETE /productivity/schedules/{id}`, `POST /productivity/translate`, and `GET /productivity/search?query=...`. One-time scheduled routines are executed by a lightweight worker while Arcana is running, and currently accept only routines that create local to-do items. Recurrence, native Windows background delivery, and event-triggered automation remain future work. Music history is available through `GET/POST/DELETE /music/history`.
 
 Custom dashboard text widgets can be added from **Productivity → Overview → Customise dashboard**. Built-in widgets can be shown/hidden, renamed and reordered with the position controls. The widget system is intentionally data-only; it does not execute embedded scripts.
+
+
+## Advanced capabilities
+
+The Advanced workspace exposes optional capabilities and their setup status:
+
+- **Semantic knowledge search and grounded Q&A.** Optional local SentenceTransformers embeddings; the model must already be cached locally. Answers use retrieved document passages and inline numbered citations. Lexical search remains available without the optional model.
+- **Scanned-document OCR.** Optional Pillow, pytesseract, pypdfium2 and the Tesseract Windows executable. OCR output is imported into the local knowledge library.
+- **Automatic folder indexing.** Register folders inside the current Windows user profile. Arcana checks them every two minutes while the service is running, imports supported file types and removes stale source references. Files are not uploaded to a cloud service for indexing.
+- **Research reports.** DuckDuckGo discovery followed by bounded webpage extraction and AI reports with source URLs and inline citations. Private/local IP addresses, non-standard ports, redirects and non-HTML responses are blocked.
+- **Weather.** Current conditions from Open-Meteo using coordinates entered by the user.
+- **Recurring calendar events and routines.** Local recurrence options are daily, weekly and monthly.
+- **Event-driven routines.** App-running, headphone-output, network-connected, low-battery and idle-time triggers are polled while the scheduler is active. Triggered routines are restricted to creating local tasks.
+- **Background reminders and schedules.** Optional native toast notifications use winotify. To keep local schedules running after the main window closes, the source checkout includes user-level Task Scheduler scripts in `scripts/`. Run `install_background_task.ps1` manually to opt in; `uninstall_background_task.ps1` removes it. The background worker needs Python and the Arcana dependencies available on the machine.
+- **Google Calendar.** Optional OAuth desktop flow and event import/export. Supply a Google OAuth Desktop client JSON file as `google-oauth-client.json` in Arcana's data directory (or set `GOOGLE_OAUTH_CLIENT_FILE`). Install `optional-capabilities-requirements.txt`, connect explicitly in Advanced, then run Sync.
+- **External plugins.** ZIP packages are accepted only as declarative manifests and static assets. Executable code is rejected and packages are not run. Requested capabilities must be explicitly granted. This is a safe registry/SDK foundation, not an executable third-party plugin runtime or marketplace.
+- **Live music spectrum.** Audius playback can drive a circular Web Audio analyser when the stream permits cross-origin analysis. YouTube's embedded player remains outside the browser audio graph. Global media controls use the WebView Media Session API where supported.
+- **HUD activity.** The HUD distinguishes listening, thinking, speaking and standby states.
+
+Optional dependencies are kept out of the default Windows build to avoid adding large model/OCR packages and external setup to every installation. Install only the capabilities you want:
+
+```powershell
+python -m pip install -r optional-capabilities-requirements.txt
+```
+
+Some capabilities still require provider-side setup, optional packages, Windows hardware support, or a running background worker. They are not silently enabled.
