@@ -604,8 +604,7 @@ def research_extract(body:ResearchExtractIn):
 def research_report(body:ResearchReportIn):
     _require_enabled("web.search")
     from productivity.research import extract_page,create_report,ResearchError
-    from arcana_service import assistant
-    if assistant is None: raise HTTPException(503,"AI provider is not ready.")
+    if _ai_provider is None: raise HTTPException(503,"AI provider is not ready.")
     results=web_search(body.query)
     pages=[]
     for item in results.get("items",[])[:5]:
