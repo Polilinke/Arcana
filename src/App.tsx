@@ -15,7 +15,7 @@ import { useMicLevel } from "./voice/useMicLevel";
 import { useVoiceState } from "./voice/useVoiceState";
 
 type Message = { id?: number; role: "you" | "arcana"; text: string; streaming?: boolean;
-  action?: { id: string; label: string; state: "pending" | "done" | "cancelled"; result?: string } };
+  action?: { id: string; label: string; state: "pending" | "done" | "cancelled"; result?: string; scope?: "quick" | "windows" } };
 type Conversation = { id: number; title: string; preview?: string; updated_at?: string };
 type Memory = { id: number; text: string; created_at?: string; tags?: string[] };
 type Settings = {
@@ -337,7 +337,32 @@ export default function App() {
       flashReactor();
       return;
     }
-    // Short messages are checked for quick actions first. Anything else goes to chat as usual.
+    // Phase 4: route supported natural-language Windows requests through the typed action engine.
+    // Unknown requests continue to the normal AI conversation without being blocked.
+    if (value.length <= 160) {
+      try {
+        const routed = await readJson(await fetch(`${API}/windows/intelligence/route`, {
+          method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ text: value }),
+        }));
+        if (routed.matched) {
+          if (routed.type === "action") {
+            setMessages(current => [...current, { role: "arcana", text: routed.description,
+              action: { id: routed.id, label: routed.label, state: "pending", scope: "windows" } }]);
+          } else if (routed.type === "status") {
+            setMessages(current => [...current, { role: "arcana", text: `${routed.summary}\\n${JSON.stringify(routed.result, null, 2)}` }]);
+          } else if (routed.type === "search") {
+            const lines = (routed.items || []).map((item: any) => `${item.kind}: ${item.name} — ${item.path}`);
+            setMessages(current => [...current, { role: "arcana", text: lines.length
+              ? `${routed.summary}\\n${lines.join("\\n")}\\nSelect a result in the System workspace to open it.`
+              : `${routed.summary}\\nNo matching files or folders were found.` }]);
+          } else {
+            setMessages(current => [...current, { role: "arcana", text: routed.message || "I could not complete that request." }]);
+          }
+          return;
+        }
+      } catch { /* unsupported or unavailable intent routing falls through to normal chat */ }
+    }
+    // Existing quick actions remain available for their original fixed command patterns.
     if (value.length <= 120) {
       try {
         const proposal = await readJson(await fetch(`${API}/actions/propose`, {
@@ -363,7 +388,8 @@ export default function App() {
     const action = messages[index]?.action;
     if (!action) return;
     try {
-      const data = await readJson(await fetch(`${API}/actions/${action.id}/confirm`, { method: "POST" }));
+      const endpoint = action.scope === "windows" ? `${API}/windows/actions/${action.id}/confirm` : `${API}/actions/${action.id}/confirm`;
+      const data = await readJson(await fetch(endpoint, { method: "POST" }));
       setActionState(index, "done", data.message);
     } catch (error) { setActionState(index, "done", errorText(error)); }
   }
