@@ -118,7 +118,7 @@ def _expand_calendar_events(rows:list[dict],start:datetime,end:datetime,limit:in
                 year=current.year+(1 if current.month==12 else 0)
                 current=current.replace(year=year,month=month,day=min(current.day,_calendar.monthrange(year,month)[1]))
             else: break
-    expanded.sort(key=lambda item:item["start_at"])
+    expanded.sort(key=lambda item:_as_datetime(item["start_at"]))
     return expanded[:limit]
 
 class TodoIn(BaseModel):
@@ -486,6 +486,7 @@ def schedule_routine(ident:str,body:ScheduleIn):
     try:
         run_at=datetime.fromisoformat(body.run_at.replace("Z","+00:00"))
         if run_at.tzinfo is None: run_at=run_at.replace(tzinfo=timezone.utc)
+        run_at=run_at.astimezone(timezone.utc)
     except ValueError as exc: raise HTTPException(422,"Enter a valid ISO date and time.") from exc
     if run_at <= datetime.now(timezone.utc): raise HTTPException(422,"Choose a future schedule time.")
     sid=new_id(); db.write("INSERT INTO routine_schedules(id,routine_id,run_at,status,created_at,recurrence) VALUES(?,?,?,?,?,?)",(sid,ident,run_at.isoformat(),"scheduled",now_iso(),body.recurrence))
