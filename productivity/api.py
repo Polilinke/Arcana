@@ -10,6 +10,54 @@ from productivity.store import ProductivityStore, now_iso, new_id
 
 router=APIRouter(prefix="/productivity",tags=["productivity"])
 db=ProductivityStore()
+_google_calendar = None
+
+def _google():
+    global _google_calendar
+    if _google_calendar is None:
+        from productivity.google_calendar import GoogleCalendar
+        from productivity.store import DB_PATH
+        _google_calendar = GoogleCalendar(DB_PATH.parent, db)
+    return _google_calendar
+
+@router.get("/google/status")
+def google_calendar_status():
+    return _google().status()
+
+@router.post("/google/connect")
+def google_calendar_connect():
+    from productivity.google_calendar import GoogleCalendarError
+    try:
+        return _google().connect()
+    except GoogleCalendarError as exc:
+        raise HTTPException(503,str(exc)) from exc
+
+@router.post("/google/sync")
+def google_calendar_sync():
+    _require_enabled("calendar.google")
+    from productivity.google_calendar import GoogleCalendarError
+    try:
+        return _google().sync()
+    except GoogleCalendarError as exc:
+        raise HTTPException(502,str(exc)) from exc
+
+@router.post("/google/disconnect")
+def google_calendar_disconnect():
+    return _google().disconnect()
+
+@router.get("/weather")
+def current_weather(lat:float=Query(ge=-90,le=90),lon:float=Query(ge=-180,le=180)):
+    url="https://api.open-meteo.com/v1/forecast?"+urllib.parse.urlencode({
+        "latitude":lat,"longitude":lon,"current":"temperature_2m,relative_humidity_2m,apparent_temperature,precipitation,weather_code,wind_speed_10m",
+        "timezone":"auto"
+    })
+    try:
+        request=urllib.request.Request(url,headers={"User-Agent":"ArcanaDesktop/2.0"})
+        with urllib.request.urlopen(request,timeout=8) as response:
+            data=json.loads(response.read(300000).decode("utf-8"))
+        return {"location":{"latitude":lat,"longitude":lon},"current":data.get("current",{}),"units":data.get("current_units",{}),"provider":"Open-Meteo"}
+    except Exception as exc:
+        raise HTTPException(502,"Weather data is temporarily unavailable.") from exc
 
 def _require_enabled(plugin_id:str):
     plugin=db.one("SELECT enabled FROM plugins WHERE id=?",(plugin_id,))
