@@ -211,11 +211,19 @@ def execute_task(manager: TaskManager, task_id: str, store: Any, windows: Any, a
     if task["status"] in {"completed", "cancelled"}:
         return task
     manager.run_state(task_id, "running")
+    discovered_paths: set[str] = set()
+    discovered_app_ids: set[str] = set()
     for step in task["steps"]:
+
         current = manager.get(task_id)
         if current is None or current["status"] == "cancelled":
             return manager.get(task_id) or task
         if step["status"] == "completed":
+            previous = step.get("result")
+            if isinstance(previous, list):
+                for item in previous:
+                    if isinstance(item, dict) and isinstance(item.get("path"), str): discovered_paths.add(item["path"])
+                    if isinstance(item, dict) and isinstance(item.get("id"), str): discovered_app_ids.add(item["id"])
             continue
         position, tool, args = step["position"], step["tool"], step["arguments"]
         manager.step_state(task_id, position, "running")
@@ -234,9 +242,13 @@ def execute_task(manager: TaskManager, task_id: str, store: Any, windows: Any, a
                     "conversations": intelligence.search_conversations(args["query"], limit=5),
                 }
             elif tool == "windows.propose_open_path":
+                if args["path"] not in discovered_paths:
+                    raise TaskError("Arcana can only propose opening a path returned by an earlier file-search step.")
                 result = actions.propose("open_path", {"path": args["path"]})
                 result["requires_confirmation"] = True
             elif tool == "windows.propose_launch_app":
+                if args["app_id"] not in discovered_app_ids:
+                    raise TaskError("Arcana can only propose launching an application returned by an earlier app-discovery step.")
                 result = actions.propose("launch_app", {"app_id": args["app_id"]})
                 result["requires_confirmation"] = True
             elif tool == "task.manual_step":
@@ -244,6 +256,10 @@ def execute_task(manager: TaskManager, task_id: str, store: Any, windows: Any, a
             else:
                 raise TaskError("Tool is not registered.")
             manager.step_state(task_id, position, "completed", result=result)
+            if isinstance(result, list):
+                for item in result:
+                    if isinstance(item, dict) and isinstance(item.get("path"), str): discovered_paths.add(item["path"])
+                    if isinstance(item, dict) and isinstance(item.get("id"), str): discovered_app_ids.add(item["id"])
         except Exception as exc:
             manager.step_state(task_id, position, "failed", error=str(exc))
             manager.run_state(task_id, "failed", error=str(exc))
