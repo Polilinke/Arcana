@@ -134,6 +134,11 @@ class MusicLibrary:
             )
             self._connection.commit()
 
+    def clear_history(self) -> None:
+        with self._lock:
+            self._connection.execute("DELETE FROM recent_plays")
+            self._connection.commit()
+
     def recent_plays(self) -> list[dict[str, Any]]:
         with self._lock:
             rows = self._connection.execute(
