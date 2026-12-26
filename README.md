@@ -232,3 +232,19 @@ Arcana's Python service listens only on `127.0.0.1:8765`, so these endpoints are
 | GET | `/openapi.json` | The machine-readable description of all endpoints |
 
 **Privacy:** error reports and exports stay on this computer. Keys are removed from reports, and `/keys` never returns a full key.
+
+
+## Windows integration (Phase 3)
+
+The **System** workspace provides local system telemetry, Start Menu application discovery,
+filename-only search in common user folders, visible-window controls, and clipboard text tools.
+
+- App launching and window changes require a fresh confirmation and use expiring one-time tokens.
+- File search only matches names; it does not index or read file contents.
+- Clipboard access is off by default and must be enabled for the current app session. It resets when Arcana restarts.
+- System telemetry does not collect process names, command lines, or file contents.
+- Windows integrations are local to the desktop sidecar; unsupported platforms return an unavailable/empty result.
+
+API: `GET /windows/system`, `GET /windows/apps`, `GET /windows/files?q=...`,
+`GET /windows/windows`, `POST /windows/actions/propose`,
+`POST /windows/actions/{token}/confirm`, and `/windows/clipboard`.

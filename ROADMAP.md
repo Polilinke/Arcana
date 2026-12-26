@@ -63,3 +63,15 @@ Status key: ✅ done · 🔨 in progress · ⏳ planned · 💭 idea
 - [ ] Echo cancellation and microphone feedback suppression
 - [ ] Wake-word accuracy tuning across accents and noisy rooms
 - [ ] End-to-end microphone testing on supported Windows hardware
+
+
+## Phase 3 — Windows integration
+
+- [x] Read-only CPU, memory, battery, storage and uptime telemetry
+- [x] Discover and launch Start Menu applications with one-time confirmation
+- [x] Bounded filename-only search across common user folders
+- [x] List visible windows and confirm focus/minimise/maximise/restore actions
+- [x] Clipboard text read/write behind an explicit, session-only permission
+- [x] Dedicated System workspace in the desktop UI
+- [x] Allow-listed operations, expiring confirmation tokens and integration tests
+- [ ] Validate all Windows APIs and installer behaviour on physical Windows hardware

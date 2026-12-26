@@ -8,4 +8,5 @@ PyInstaller>=6.10,<7
 httpx==0.28.1
 pypdf==5.9.0
 python-multipart==0.0.20
+psutil==7.2.2
 tzdata==2025.3

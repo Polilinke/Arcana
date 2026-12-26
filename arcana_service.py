@@ -831,8 +831,6 @@ def main() -> None:
     uvicorn.run(app, host=args.host, port=args.port, log_level="warning")
 
 
-if __name__ == "__main__":
-    main()
 
 
 # Phase 1 Brain endpoints: local memory intelligence, conversation recall and document library.
@@ -932,3 +930,7 @@ async def select_ai_provider(body: ProviderSelection):
     router.response_style = str(settings.get("response_style", "Balanced")); assistant.provider = router
     settings["primary_provider"] = body.primary; settings["fallback_enabled"] = body.fallback; _save_settings()
     return await ai_provider_status()
+
+
+if __name__ == "__main__":
+    main()
