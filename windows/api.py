@@ -143,3 +143,48 @@ async def clipboard_write(body: ClipboardText) -> dict[str, bool]:
         return {"updated": True}
     except RuntimeError as exc:
         raise HTTPException(status_code=503, detail=str(exc)) from exc
+
+
+@router.post("/intelligence/route")
+async def route_intelligence_intent(body: dict[str, Any]) -> dict[str, Any]:
+    """Understand a bounded natural-language request and propose a safe local action."""
+    from intelligence.action_engine import understand
+
+    text = str(body.get("text", "")).strip()
+    if not text or len(text) > 300:
+        raise HTTPException(status_code=422, detail="Enter a request of up to 300 characters.")
+    intent = understand(text)
+    if intent is None:
+        return {"matched": False}
+    if intent.kind == "invalid":
+        return {"matched": True, "type": "message", "message": intent.summary}
+    if intent.kind == "status":
+        status = await asyncio.to_thread(system_controls.controls_status)
+        target = intent.params["target"]
+        if target == "battery":
+            result = {"battery": (await asyncio.to_thread(integration.system_status)).get("battery"),
+                      "battery_health": status.get("battery_health"), "power_plan": status.get("power_plan")}
+        else:
+            result = status.get(target, {"available": False})
+        return {"matched": True, "type": "status", "summary": intent.summary, "result": result}
+    if intent.kind == "file_search":
+        items = await asyncio.to_thread(integration.search_files, intent.params["query"], 8)
+        return {"matched": True, "type": "search", "summary": intent.summary, "items": items}
+    if intent.kind == "launch_app":
+        items = await asyncio.to_thread(integration.list_applications, intent.params["query"])
+        if not items:
+            return {"matched": True, "type": "message", "message": "I couldn't find that application in the Start Menu."}
+        exact = [item for item in items if item.get("name", "").casefold() == intent.params["query"].casefold()]
+        chosen = exact[0] if exact else items[0]
+        proposal = actions.propose("launch_app", {"app_id": chosen["id"]})
+        return {"matched": True, "type": "action", **proposal, "label": f"Open {chosen['name']}",
+                "description": f"Open the {chosen['name']} application?"}
+    if intent.kind == "system_action":
+        action = intent.params["action"]
+        allowed = {"set_volume", "set_mute", "set_brightness"}
+        if action not in allowed:
+            raise HTTPException(status_code=422, detail="Unsupported action.")
+        proposal = actions.propose("system_action", intent.params)
+        return {"matched": True, "type": "action", **proposal, "label": intent.summary,
+                "description": intent.summary + " Continue?"}
+    return {"matched": False}
