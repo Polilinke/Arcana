@@ -164,11 +164,16 @@ Status key: ✅ done · 🔨 in progress · ⏳ planned · 💭 idea
 - [x] Plugin registry with local capabilities and external connector slots
 - [ ] Google Calendar authorised account connection and bidirectional sync
 - [ ] Native Windows scheduled notifications, including while Arcana is closed
-- [ ] Recurring routines and scheduled routine execution
+- [x] One-time scheduled execution for task-creation routines while Arcana is running
+- [ ] Recurring routines and scheduled execution for UI-action routines
 - [ ] Event-driven conditional automation (device, app, network and time triggers)
 - [ ] Native notification delivery and reminder snooze actions
 - [ ] Calendar/task/notes plugins exposed as task-engine tools
-- [ ] Voice-controlled productivity and music workflows
-- [ ] Music listening history, recommendations and cross-provider visualisation
+- [x] Voice/text music commands for play, search, pause and next
+- [ ] Voice-controlled productivity workflows
+- [x] Local recently-played history for YouTube and Audius
+- [x] Basic listening-history-based artist discovery and similar-track search
+- [ ] Personalised ranking and true cross-provider audio visualisation
 - [ ] Full dashboard drag-and-drop, user-created widgets and layout presets
+- [x] Safe calculator, provider-backed translation and DuckDuckGo web search tools
 - [ ] End-to-end UI and Windows hardware verification
