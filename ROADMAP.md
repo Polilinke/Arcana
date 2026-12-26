@@ -83,3 +83,20 @@ Status key: ✅ done · 🔨 in progress · ⏳ planned · 💭 idea
 - [ ] Validate all Windows APIs and installer behaviour on physical Windows hardware
 - [ ] Full notification-centre reading/dismissal (not exposed to ordinary desktop apps by Windows)
 - [ ] Direct Wi-Fi/Bluetooth radio toggles (currently delegated to Windows Settings)
+
+
+## Phase 4 — Unified intelligence and action engine
+
+- [x] Deterministic natural-language intent routing for a bounded Windows command set
+- [x] Read system volume, brightness, Wi-Fi, Bluetooth, battery and power status from chat
+- [x] Propose volume, mute and brightness changes from chat using expiring confirmation tokens
+- [x] Resolve application names through Start Menu discovery and request confirmation before launch
+- [x] Fall back from application lookup to filename search when a user asks to open an item
+- [x] Search common user folders by filename from chat
+- [x] Keep unsupported requests on the normal Gemini/Groq conversation path
+- [x] Unit tests for intent recognition, bounds and unknown-request fallback
+- [ ] Multi-step task planning and resumable workflows
+- [ ] Semantic intent understanding beyond the initial deterministic command grammar
+- [ ] Conversational result selection for multiple matching files/apps
+- [ ] Context-aware tool selection across memory, knowledge library, music and Windows
+- [ ] Full hardware testing on physical Windows systems
