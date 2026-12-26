@@ -88,6 +88,8 @@ app.add_middleware(
 
 from windows.api import router as windows_router
 app.include_router(windows_router)
+from productivity.api import router as productivity_router
+app.include_router(productivity_router)
 
 
 MAX_MESSAGE_LENGTH = 8000
