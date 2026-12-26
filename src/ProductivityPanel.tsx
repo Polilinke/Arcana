@@ -23,7 +23,8 @@ export default function ProductivityPanel(){
  const [translateText,setTranslateText]=useState(""),[language,setLanguage]=useState("English"),[translation,setTranslation]=useState("");
  const [researchQuery,setResearchQuery]=useState(""),[researchResults,setResearchResults]=useState<any[]>([]),[toolMode,setToolMode]=useState("calculator");
  const notified=useRef(new Set<string>());
- const [widgets,setWidgets]=useState<any[]>([]),[studySeconds,setStudySeconds]=useState(0),[schedules,setSchedules]=useState<any[]>([]);\n const [widgetTitle,setWidgetTitle]=useState(""),[widgetContent,setWidgetContent]=useState("");
+ const [widgets,setWidgets]=useState<any[]>([]),[studySeconds,setStudySeconds]=useState(0),[schedules,setSchedules]=useState<any[]>([]);
+ const [widgetTitle,setWidgetTitle]=useState(""),[widgetContent,setWidgetContent]=useState("");
  const refresh=useCallback(async()=>{
    try{const data=await request("/productivity/overview");setOverview(data);setWidgets(data.widgets||[]);
      if(tab==="Tasks")setItems((await request("/productivity/todos")).items);
