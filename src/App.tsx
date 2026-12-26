@@ -1017,7 +1017,7 @@ export default function App() {
             <button className={`switch ${settings.voice_enabled ? "on" : ""}`} onClick={() => { const next = { ...settings, voice_enabled: !settings.voice_enabled }; setSettings(next); void saveSettings(next); }} aria-label="Toggle spoken replies"><span/></button>
           </div>
           <div className="settings-card voice-toggle">
-            <div><strong>Wake word & continuous conversation</strong><p>When enabled, Arcana listens locally for “Arcana” using Vosk. After activation, it handles multiple spoken turns and pauses after 30 seconds of silence. The microphone stays active until you switch this off.</p></div>
+            <div><strong>Wake word & continuous conversation</strong><p>When enabled, Arcana listens locally for “Arcana” using a restricted Vosk wake grammar and a second full-model confirmation. This reduces accidental activations. After activation, it handles multiple spoken turns and pauses after 30 seconds of silence. The microphone stays active until you switch this off.</p></div>
             <button className={`switch ${voiceSessionActive ? "on" : ""}`} onClick={() => void toggleVoiceSession()} aria-label="Toggle wake word listening"><span/></button>
           </div>
           <div className="settings-card voice-toggle">

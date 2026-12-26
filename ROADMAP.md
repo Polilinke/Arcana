@@ -55,6 +55,7 @@ Status key: ✅ done · 🔨 in progress · ⏳ planned · 💭 idea
 ## Phase 2 — The Voice
 
 - [x] Opt-in local wake-word listener ("Arcana") using Vosk
+- [x] Two-pass wake-word verification (restricted grammar plus full-model confirmation)
 - [x] Continuous phrase capture with voice-activity / silence detection
 - [x] Multi-turn voice session that pauses after 30 seconds of silence
 - [x] Voice interruption commands ("stop", "stop speaking", "cancel speech")

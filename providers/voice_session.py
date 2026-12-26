@@ -177,6 +177,9 @@ class VoiceSession:
                         pcm = audio.get_raw_data(convert_rate=SAMPLE_RATE, convert_width=2)
                         with self._lock:
                             active = self._active
+                        # Do not let Arcana wake itself from its own spoken response.
+                        if not active and self.voice_state.snapshot().get("speaking"):
+                            return
                         phrase = transcribe_pcm(pcm, model) if active else transcribe_wake_phrase(pcm, model)
                         if phrase:
                             self.process_text(phrase)
