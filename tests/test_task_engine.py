@@ -63,12 +63,15 @@ def test_windows_changes_create_confirmation_instead_of_running():
     store = make_store()
     try:
         manager = TaskManager(store)
-        plan = [{"tool": "windows.propose_open_path", "title": "Open the selected file", "arguments": {"path": "C:/Users/test/biology.pdf"}}]
+        plan = [
+            {"tool": "windows.search_files", "title": "Find biology notes", "arguments": {"query": "biology"}},
+            {"tool": "windows.propose_open_path", "title": "Open the selected file", "arguments": {"path": "C:/Users/test/biology.pdf"}},
+        ]
         task = manager.create("Open biology notes", plan)
         result = execute_task(manager, task["id"], store, FakeWindows(), FakeActions())
-        assert result["status"] == "completed"
-        assert result["steps"][0]["result"]["id"] == "token123"
-        assert result["steps"][0]["result"]["requires_confirmation"] is True
+        assert result["status"] == "needs_input"
+        assert result["steps"][1]["result"]["id"] == "token123"
+        assert result["steps"][1]["result"]["requires_confirmation"] is True
     finally:
         store.close()
 
