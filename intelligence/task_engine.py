@@ -202,6 +202,7 @@ def validate_plan(steps: list[dict[str, Any]]) -> list[dict[str, Any]]:
         "productivity.create_document": {"title", "content", "format"},
         "productivity.update_document": {"id", "title", "content", "format"},
         "windows.propose_open_path": {"path"},
+        "windows.propose_radio_state": {"radio","enabled"},
         "windows.propose_launch_app": {"app_id"},
         "windows.propose_open_file": {"query"},
         "windows.propose_launch_app_by_name": {"query"},
@@ -476,6 +477,13 @@ def execute_task(
                     raise TaskError("Arcana can only propose opening a path returned by an earlier file-search step.")
                 result = actions.propose("open_path", {"path": args["path"]})
                 result["requires_confirmation"] = True
+            elif tool == "windows.propose_radio_state":
+                radio=args["radio"].casefold()
+                enabled=args["enabled"].casefold()
+                if radio not in {"wifi","bluetooth"} or enabled not in {"true","false"}:
+                    raise TaskError("Radio must be wifi or bluetooth and enabled must be true or false.")
+                result=actions.propose("system_action",{"action":"set_"+radio+"_enabled","enabled":enabled=="true"})
+                result["requires_confirmation"]=True
             elif tool == "windows.propose_launch_app":
                 if args["app_id"] not in discovered_app_ids:
                     raise TaskError("Arcana can only propose launching an application returned by an earlier app-discovery step.")
@@ -535,6 +543,7 @@ def ai_plan(task: str, context: str, provider: Any) -> list[dict[str, Any]]:
         "memory.search with {query}; knowledge.search with {query}; knowledge.read_document with {query}; "
         "knowledge.summarise_document with {query}; "
         "windows.propose_open_path with {path} returned by a prior search; "
+        "windows.propose_radio_state with {radio,enabled} for wifi or bluetooth; "
         "windows.propose_launch_app with {app_id} returned by prior app discovery; "
         "windows.propose_open_file with {query}; windows.propose_launch_app_by_name with {query}; "
         "task.manual_step with {instruction}. Never invent paths or app IDs. "
