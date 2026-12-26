@@ -72,14 +72,15 @@ export default function MusicPanel() {
 
   async function loadLibrary() {
     try {
+      const plugins = await readJson(await fetch(`${API}/productivity/plugins`));
+      const musicPlugin = (plugins.items || []).find((item: any) => item.id === "music.arcana");
+      if (musicPlugin) setCapabilityEnabled(Boolean(musicPlugin.enabled));
+      if (musicPlugin && !musicPlugin.enabled) return;
       const data = await readJson(await fetch(`${API}/music/library`));
       setSaved(data.saved);
       setPlaylists(data.playlists);
       const recent = await readJson(await fetch(`${API}/music/history`));
       setHistory(recent.items || []);
-      const plugins = await readJson(await fetch(`${API}/productivity/plugins`));
-      const musicPlugin = (plugins.items || []).find((item: any) => item.id === "music.arcana");
-      if (musicPlugin) setCapabilityEnabled(Boolean(musicPlugin.enabled));
     } catch { /* the library is optional while the service starts */ }
   }
 
