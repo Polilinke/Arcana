@@ -86,9 +86,18 @@ def semantic_search(library: Any, query: str, limit: int = 8) -> list[dict[str, 
 def grounded_answer(library: Any, query: str, provider: Any, limit: int = 8) -> dict[str, Any]:
     if provider is None:
         raise RuntimeError("The configured AI provider is not ready.")
-    passages = semantic_search(library, query, limit)
+    search_mode="semantic"
+    try:
+        passages = semantic_search(library, query, limit)
+    except (ImportError, OSError):
+        # Grounded Q&A remains usable on a clean install; only semantic ranking
+        # needs the optional local embedding package/model.
+        search_mode="lexical-fallback"
+        passages=library.search(query,limit=limit)
+        for item in passages:
+            item["citation"]=f'{item["document"]} — {item.get("source_ref") or "passage " + str(item.get("ordinal",0)+1)}'
     if not passages:
-        return {"answer": "I couldn't find relevant passages in the local knowledge library.", "citations": [], "passages": []}
+        return {"answer": "I couldn't find relevant passages in the local knowledge library.", "citations": [], "passages": [], "search_mode":search_mode}
     evidence = "\n\n".join(
         f'[{index}] {item["citation"]}\n{item["text"][:2400]}'
         for index, item in enumerate(passages, 1)
@@ -102,7 +111,7 @@ def grounded_answer(library: Any, query: str, provider: Any, limit: int = 8) -> 
         "Return a concise answer followed by no separate bibliography; use inline citation numbers."
     )
     answer = str(provider.reply(prompt, [], [])).strip()
-    return {"answer": answer, "citations": [
+    return {"answer": answer, "search_mode":search_mode, "citations": [
         {"number": i, "document": item["document"], "source_ref": item["source_ref"],
          "citation": item["citation"], "chunk_id": item["chunk_id"]}
         for i, item in enumerate(passages, 1)
