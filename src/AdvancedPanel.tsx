@@ -98,7 +98,7 @@ export default function AdvancedPanel() {
   async function getWeather() {
     if(!lat.trim()||!lon.trim())return;
     const result=await run("Weather updated.",()=>call("/productivity/weather?lat="+encodeURIComponent(lat)+"&lon="+encodeURIComponent(lon)));
-    if(result)setWeather(result);
+    if(result){setWeather(result);localStorage.setItem("arcana.weather.location",JSON.stringify({lat:Number(lat),lon:Number(lon)}));}
   }
   async function uploadOcr(file:File) {
     const form=new FormData();form.append("file",file);
