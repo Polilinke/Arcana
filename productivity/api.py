@@ -11,6 +11,11 @@ from productivity.store import ProductivityStore, now_iso, new_id
 router=APIRouter(prefix="/productivity",tags=["productivity"])
 db=ProductivityStore()
 
+def _require_enabled(plugin_id:str):
+    plugin=db.one("SELECT enabled FROM plugins WHERE id=?",(plugin_id,))
+    if plugin is None or not plugin["enabled"]:
+        raise HTTPException(403,"This capability plugin is disabled in Productivity → Plugins.")
+
 class TodoIn(BaseModel):
     title:str=Field(min_length=1,max_length=180); details:str=Field(default="",max_length=4000)
     priority:Literal["low","normal","high","urgent"]="normal"; due_at:str|None=None
@@ -59,16 +64,19 @@ def set_plugin(plugin_id:str,body:dict[str,bool]):
 
 @router.get("/todos")
 def list_todos(status:str="all"):
+    _require_enabled("tasks.local")
     if status not in {"all","open","done"}: raise HTTPException(422,"Invalid status.")
     sql="SELECT * FROM todos ORDER BY created_at DESC" if status=="all" else "SELECT * FROM todos WHERE status=? ORDER BY created_at DESC"
     return {"items":db.rows(sql,() if status=="all" else (status,))}
 @router.post("/todos")
 def add_todo(body:TodoIn):
+    _require_enabled("tasks.local")
     ident=new_id(); now=now_iso()
     db.write("INSERT INTO todos VALUES(?,?,?,?,?,?,?,?)",(ident,body.title.strip(),body.details,body.priority,body.due_at,"open",now,now))
     return db.one("SELECT * FROM todos WHERE id=?",(ident,))
 @router.patch("/todos/{ident}")
 def update_todo(ident:str,body:dict[str,Any]):
+    _require_enabled("tasks.local")
     old=db.one("SELECT * FROM todos WHERE id=?",(ident,))
     if not old: raise HTTPException(404,"Task not found.")
     allowed={"title","details","priority","due_at","status"}
@@ -80,39 +88,48 @@ def update_todo(ident:str,body:dict[str,Any]):
     return db.one("SELECT * FROM todos WHERE id=?",(ident,))
 @router.delete("/todos/{ident}")
 def delete_todo(ident:str):
+    _require_enabled("tasks.local")
     db.write("DELETE FROM todos WHERE id=?",(ident,)); return {"deleted":True}
 
 @router.get("/notes")
 def list_notes(q:str=Query(default="",max_length=100)):
+    _require_enabled("notes.local")
     return {"items":db.rows("SELECT * FROM notes WHERE title LIKE ? OR body LIKE ? ORDER BY updated_at DESC LIMIT 100",(f"%{q}%",f"%{q}%"))}
 @router.post("/notes")
 def save_note(body:NoteIn):
+    _require_enabled("notes.local")
     ident=new_id(); now=now_iso()
     db.write("INSERT INTO notes VALUES(?,?,?,?,?)",(ident,body.title.strip(),body.body,json.dumps([t[:32] for t in body.tags]),now))
     return db.one("SELECT * FROM notes WHERE id=?",(ident,))
 @router.put("/notes/{ident}")
 def edit_note(ident:str,body:NoteIn):
+    _require_enabled("notes.local")
     if not db.one("SELECT id FROM notes WHERE id=?",(ident,)): raise HTTPException(404,"Note not found.")
     db.write("UPDATE notes SET title=?,body=?,tags=?,updated_at=? WHERE id=?",(body.title.strip(),body.body,json.dumps([t[:32] for t in body.tags]),now_iso(),ident))
     return db.one("SELECT * FROM notes WHERE id=?",(ident,))
 @router.delete("/notes/{ident}")
 def delete_note(ident:str):
+    _require_enabled("notes.local")
     db.write("DELETE FROM notes WHERE id=?",(ident,)); return {"deleted":True}
 
 @router.get("/calendar")
 def calendar(start:str|None=None,end:str|None=None):
+    _require_enabled("calendar.local")
     if start and end: return {"items":db.rows("SELECT * FROM events WHERE start_at>=? AND start_at<=? ORDER BY start_at",(start,end))}
     return {"items":db.rows("SELECT * FROM events ORDER BY start_at LIMIT 200")}
 @router.post("/calendar")
 def add_event(body:EventIn):
+    _require_enabled("calendar.local")
     ident=new_id(); db.write("INSERT INTO events VALUES(?,?,?,?,?,?,?,?)",(ident,body.title.strip(),body.details,body.start_at,body.end_at,int(body.all_day),"local",now_iso()))
     return db.one("SELECT * FROM events WHERE id=?",(ident,))
 @router.delete("/calendar/{ident}")
 def delete_event(ident:str):
+    _require_enabled("calendar.local")
     db.write("DELETE FROM events WHERE id=?",(ident,)); return {"deleted":True}
 
 @router.get("/reminders")
 def reminders():
+    _require_enabled("reminders.local")
     items=db.rows("SELECT * FROM reminders ORDER BY due_at LIMIT 200")
     now=datetime.now(timezone.utc)
     due=[]
@@ -124,10 +141,12 @@ def reminders():
     return {"items":items,"due":due}
 @router.post("/reminders")
 def add_reminder(body:ReminderIn):
+    _require_enabled("reminders.local")
     ident=new_id(); db.write("INSERT INTO reminders VALUES(?,?,?,?,?,?)",(ident,body.title.strip(),body.due_at,body.details,"pending",now_iso()))
     return db.one("SELECT * FROM reminders WHERE id=?",(ident,))
 @router.post("/reminders/{ident}/dismiss")
 def dismiss_reminder(ident:str):
+    _require_enabled("reminders.local")
     db.write("UPDATE reminders SET status='dismissed' WHERE id=?",(ident,)); return {"dismissed":True}
 
 # Routines are declarative data. Only these bounded, registered action types are accepted.
@@ -144,19 +163,19 @@ def validate_steps(steps):
         cleaned.append({"action":step["action"],"arguments":args})
     return cleaned
 @router.get("/routines")
-def list_routines(): return {"items":db.rows("SELECT * FROM routines ORDER BY updated_at DESC")}
+def list_routines():\n    _require_enabled("routines.local") return {"items":db.rows("SELECT * FROM routines ORDER BY updated_at DESC")}
 @router.post("/routines")
-def create_routine(body:RoutineIn):
+def create_routine(body:RoutineIn):\n    _require_enabled("routines.local")
     ident=new_id(); now=now_iso(); steps=validate_steps(body.steps)
     db.write("INSERT INTO routines VALUES(?,?,?,?,?,?,?)",(ident,body.name.strip(),body.description,json.dumps(steps),1,now,now))
     return db.one("SELECT * FROM routines WHERE id=?",(ident,))
 @router.put("/routines/{ident}")
-def edit_routine(ident:str,body:RoutineIn):
+def edit_routine(ident:str,body:RoutineIn):\n    _require_enabled("routines.local")
     if not db.one("SELECT id FROM routines WHERE id=?",(ident,)): raise HTTPException(404,"Routine not found.")
     db.write("UPDATE routines SET name=?,description=?,steps=?,updated_at=? WHERE id=?",(body.name.strip(),body.description,json.dumps(validate_steps(body.steps)),now_iso(),ident))
     return db.one("SELECT * FROM routines WHERE id=?",(ident,))
 @router.post("/routines/{ident}/run")
-def run_routine(ident:str):
+def run_routine(ident:str):\n    _require_enabled("routines.local")
     routine=db.one("SELECT * FROM routines WHERE id=? AND enabled=1",(ident,))
     if not routine: raise HTTPException(404,"Routine not found or disabled.")
     results=[]
@@ -173,7 +192,7 @@ def run_routine(ident:str):
     db.write("INSERT INTO routine_runs VALUES(?,?,?, ?,?)",(run_id,ident,"completed",json.dumps(results),now_iso()))
     return {"run_id":run_id,"routine":routine["name"],"results":results}
 @router.post("/routines/{ident}/schedule")
-def schedule_routine(ident:str,body:ScheduleIn):
+def schedule_routine(ident:str,body:ScheduleIn):\n    _require_enabled("routines.local")
     routine=db.one("SELECT * FROM routines WHERE id=? AND enabled=1",(ident,))
     if not routine: raise HTTPException(404,"Routine not found or disabled.")
     if any(step["action"]!="create_todo" for step in json.loads(routine["steps"])): raise HTTPException(409,"Only routines that create local tasks can currently be scheduled; UI actions require an active window.")
@@ -182,14 +201,14 @@ def schedule_routine(ident:str,body:ScheduleIn):
     sid=new_id(); db.write("INSERT INTO routine_schedules VALUES(?,?,?,?,?)",(sid,ident,body.run_at,"scheduled",now_iso()))
     return db.one("SELECT * FROM routine_schedules WHERE id=?",(sid,))
 @router.get("/schedules")
-def list_schedules(): return {"items":db.rows("SELECT * FROM routine_schedules ORDER BY run_at")}
+def list_schedules():\n    _require_enabled("routines.local") return {"items":db.rows("SELECT * FROM routine_schedules ORDER BY run_at")}
 @router.delete("/schedules/{ident}")
-def cancel_schedule(ident:str):
+def cancel_schedule(ident:str):\n    _require_enabled("routines.local")
     db.write("UPDATE routine_schedules SET status='cancelled' WHERE id=? AND status='scheduled'",(ident,))
     return {"cancelled":True}
 
 @router.delete("/routines/{ident}")
-def delete_routine(ident:str):
+def delete_routine(ident:str):\n    _require_enabled("routines.local")
     db.write("DELETE FROM routines WHERE id=?",(ident,)); return {"deleted":True}
 @router.get("/runs")
 def routine_runs(): return {"items":db.rows("SELECT * FROM routine_runs ORDER BY created_at DESC LIMIT 50")}
