@@ -124,12 +124,22 @@ class TaskManager:
         return True
 
     def step_state(self, task_id: str, position: int, status: str, result: Any = None, error: str | None = None) -> None:
+        encoded_result = json.dumps(result, ensure_ascii=False) if result is not None else None
+        if encoded_result is not None and len(encoded_result) > 120_000:
+            if isinstance(result, dict):
+                bounded = dict(result)
+                for key in ("content", "summary", "text"):
+                    if isinstance(bounded.get(key), str):
+                        bounded[key] = bounded[key][:100_000]
+                bounded["result_truncated"] = True
+                encoded_result = json.dumps(bounded, ensure_ascii=False)
+            if len(encoded_result) > 120_000:
+                encoded_result = json.dumps({"result_truncated": True, "preview": encoded_result[:100_000]}, ensure_ascii=False)
         with self.lock:
             self.store.connection.execute(
                 """UPDATE task_steps SET status=?,result_json=?,error=?,updated_at=CURRENT_TIMESTAMP
                    WHERE task_id=? AND position=?""",
-                (status, json.dumps(result, ensure_ascii=False)[:12000] if result is not None else None,
-                 error[:1000] if error else None, task_id, position),
+                (status, encoded_result, error[:1000] if error else None, task_id, position),
             )
             self.store.connection.execute(
                 "UPDATE task_runs SET updated_at=CURRENT_TIMESTAMP WHERE id=?", (task_id,)
@@ -235,7 +245,7 @@ def deterministic_plan(task: str, context: str = "") -> list[dict[str, Any]]:
     read_intent = any(term in value for term in ("read the contents", "read contents", "open and read", "read my", "read document", "read "))
     explicit_library = any(term in value for term in ("knowledge library", "in the library", "from the library", "search my notes", "find in my notes", "in my notes", "from my notes"))
     document_file = any(ext in value for ext in (".pdf", ".docx", ".txt", ".md", ".csv", ".log"))
-    document_operation = (summary_intent or read_intent) and any(term in value for term in ("notes", "document", "pdf", "docx", "file"))
+    document_operation = (summary_intent or read_intent) and any(term in value for term in ("notes", "pdf", "docx", "my document", "this document", "the document", "my file"))
     knowledge_intent = explicit_library or document_file or document_operation
     if knowledge_intent:
         steps = [step for step in steps if step["tool"] != "windows.search_files"]
@@ -332,7 +342,7 @@ def execute_task(
                 else:
                     names = ", ".join(item["name"] for item in matches[:5])
                     raise TaskError(f"Several documents match this request: {names}. Create another task using the exact filename.")
-                max_chars = 100000 if tool == "knowledge.summarise_document" else 30000
+                max_chars = 100000
                 document = knowledge.get_document(int(chosen["id"]), max_chars=max_chars)
                 if document is None:
                     raise TaskError("The selected knowledge document is no longer available.")
