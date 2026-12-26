@@ -100,3 +100,10 @@ Status key: ✅ done · 🔨 in progress · ⏳ planned · 💭 idea
 - [ ] Conversational result selection for multiple matching files/apps
 - [ ] Context-aware tool selection across memory, knowledge library, music and Windows
 - [ ] Full hardware testing on physical Windows systems
+- [x] Selective cloud-reasoning preference saved in settings
+- [x] Disable automatic Groq fallback by default and migrate existing settings
+- [x] Enable local-memory planning preference by default
+- [ ] Enforce cloud policy in the future AI tool-selection planner
+- [ ] Use local memories as context for multi-step task planning
+- [ ] Add action logs, cancellation, rollback/undo and task resumption
+- [ ] Add voice-driven confirmations and task follow-ups
