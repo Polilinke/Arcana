@@ -12,6 +12,7 @@ BUILTIN_PLUGINS = [
     {"id":"calendar.local","name":"Local Calendar","category":"calendar","description":"Private events stored on this device.","enabled":True,"provider":"local"},
     {"id":"tasks.local","name":"Tasks & To-dos","category":"productivity","description":"Prioritised tasks, due dates and completion tracking.","enabled":True,"provider":"local"},
     {"id":"notes.local","name":"Notes","category":"productivity","description":"Quick notes with tags and search.","enabled":True,"provider":"local"},
+    {"id":"documents.local","name":"Documents","category":"productivity","description":"Create and edit Markdown, text and CSV documents in your Arcana Documents folder.","enabled":True,"provider":"local"},
     {"id":"reminders.local","name":"Reminders","category":"automation","description":"Scheduled reminders while Arcana is running.","enabled":True,"provider":"local"},
     {"id":"routines.local","name":"Routines","category":"automation","description":"Reusable, permission-aware sequences of supported actions.","enabled":True,"provider":"local"},
     {"id":"music.arcana","name":"Arcana Music","category":"entertainment","description":"Connect routines to the existing music workspace.","enabled":True,"provider":"internal"},
