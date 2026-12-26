@@ -72,6 +72,14 @@ Status key: ✅ done · 🔨 in progress · ⏳ planned · 💭 idea
 - [x] Bounded filename-only search across common user folders
 - [x] List visible windows and confirm focus/minimise/maximise/restore actions
 - [x] Clipboard text read/write behind an explicit, session-only permission
+- [x] System volume read/set and mute/unmute via the Windows audio endpoint
+- [x] Built-in display brightness read/set where WMI exposes support
+- [x] Wi-Fi connection and Bluetooth adapter status with Windows Settings hand-off
+- [x] Battery health report and active power-plan information
+- [x] Windows notification settings hand-off
+- [x] Filename search for files and folders, with confirmed open action
 - [x] Dedicated System workspace in the desktop UI
 - [x] Allow-listed operations, expiring confirmation tokens and integration tests
 - [ ] Validate all Windows APIs and installer behaviour on physical Windows hardware
+- [ ] Full notification-centre reading/dismissal (not exposed to ordinary desktop apps by Windows)
+- [ ] Direct Wi-Fi/Bluetooth radio toggles (currently delegated to Windows Settings)
