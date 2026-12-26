@@ -113,7 +113,19 @@ export default function TasksPanel() {
               return <li key={step.position} className={`task-step ${step.status}`}>
                 <div className="task-step-top"><span>{step.position + 1}. {step.title}</span><small>{step.status}</small></div>
                 {step.error && <p className="task-error">{step.error}</p>}
-                {step.result && <pre>{JSON.stringify(step.result, null, 2)}</pre>}
+                {step.result?.summary && <div className="task-document-summary">
+                  <div className="task-document-heading">Document summary · {step.result.method === "cloud" ? "AI-assisted" : "local"}</div>
+                  <div className="task-document-text">{step.result.summary}</div>
+                  {step.result.note && <p className="muted small">{step.result.note}</p>}
+                  {step.result.source_refs?.length > 0 && <small>Sources: {step.result.source_refs.join(", ")}</small>}
+                </div>}
+                {step.result?.content && <details className="task-document-read">
+                  <summary>Read {step.result.document} · {step.result.characters?.toLocaleString?.() || "—"} characters</summary>
+                  <pre>{step.result.content}</pre>
+                  {step.result.truncated && <small className="muted">The displayed text is truncated to keep task results manageable.</small>}
+                  {step.result.source_refs?.length > 0 && <small>Sources: {step.result.source_refs.join(", ")}</small>}
+                </details>}
+                {step.result && !step.result.summary && !step.result.content && <pre>{JSON.stringify(step.result, null, 2)}</pre>}
                 {isConfirmation && <button className="primary-button" disabled={busy}
                   onClick={() => void confirm(selected.id, proposal)}><ShieldCheck size={14}/> Confirm Windows action</button>}
                 {selected.status !== "cancelled" && step.result?.requires_user && step.status !== "completed" && <button className="secondary-button"
