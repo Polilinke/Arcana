@@ -67,14 +67,19 @@ class KnowledgeFolderSources:
         for source in sources:
             root=Path(source["path"])
             count=0
+            seen_paths=set()
+            truncated=False
             try:
                 for current,dirs,files in os.walk(root):
                     dirs[:]=[d for d in dirs if d not in SKIP and not d.startswith(".")]
                     for filename in files:
                         path=Path(current)/filename
-                        if path.suffix.casefold() not in SUPPORTED: continue
+                        if path.is_symlink() or path.suffix.casefold() not in SUPPORTED: continue
                         count+=1
-                        if count>500: break
+                        if count>500:
+                            truncated=True
+                            break
+                        seen_paths.add(str(path)
                         try:
                             stat=path.stat()
                             if stat.st_size>15*1024*1024: skipped+=1; continue
@@ -102,7 +107,17 @@ class KnowledgeFolderSources:
                             elif not result.get("duplicate"): imported+=1
                         except Exception as exc:
                             errors.append({"file":str(path),"error":str(exc)[:240]})
-                    if count>500: break
+                    if truncated: break
+                if not truncated:
+                    with self.lock:
+                        stale=self.db.execute("SELECT path,document_id FROM knowledge_source_files WHERE source_id=?",(source["id"],)).fetchall()
+                        for old_file in stale:
+                            if old_file["path"] not in seen_paths:
+                                self.db.execute("DELETE FROM knowledge_source_files WHERE source_id=? AND path=?",(source["id"],old_file["path"]))
+                                referenced=self.db.execute("SELECT 1 FROM knowledge_source_files WHERE document_id=? LIMIT 1",(old_file["document_id"],)).fetchone()
+                                if old_file["document_id"] and not referenced:
+                                    self.library.delete(int(old_file["document_id"]))
+                        self.db.commit()
                 with self.lock:
                     self.db.execute("UPDATE knowledge_sources SET last_scan=CURRENT_TIMESTAMP,last_error=NULL WHERE id=?",(source["id"],)); self.db.commit()
             except Exception as exc:
