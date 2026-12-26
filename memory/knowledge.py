@@ -6,6 +6,7 @@ import io
 import re
 import sqlite3
 import threading
+import zipfile
 from pathlib import Path
 from typing import Any
 
@@ -84,7 +85,10 @@ class KnowledgeLibrary:
                 from pypdf import PdfReader
             except ImportError as exc:
                 raise ValueError("PDF support is unavailable. Install the Arcana PDF dependencies and restart.") from exc
-            reader = PdfReader(io.BytesIO(data), strict=False)
+            try:
+                reader = PdfReader(io.BytesIO(data), strict=False)
+            except Exception as exc:
+                raise ValueError("This PDF could not be opened. It may be damaged or unsupported.") from exc
             if reader.is_encrypted:
                 try:
                     unlocked = reader.decrypt("")
@@ -107,6 +111,14 @@ class KnowledgeLibrary:
             return segments
 
         if suffix == ".docx":
+            try:
+                with zipfile.ZipFile(io.BytesIO(data)) as archive:
+                    entries = archive.infolist()
+                    expanded_size = sum(entry.file_size for entry in entries)
+                    if len(entries) > 5000 or expanded_size > 60 * 1024 * 1024:
+                        raise ValueError("DOCX expands beyond the safe 60 MB extraction limit.")
+            except zipfile.BadZipFile as exc:
+                raise ValueError("This DOCX file is not a valid Office document.") from exc
             try:
                 from docx import Document
             except ImportError as exc:
