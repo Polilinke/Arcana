@@ -1,9 +1,10 @@
 """Local-first productivity APIs and built-in Arcana capability plugins."""
 from __future__ import annotations
-import ast, math, operator, json, threading, time, urllib.request, urllib.parse
+import ast, math, operator, json, threading, time, urllib.request, urllib.parse, re
 from html.parser import HTMLParser
 from datetime import datetime, timezone, timedelta
 from typing import Any, Literal
+from pathlib import Path
 from fastapi import APIRouter, HTTPException, Query, UploadFile, File
 from pydantic import BaseModel, Field
 from productivity.store import ProductivityStore, now_iso, new_id
@@ -130,6 +131,14 @@ class EventIn(BaseModel):
     start_at:str=Field(min_length=10,max_length=64); end_at:str|None=None; all_day:bool=False; recurrence:Literal['none','daily','weekly','monthly']='none'
 class ReminderIn(BaseModel):
     title:str=Field(min_length=1,max_length=180); due_at:str=Field(min_length=10,max_length=64); details:str=Field(default="",max_length=2000)
+class DocumentIn(BaseModel):
+    title:str=Field(min_length=1,max_length=120)
+    content:str=Field(max_length=100000)
+    format:Literal["md","txt","csv"]="md"
+class DocumentUpdate(BaseModel):
+    title:str=Field(min_length=1,max_length=120)
+    content:str=Field(max_length=100000)
+    format:Literal["md","txt","csv"]="md"
 class StudySessionIn(BaseModel):
     subject:str=Field(default="General study",min_length=1,max_length=100)
     planned_minutes:int=Field(ge=1,le=360)
@@ -313,6 +322,65 @@ def add_reminder(body:ReminderIn):
 def dismiss_reminder(ident:str):
     _require_enabled("reminders.local")
     db.write("UPDATE reminders SET status='dismissed' WHERE id=?",(ident,)); return {"dismissed":True}
+
+def _document_root()->Path:
+    root=Path.home()/"Documents"/"Arcana"
+    root.mkdir(parents=True,exist_ok=True)
+    return root.resolve()
+
+def _document_filename(title:str,ident:str,fmt:str)->str:
+    slug=re.sub(r"[^a-zA-Z0-9_-]+","-",title).strip("-_")[:60] or "document"
+    return slug+"-"+ident[:8]+"."+fmt
+
+@router.get("/documents")
+def list_documents():
+    _require_enabled("documents.local")
+    return {"items":db.rows("SELECT id,title,filename,format,created_at,updated_at FROM documents ORDER BY updated_at DESC LIMIT 200")}
+
+@router.post("/documents")
+def create_document(body:DocumentIn):
+    _require_enabled("documents.local")
+    ident=new_id();filename=_document_filename(body.title,ident,body.format);root=_document_root();path=(root/filename).resolve()
+    if path.parent!=root: raise HTTPException(422,"Invalid document name.")
+    path.write_text(body.content,encoding="utf-8")
+    now=now_iso()
+    db.write("INSERT INTO documents(id,title,filename,format,content,created_at,updated_at) VALUES(?,?,?,?,?,?,?)",
+             (ident,body.title.strip(),filename,body.format,body.content,now,now))
+    return {"id":ident,"title":body.title.strip(),"filename":filename,"format":body.format,"path":str(path),"updated_at":now}
+
+@router.get("/documents/{ident}")
+def read_document(ident:str):
+    _require_enabled("documents.local")
+    item=db.one("SELECT * FROM documents WHERE id=?",(ident,))
+    if not item: raise HTTPException(404,"Document not found.")
+    return {**item,"path":str(_document_root()/item["filename"])}
+
+@router.put("/documents/{ident}")
+def update_document(ident:str,body:DocumentUpdate):
+    _require_enabled("documents.local")
+    item=db.one("SELECT * FROM documents WHERE id=?",(ident,))
+    if not item: raise HTTPException(404,"Document not found.")
+    root=_document_root();filename=_document_filename(body.title,ident,body.format);path=(root/filename).resolve()
+    if path.parent!=root: raise HTTPException(422,"Invalid document name.")
+    path.write_text(body.content,encoding="utf-8")
+    now=now_iso()
+    db.write("UPDATE documents SET title=?,filename=?,format=?,content=?,updated_at=? WHERE id=?",
+             (body.title.strip(),filename,body.format,body.content,now,ident))
+    old=root/item["filename"]
+    if old!=path:
+        try: old.unlink(missing_ok=True)
+        except OSError: pass
+    return {"id":ident,"title":body.title.strip(),"filename":filename,"format":body.format,"path":str(path),"updated_at":now}
+
+@router.delete("/documents/{ident}")
+def delete_document(ident:str):
+    _require_enabled("documents.local")
+    item=db.one("SELECT * FROM documents WHERE id=?",(ident,))
+    if not item: return {"deleted":False}
+    try: (_document_root()/item["filename"]).unlink(missing_ok=True)
+    except OSError: pass
+    db.write("DELETE FROM documents WHERE id=?",(ident,))
+    return {"deleted":True}
 
 @router.get("/study-sessions")
 def study_sessions(limit:int=Query(default=50,ge=1,le=200)):
