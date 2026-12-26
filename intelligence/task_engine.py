@@ -186,8 +186,8 @@ def validate_plan(steps: list[dict[str, Any]]) -> list[dict[str, Any]]:
     }
     validated = []
     for item in steps:
-        if not isinstance(item, dict):
-            raise TaskError("Each plan step must be an object.")
+        if not isinstance(item, dict) or set(item) != {"tool", "title", "arguments"}:
+            raise TaskError("Each plan step must contain only tool, title and arguments.")
         tool = item.get("tool")
         title = " ".join(str(item.get("title", "")).split())[:120]
         arguments = item.get("arguments", {})
