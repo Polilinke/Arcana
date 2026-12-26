@@ -218,8 +218,10 @@ def validate_plan(steps: list[dict[str, Any]]) -> list[dict[str, Any]]:
             raise TaskError("A plan contains an unsupported tool or invalid step.")
         if set(arguments) != allowed[tool]:
             raise TaskError(f"Invalid arguments for {tool}.")
-        if any(not isinstance(v, str) or not v.strip() or len(v) > 1000 for v in arguments.values()):
-            raise TaskError("Tool arguments must be non-empty, bounded text.")
+        for key,value in arguments.items():
+            maximum=100000 if key=="content" else 1000
+            if not isinstance(value,str) or (not value.strip() and key!="content") or len(value)>maximum:
+                raise TaskError("Tool arguments must be bounded text; document content is limited to 100,000 characters.")
         validated.append({"tool": tool, "title": title, "arguments": arguments})
     return validated
 
