@@ -58,6 +58,10 @@ class KnowledgeDocumentTests(unittest.TestCase):
         self.assertIn("Organelle", extracted["content"])
         self.assertTrue(any(ref.startswith("Table") for ref in extracted["source_refs"]))
 
+    def test_invalid_docx_is_rejected(self):
+        with self.assertRaises(ValueError):
+            self.library.add("broken.docx", b"not a valid zip archive")
+
     def test_unsupported_file_type_is_rejected(self):
         with self.assertRaises(ValueError):
             self.library.add("notes.exe", b"not a supported document")
