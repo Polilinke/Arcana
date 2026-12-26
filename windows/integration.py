@@ -194,8 +194,11 @@ def search_files(query: str, limit: int = 40) -> list[dict[str, Any]]:
                 if visited > 25000:
                     return results
                 path = Path(current) / dirname
-                results.append({"name": dirname[:200], "path": str(path),
-                                "size": 0, "modified": path.stat().st_mtime, "kind": "folder"})
+                try:
+                    results.append({"name": dirname[:200], "path": str(path),
+                                    "size": 0, "modified": path.stat().st_mtime, "kind": "folder"})
+                except OSError:
+                    continue
                 if len(results) >= limit:
                     return results
             for filename in filenames:
