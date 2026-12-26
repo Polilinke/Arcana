@@ -1,0 +1,11 @@
+# Optional, opt-in capabilities. These are not installed in the default lightweight build.
+# Semantic document embeddings (model files must be cached locally; no automatic model download):
+sentence-transformers>=3.0,<6
+# OCR: also install the Tesseract OCR executable for Windows.
+Pillow>=10
+pytesseract>=0.3.13
+pypdfium2>=4.30
+# Google Calendar OAuth. Requires a Google OAuth Desktop client JSON file from Google Cloud Console.
+google-auth-oauthlib>=1.2,<2
+# Native Windows toast notifications for background reminders.
+winotify>=1.1,<2
