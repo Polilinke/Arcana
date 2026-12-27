@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type MutableRefObject } from "react";
 import { API } from "./service";
-import ArcanaCore from "./ArcanaCore";
+import CompanionCharacter from "./CompanionCharacter";
+import type { CoreState } from "./ArcanaCore";
 
 type Props = { listening: boolean; thinking: boolean; micLevel: MutableRefObject<number> };
 
@@ -35,44 +36,44 @@ export default function CompanionPanel({ listening, thinking, micLevel }: Props)
     const stage = stageRef.current;
     if (!stage) return;
     if (!listening || reducedMotion) {
-      stage.style.setProperty("--mic-level", "0");
-      stage.style.setProperty("--mic-scale", "1");
-      stage.style.setProperty("--mic-opacity", ".18");
-      stage.querySelectorAll<HTMLElement>(".companion-waveform i").forEach((bar, index) => {
-        bar.style.height = `${5 + (index % 7) * 2}px`;
-      });
+      stage.style.setProperty("--character-mic-level", "0");
       return;
     }
     let frame = 0;
     const paint = () => {
       const level = Math.max(0, Math.min(1, micLevel.current));
-      stage.style.setProperty("--mic-level", String(level));
-      stage.style.setProperty("--mic-scale", String(1 + level * 0.09));
-      stage.style.setProperty("--mic-opacity", String(0.18 + level * 0.5));
-      stage.querySelectorAll<HTMLElement>(".companion-waveform i").forEach((bar, index) => {
-        bar.style.height = `${5 + (index % 7) * 2 + level * 24}px`;
-      });
+      stage.style.setProperty("--character-mic-level", String(level));
       frame = window.requestAnimationFrame(paint);
     };
     frame = window.requestAnimationFrame(paint);
     return () => window.cancelAnimationFrame(frame);
   }, [micLevel, listening, reducedMotion]);
-  const state = speaking ? "speaking" : thinking ? "thinking" : listening ? "listening" : "idle";
-  const label = state === "listening" ? "Listening for your voice" : state === "speaking" ? "Voice response active" : state === "thinking" ? "Processing your request" : "All systems standing by";
+  const state: CoreState = speaking ? "speaking" : thinking ? "thinking" : listening ? "listening" : "idle";
+  const label = state === "listening" ? "LISTENING" : state === "speaking" ? "SPEAKING" : state === "thinking" ? "THINKING" : "STANDBY";
+  const description = state === "listening"
+    ? "I'm listening. Speak naturally and I'll follow along."
+    : state === "thinking"
+      ? "I'm working through that. Give me a moment."
+      : state === "speaking"
+        ? "Here's what I've got for you."
+        : "Your companion is here whenever you need it.";
   return <section className={`content-page companion-page ${reducedMotion ? "reduced-motion" : ""}`}>
-    <div className="page-title"><div><span className="eyebrow">ARCANA / AVATAR INTERFACE</span><h1>The intelligence core.</h1><p>A live visual layer for Arcana's voice and reasoning states. The core reacts while you speak, think and listen.</p></div></div>
-    <div ref={stageRef} className={`companion-command-stage companion-${state}`} data-speech-phase={speechPhase}>
-      <div className="companion-grid-glow"/>
-      <ArcanaCore state={state} label={label.toUpperCase()}/>
-      <div className="companion-side-readout left"><span>01 / INPUT</span><b>{listening ? "MICROPHONE ACTIVE" : "AWAITING INPUT"}</b><small>Voice interface</small></div>
-      <div className="companion-side-readout right"><span>02 / PROCESS</span><b>{thinking ? "NEURAL PROCESSING" : speaking ? "RESPONSE OUTPUT" : "CORE STANDBY"}</b><small>Assistant state</small></div>
-      <div className="companion-waveform" aria-hidden="true">{Array.from({length: 28}, (_, index) => <i key={index} style={{ "--bar-index": index } as React.CSSProperties}/>)}</div>
-      <div className="companion-status-line"><i/>{label}{speechPhase === "starting" ? " · preparing voice" : speechPhase === "speaking" ? " · live synthesis" : ""}</div>
+    <div className="page-title"><div><span className="eyebrow">ARCANA / COMPANION</span><h1>Your AI companion.</h1><p>A separate animated character that reacts to Arcana's listening, reasoning and speech in real time.</p></div></div>
+    <div ref={stageRef} className={`companion-character-panel character-panel-${state}`} data-speech-phase={speechPhase}>
+      <div className="character-panel-grid" />
+      <div className="character-panel-copy">
+        <span className="eyebrow">PERSONAL COMPANION / 01</span>
+        <h2>Always in your corner.</h2>
+        <p>{description}</p>
+        <div className="character-state-pill"><i />{label}{speechPhase === "starting" ? " · PREPARING VOICE" : speechPhase === "speaking" ? " · LIVE AUDIO" : ""}</div>
+        <div className="character-state-legend"><span><i className="legend-listening" />Listen</span><span><i className="legend-thinking" />Think</span><span><i className="legend-speaking" />Speak</span></div>
+      </div>
+      <div className="character-panel-visual"><CompanionCharacter state={state} label={label} /></div>
     </div>
     <div className="companion-info-grid">
-      <article className="settings-card"><span className="eyebrow">VISUAL SYSTEM</span><h2>Adaptive reactor</h2><p>The rings accelerate and the core brightens with activity. Listening follows microphone input, thinking follows assistant processing, and speaking follows Windows speech-synthesis events rather than a timer estimate.</p></article>
-      <article className="settings-card"><span className="eyebrow">PRIVACY</span><h2>Local interface</h2><p>The avatar is rendered locally in the app. It does not upload your camera, face or voice to an avatar service.</p></article>
-      <article className="settings-card"><span className="eyebrow">ACCESSIBILITY</span><h2>Motion aware</h2><p>{reducedMotion ? "Reduced motion is enabled; the core animation is minimised." : "The interface follows your system reduced-motion preference."}</p></article>
+      <article className="settings-card"><span className="eyebrow">EXPRESSIONS</span><h2>State-aware character</h2><p>The character changes posture, eye expression, glow and gestures when Arcana listens, thinks or speaks. Idle movement gives it a natural presence.</p></article>
+      <article className="settings-card"><span className="eyebrow">PRIVACY</span><h2>Rendered locally</h2><p>The character is drawn entirely with local interface elements. It does not upload your camera, face or voice to an avatar service.</p></article>
+      <article className="settings-card"><span className="eyebrow">ACCESSIBILITY</span><h2>Motion aware</h2><p>{reducedMotion ? "Reduced motion is enabled; character movement is minimised." : "Animations follow your system reduced-motion preference."}</p></article>
     </div>
   </section>;
 }
