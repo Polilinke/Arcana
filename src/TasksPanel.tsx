@@ -47,7 +47,12 @@ export default function TasksPanel() {
     } catch (error) { setMessage(errorText(error)); }
   }
 
-  useEffect(() => { void refresh(); }, []);
+  useEffect(() => {
+    void refresh();
+    const handler = () => { void refresh(); };
+    window.addEventListener("arcana:tasks:refresh", handler);
+    return () => window.removeEventListener("arcana:tasks:refresh", handler);
+  }, []);
   const hasRunning = items.some(item => item.status === "running");
   useEffect(() => {
     if (!hasRunning) return;
@@ -222,7 +227,7 @@ export default function TasksPanel() {
 
           {selected.events?.length ? <details className="task-activity">
             <summary><Clock3 size={14}/> Activity history <span>{selected.events.length}</span></summary>
-            <div>{selected.events.map((event, index) => <p key={index}><i/ ><span><strong>{event.event.replaceAll("_", " ")}</strong>{event.detail && ` · ${event.detail}`}</span><time>{timeLabel(event.created_at)}</time></p>)}</div>
+            <div>{selected.events.map((event, index) => <p key={index}><i /><span><strong>{event.event.replaceAll("_", " ")}</strong>{event.detail && ` · ${event.detail}`}</span><time>{timeLabel(event.created_at)}</time></p>)}</div>
           </details> : null}
         </> : <div className="task-detail-empty"><div><Sparkles size={22}/></div><h2>Your next task starts here.</h2><p>Create a plan above or choose one from your saved plans.</p></div>}
       </main>
