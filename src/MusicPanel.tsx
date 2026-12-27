@@ -314,7 +314,74 @@ export default function MusicPanel() {
     } finally { setLoading(false); }
   }
 
-  // Plays the next queued track; radio mode discovers another batch when the queue runs out.
+  async function loadRadioBatch(autoPlay = false, seedOverride?: Track | null) {
+    if (!radioActive || radioLoadingRef.current) return;
+    radioLoadingRef.current = true;
+    try {
+      const seed = seedOverride || now;
+      let data: any;
+      if (seed?.source === "audius") {
+        data = await readJson(await fetch(`${API}/music/related?source=audius&track_id=${encodeURIComponent(seed.id)}&limit=40`));
+      } else {
+        data = await readJson(await fetch(`${API}/music/recommendations?limit=30`));
+      }
+      const existing = new Set([...queueRef.current, ...(now ? [now] : []), ...history.slice(0, 25), ...saved].map(keyOf));
+      let fresh = (data.items || []).filter((track: Track) => !existing.has(keyOf(track)));
+      if (!fresh.length && seed?.source === "audius") {
+        const fallback = await readJson(await fetch(`${API}/music/recommendations?limit=30`));
+        fresh = (fallback.items || []).filter((track: Track) => !existing.has(keyOf(track)));
+      }
+      const nextQueue = [...queueRef.current, ...fresh];
+      queueRef.current = nextQueue;
+      setQueue(nextQueue);
+      if (autoPlay && nextQueue.length) {
+        const [first, ...rest] = nextQueue;
+        queueRef.current = rest;
+        setQueue(rest);
+        playTrack(first);
+      } else if (autoPlay && !fresh.length) {
+        setRadioActive(false);
+        setStatus("Radio couldn't find more new tracks. Keep listening and saving music to improve your recommendations.");
+      }
+    } catch (error) {
+      setStatus(errorText(error));
+      if (autoPlay) setRadioActive(false);
+    } finally { radioLoadingRef.current = false; }
+  }
+
+  async function startRadio() {
+    setLoading(true);
+    setStatus("Building a radio from your listening history…");
+    try {
+      const seed = now;
+      let data: any;
+      if (seed?.source === "audius") {
+        data = await readJson(await fetch(`${API}/music/related?source=audius&track_id=${encodeURIComponent(seed.id)}&limit=40`));
+      } else {
+        data = await readJson(await fetch(`${API}/music/recommendations?limit=30`));
+      }
+      let items = (data.items || []) as Track[];
+      if (!items.length && seed?.source === "audius") {
+        const fallback = await readJson(await fetch(`${API}/music/recommendations?limit=30`));
+        items = (fallback.items || []) as Track[];
+      }
+      if (!items.length) {
+        setStatus(data.message || "Play or save a few tracks before starting a personalised radio.");
+        return;
+      }
+      setRadioActive(true);
+      queueRef.current = items.slice(1);
+      setQueue(items.slice(1));
+      playTrack(items[0]);
+      setTab("queue");
+      setStatus("Personalised radio started. Related tracks and your local taste profile will keep the queue going.");
+    } catch (error) {
+      setRadioActive(false);
+      setStatus(errorText(error));
+    } finally { setLoading(false); }
+  }
+
+  // Plays the next queued track; radio mode fetches another provider batch at the end.
   function playNext() {
     const [next, ...rest] = queueRef.current;
     if (!next) {
@@ -477,6 +544,7 @@ export default function MusicPanel() {
           <button className={source === "audius" ? "active" : ""} onClick={() => { stopAll(); setSource("audius"); }}>Audius</button>
         </div>
         <button className="secondary-button recommendation-button" onClick={() => void recommendFromHistory()} disabled={loading}><Sparkles size={14}/> For you</button>
+        <button className="secondary-button recommendation-button" onClick={() => void startRadio()} disabled={loading}><Radio size={14}/> Start radio</button>
         <button className="secondary-button recommendation-button" onClick={() => void startRadio()} disabled={loading}><Radio size={14}/> Start radio</button>
         <div className="segmented" role="tablist" aria-label="Music view">
           <button className={tab === "discover" ? "active" : ""} onClick={() => setTab("discover")}>Discover</button>
