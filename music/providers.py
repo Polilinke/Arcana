@@ -281,6 +281,7 @@ class AudiusProvider:
         for track in tracks:
             artwork = track.get("artwork") or {}
             artist = track.get("user") or {}
+            download_allowed = bool(track.get("is_downloadable")) and not track.get("is_stream_gated") and not track.get("download_conditions")
             mapped.append({
                 "id": str(track.get("id", "")),
                 "title": track.get("title") or "Untitled track",
@@ -290,10 +291,10 @@ class AudiusProvider:
                 "permalink": ("https://audius.co" + track["permalink"]) if track.get("permalink") else "",
                 "stream_url": AUDIUS_BASES[0] + "/tracks/" + urllib.parse.quote(str(track.get("id", ""))) + "/stream?" +
                               urllib.parse.urlencode({"app_name": AUDIUS_APP_NAME}),
-                "is_downloadable": bool(track.get("is_downloadable")) and not bool(track.get("is_stream_gated")),
+                "is_downloadable": download_allowed,
                 "download_url": (AUDIUS_BASES[0] + "/tracks/" + urllib.parse.quote(str(track.get("id", ""))) +
                                  "/download?" + urllib.parse.urlencode({"app_name": AUDIUS_APP_NAME}))
-                                if track.get("is_downloadable") and not track.get("is_stream_gated") else "",
+                                if download_allowed else "",
                 "source": "audius",
             })
         return [track for track in mapped if track["id"]]
