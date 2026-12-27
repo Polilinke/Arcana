@@ -1252,6 +1252,10 @@ async def execute_intelligence_task(task_id: str):
     except TaskError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
 
+@app.post("/intelligence/tasks/{task_id}/pause")
+async def pause_intelligence_task(task_id: str):
+    return {"paused": await asyncio.to_thread(_task_manager().pause, task_id)}
+
 @app.post("/intelligence/tasks/{task_id}/cancel")
 async def cancel_intelligence_task(task_id: str):
     return {"cancelled": await asyncio.to_thread(_task_manager().cancel, task_id)}
