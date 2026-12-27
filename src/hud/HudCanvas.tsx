@@ -12,6 +12,7 @@ import { hexToRgbTriplet } from "../theme";
 
 export type HudProps = {
   enabled: boolean;
+  quiet?: boolean;
   userLevel: MutableRefObject<number>;
   speaking: MutableRefObject<boolean>;
   listening: boolean;
