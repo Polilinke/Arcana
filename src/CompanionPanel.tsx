@@ -32,22 +32,31 @@ export default function CompanionPanel({ listening, thinking, micLevel }: Props)
     return () => query.removeEventListener?.("change", update);
   }, []);
   useEffect(() => {
+    const stage = stageRef.current;
+    if (!stage) return;
+    if (!listening || reducedMotion) {
+      stage.style.setProperty("--mic-level", "0");
+      stage.style.setProperty("--mic-scale", "1");
+      stage.style.setProperty("--mic-opacity", ".18");
+      stage.querySelectorAll<HTMLElement>(".companion-waveform i").forEach((bar, index) => {
+        bar.style.height = `${5 + (index % 7) * 2}px`;
+      });
+      return;
+    }
     let frame = 0;
     const paint = () => {
-      if (stageRef.current) {
-        const level = Math.max(0, Math.min(1, micLevel.current));
-        stageRef.current.style.setProperty("--mic-level", String(level));
-        stageRef.current.style.setProperty("--mic-scale", String(1 + level * 0.09));
-        stageRef.current.style.setProperty("--mic-opacity", String(0.18 + level * 0.5));
-        stageRef.current.querySelectorAll<HTMLElement>(".companion-waveform i").forEach((bar, index) => {
-          bar.style.height = `${5 + (index % 7) * 2 + level * 24}px`;
-        });
-      }
+      const level = Math.max(0, Math.min(1, micLevel.current));
+      stage.style.setProperty("--mic-level", String(level));
+      stage.style.setProperty("--mic-scale", String(1 + level * 0.09));
+      stage.style.setProperty("--mic-opacity", String(0.18 + level * 0.5));
+      stage.querySelectorAll<HTMLElement>(".companion-waveform i").forEach((bar, index) => {
+        bar.style.height = `${5 + (index % 7) * 2 + level * 24}px`;
+      });
       frame = window.requestAnimationFrame(paint);
     };
     frame = window.requestAnimationFrame(paint);
     return () => window.cancelAnimationFrame(frame);
-  }, [micLevel]);
+  }, [micLevel, listening, reducedMotion]);
   const state = speaking ? "speaking" : thinking ? "thinking" : listening ? "listening" : "idle";
   const label = state === "listening" ? "Listening for your voice" : state === "speaking" ? "Voice response active" : state === "thinking" ? "Processing your request" : "All systems standing by";
   return <section className={`content-page companion-page ${reducedMotion ? "reduced-motion" : ""}`}>
