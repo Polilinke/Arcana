@@ -504,7 +504,7 @@ export default function MusicPanel() {
           <button className={source === "audius" ? "active" : ""} onClick={() => { stopAll(); setSource("audius"); }}>Audius</button>
         </div>
         <button className="secondary-button recommendation-button" onClick={() => void recommendFromHistory()} disabled={loading}><Sparkles size={14}/> For you</button>
-        <button className="secondary-button recommendation-button" onClick={() => void startRadio()} disabled={loading}><Radio size={14}/> Start radio</button>
+        <button className="secondary-button recommendation-button" onClick={() => radioActive ? setRadioActive(false) : void startRadio()} disabled={loading}><Radio size={14}/> {radioActive ? "Stop radio" : "Start radio"}</button>
         <div className="segmented" role="tablist" aria-label="Music view">
           <button className={tab === "discover" ? "active" : ""} onClick={() => setTab("discover")}>Discover</button>
           <button className={tab === "queue" ? "active" : ""} onClick={() => setTab("queue")}>Queue {queue.length > 0 && <small>{queue.length}</small>}</button>
