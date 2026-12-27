@@ -271,7 +271,7 @@ class SpeechOutput:
                     self._state.set_speaking(False)
                     last_phase = phase
                 try:
-                    progress_content = progress_file.read_text(encoding="utf-8")
+                    progress_content = progress_file.read_text(encoding="utf-8-sig")
                     new_progress = progress_content[progress_offset:]
                     progress_offset = len(progress_content)
                 except OSError:
