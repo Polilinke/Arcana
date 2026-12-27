@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Clock3, Heart, ListMusic, ListPlus, Music, Pause, Play, Plus, Search, SkipForward, Sparkles, Trash2, Upload, X } from "lucide-react";
+import { Clock3, Heart, ListMusic, ListPlus, Music, Pause, Play, Plus, Radio, Search, SkipForward, Sparkles, Trash2, Upload, X } from "lucide-react";
 import { API, errorText, readJson } from "./service";
 import { Equalizer, EQ_FREQUENCIES, EQ_MAX_DB, EQ_MIN_DB, EQ_PRESETS } from "./audio/equalizer";
 
@@ -26,6 +26,8 @@ export default function MusicPanel() {
   const [localPlaying, setLocalPlaying] = useState(false);
   const [gains, setGains] = useState<number[]>([]);
   const [queue, setQueue] = useState<Track[]>([]);
+  const [radioActive, setRadioActive] = useState(false);
+  const radioLoadingRef = useRef(false);
   const [saved, setSaved] = useState<Track[]>([]);
   const [history, setHistory] = useState<(Track & { played_at?: string })[]>([]);
   const [playlists, setPlaylists] = useState<Playlist[]>([]);
@@ -258,14 +260,70 @@ export default function MusicPanel() {
     finally { setLoading(false); }
   }
 
-  // Plays the next queued track. The first queued track is removed from the queue when it starts.
+  async function loadRadioBatch(autoPlay = false) {
+    if (!radioActive || radioLoadingRef.current) return;
+    radioLoadingRef.current = true;
+    try {
+      const data = await readJson(await fetch(`${API}/music/recommendations?limit=30`));
+      const existing = new Set([...queueRef.current, ...(now ? [now] : []), ...history.slice(0, 20)].map(keyOf));
+      const fresh = (data.items || []).filter((track: Track) => !existing.has(keyOf(track)));
+      const nextQueue = [...queueRef.current, ...fresh];
+      queueRef.current = nextQueue;
+      setQueue(nextQueue);
+      if (autoPlay && nextQueue.length) {
+        const [first, ...rest] = nextQueue;
+        queueRef.current = rest;
+        setQueue(rest);
+        playTrack(first);
+      } else if (!fresh.length && autoPlay) {
+        setRadioActive(false);
+        setStatus("Radio couldn't find more new tracks. Save or play more music to improve your recommendations.");
+      }
+    } catch (error) {
+      setStatus(errorText(error));
+      if (autoPlay) setRadioActive(false);
+    } finally {
+      radioLoadingRef.current = false;
+    }
+  }
+
+  async function startRadio() {
+    setTab("discover");
+    setLoading(true);
+    setStatus("Building a radio from your listening history…");
+    try {
+      const data = await readJson(await fetch(`${API}/music/recommendations?limit=30`));
+      const items = (data.items || []) as Track[];
+      if (!items.length) {
+        setStatus(data.message || "Play or save a few tracks before starting a personalised radio.");
+        setRadioActive(false);
+        return;
+      }
+      setRadioActive(true);
+      queueRef.current = items.slice();
+      setQueue(items);
+      setStatus("Personalised radio started. The queue will extend as you listen.");
+      const [first, ...rest] = items;
+      queueRef.current = rest;
+      setQueue(rest);
+      playTrack(first);
+      setTab("queue");
+    } catch (error) {
+      setRadioActive(false);
+      setStatus(errorText(error));
+    } finally { setLoading(false); }
+  }
+
+  // Plays the next queued track; radio mode discovers another batch when the queue runs out.
   function playNext() {
     const [next, ...rest] = queueRef.current;
     if (!next) {
+      if (radioActive) { void loadRadioBatch(true); return; }
       stopAll();
       setNow(null);
       return;
     }
+    queueRef.current = rest;
     setQueue(rest);
     playTrack(next);
   }
@@ -419,6 +477,7 @@ export default function MusicPanel() {
           <button className={source === "audius" ? "active" : ""} onClick={() => { stopAll(); setSource("audius"); }}>Audius</button>
         </div>
         <button className="secondary-button recommendation-button" onClick={() => void recommendFromHistory()} disabled={loading}><Sparkles size={14}/> For you</button>
+        <button className="secondary-button recommendation-button" onClick={() => void startRadio()} disabled={loading}><Radio size={14}/> Start radio</button>
         <div className="segmented" role="tablist" aria-label="Music view">
           <button className={tab === "discover" ? "active" : ""} onClick={() => setTab("discover")}>Discover</button>
           <button className={tab === "queue" ? "active" : ""} onClick={() => setTab("queue")}>Queue {queue.length > 0 && <small>{queue.length}</small>}</button>
