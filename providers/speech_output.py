@@ -278,8 +278,8 @@ class SpeechOutput:
                     new_progress = ""
                 if new_progress:
                     pending_progress += new_progress
-                    while "\\n" in pending_progress:
-                        progress_line, pending_progress = pending_progress.split("\\n", 1)
+                    while "\n" in pending_progress:
+                        progress_line, pending_progress = pending_progress.split("\n", 1)
                         if not progress_line.strip():
                             continue
                         try:
