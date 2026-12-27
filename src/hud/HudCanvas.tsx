@@ -16,22 +16,19 @@ export type HudProps = {
   speaking: MutableRefObject<boolean>;
   listening: boolean;
   thinking: boolean;
-  statusNote: string;
   palette: { hud: string; hudBg: string; bg: string };
 };
 
 const TICKS = 120;
 
-export default function HudCanvas({ enabled, userLevel, speaking, listening, thinking, statusNote, palette }: HudProps) {
+export default function HudCanvas({ enabled, quiet = false, userLevel, speaking, listening, thinking, palette }: HudProps) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   // Keep the latest text inputs in refs so the animation loop never has to restart.
   const listeningRef = useRef(listening);
   const thinkingRef = useRef(thinking);
-  const noteRef = useRef(statusNote);
   const paletteRef = useRef(palette);
   listeningRef.current = listening;
   thinkingRef.current = thinking;
-  noteRef.current = statusNote;
   paletteRef.current = palette;
 
   useEffect(() => {
@@ -48,6 +45,7 @@ export default function HudCanvas({ enabled, userLevel, speaking, listening, thi
     let aiEnvelope = 0;
     let smoothUser = 0;
     let pulse = 0;
+    let lastFrame = 0;
 
     const resize = () => {
       const ratio = window.devicePixelRatio || 1;
@@ -80,6 +78,8 @@ export default function HudCanvas({ enabled, userLevel, speaking, listening, thi
     };
 
     const draw = (time: number) => {
+      const delta = lastFrame ? Math.min(50, time - lastFrame) : 16.67;
+      lastFrame = time;
       const t = time * speed;
       // Colours come from the active theme, read each frame so theme changes apply instantly.
       const { hud: BLUE, hudBg: DEEP, bg: EDGE } = paletteRef.current;
@@ -89,13 +89,13 @@ export default function HudCanvas({ enabled, userLevel, speaking, listening, thi
       const radius = Math.min(width, height) * 0.34;
 
       // Smooth the inputs: the microphone is jittery, and the AI envelope should swell gently.
-      smoothUser += (userLevel.current - smoothUser) * 0.18;
+      smoothUser += (userLevel.current - smoothUser) * (1 - Math.exp(-0.18 * delta / 16.67));
       const aiTarget = speaking.current
         ? 0.35 + 0.3 * Math.sin(t * 0.011) + 0.2 * Math.sin(t * 0.027 + 1.3) + 0.15 * noise(Math.floor(t / 90))
         : thinkingRef.current ? 0.12 + 0.1 * Math.sin(t * 0.006) + 0.05 * noise(Math.floor(t / 180)) : 0;
-      aiEnvelope += (Math.max(0, aiTarget) - aiEnvelope) * 0.12;
+      aiEnvelope += (Math.max(0, aiTarget) - aiEnvelope) * (1 - Math.exp(-0.12 * delta / 16.67));
       const energy = Math.min(1, smoothUser * 1.2 + aiEnvelope * 0.6);
-      pulse += 0.02 * speed * (1 + energy * 2);
+      pulse += 0.02 * (delta / 16.67) * speed * (1 + energy * 2);
 
       context.clearRect(0, 0, width, height);
 
@@ -230,7 +230,7 @@ export default function HudCanvas({ enabled, userLevel, speaking, listening, thi
       context.font = "11px Consolas, 'Courier New', monospace";
       const state = listeningRef.current ? "LISTENING" : speaking.current ? "SPEAKING" : thinkingRef.current ? "THINKING" : "STANDBY";
       context.globalAlpha = 0.85;
-      context.fillText(`${state}  ·  ${noteRef.current}`, cx, cy + radius * 1.3 + 30);
+      context.fillText(state, cx, cy + radius * 1.3 + 30);
       context.globalAlpha = 1;
 
       context.textAlign = "left";
@@ -259,5 +259,5 @@ export default function HudCanvas({ enabled, userLevel, speaking, listening, thi
   }, [enabled, userLevel, speaking]);
 
   if (!enabled) return null;
-  return <canvas ref={canvasRef} className="hud-canvas" aria-hidden="true" />;
+  return <canvas ref={canvasRef} className={`hud-canvas ${quiet ? "hud-canvas-quiet" : ""}`} aria-hidden="true" />;
 }
