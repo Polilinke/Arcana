@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Clock3, Download, Heart, ListMusic, ListPlus, Music, Pause, Play, Plus, Radio, Search, SkipForward, Sparkles, Trash2, Upload, X } from "lucide-react";
+import { Clock3, Download, Heart, ListMusic, ListPlus, Music, Pause, Play, Plus, Radio, Search, SkipForward, Sparkles, ThumbsDown, ThumbsUp, Trash2, Upload, X } from "lucide-react";
 import { API, errorText, readJson } from "./service";
 import { Equalizer, EQ_FREQUENCIES, EQ_MAX_DB, EQ_MIN_DB, EQ_PRESETS } from "./audio/equalizer";
 
@@ -30,6 +30,7 @@ export default function MusicPanel() {
   const radioLoadingRef = useRef(false);
   const [saved, setSaved] = useState<Track[]>([]);
   const [history, setHistory] = useState<(Track & { played_at?: string })[]>([]);
+  const [trackFeedback, setTrackFeedback] = useState<Record<string, number>>({});
   const [playlists, setPlaylists] = useState<Playlist[]>([]);
   const [openPlaylist, setOpenPlaylist] = useState<{ id: number; name: string; tracks: (Track & { item_id: number })[] } | null>(null);
   const [newPlaylist, setNewPlaylist] = useState("");
@@ -111,6 +112,8 @@ export default function MusicPanel() {
       setPlaylists(data.playlists);
       const recent = await readJson(await fetch(`${API}/music/history`));
       setHistory(recent.items || []);
+      const feedbackData = await readJson(await fetch(`${API}/music/feedback`));
+      setTrackFeedback(Object.fromEntries((feedbackData.items || []).map((item: any) => [`${item.source}:${item.id}`, item.vote])));
     } catch { /* the library is optional while the service starts */ }
   }
 
@@ -381,6 +384,18 @@ export default function MusicPanel() {
     setQueue(current => current.filter((_, position) => position !== index));
   }
 
+  // Learn explicit likes and dislikes locally.
+  async function rateTrack(track: Track, vote: 1 | -1) {
+    try {
+      await readJson(await fetch(`${API}/music/feedback`, {
+        method: "PUT", headers: { "content-type": "application/json" },
+        body: JSON.stringify({ ...track, vote }),
+      }));
+      setTrackFeedback(current => ({ ...current, [keyOf(track)]: vote }));
+      setStatus(vote === 1 ? "Got it — Arcana will look for more music like this." : "Got it — Arcana will avoid this track and reduce similar recommendations.");
+    } catch (error) { setStatus(errorText(error)); }
+  }
+
   // Saved tracks ----------------------------------------------------------
   const savedKeys = new Set(saved.map(keyOf));
   async function toggleSaved(track: Track) {
@@ -477,6 +492,14 @@ export default function MusicPanel() {
         <button className={`icon-button ${isSaved ? "saved" : ""}`} onClick={() => void toggleSaved(track)} title={isSaved ? "Remove from saved" : "Save track"}
           aria-label={isSaved ? "Remove from saved" : "Save track"} aria-pressed={isSaved}>
           <Heart size={16} fill={isSaved ? "currentColor" : "none"}/>
+        </button>
+        <button className={`icon-button ${trackFeedback[keyOf(track)] === 1 ? "saved" : ""}`} onClick={() => void rateTrack(track, 1)}
+          title="Recommend more like this" aria-label={`Recommend more like ${track.title}`} aria-pressed={trackFeedback[keyOf(track)] === 1}>
+          <ThumbsUp size={15}/>
+        </button>
+        <button className={`icon-button ${trackFeedback[keyOf(track)] === -1 ? "saved" : ""}`} onClick={() => void rateTrack(track, -1)}
+          title="Recommend less like this" aria-label={`Recommend less like ${track.title}`} aria-pressed={trackFeedback[keyOf(track)] === -1}>
+          <ThumbsDown size={15}/>
         </button>
         {playlists.length > 0 && (
           <select className="playlist-pick" value="" aria-label="Add to playlist"
