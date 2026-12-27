@@ -363,6 +363,22 @@ async def music_recommendations(limit: int = Query(default=24, ge=1, le=40)) -> 
             "signals": len(history) + len(saved), "providers": sorted({x.get("source") for x in ranked})}
 
 
+@app.get("/music/related")
+async def music_related(
+    track_id: str = Query(min_length=1, max_length=80),
+    source: Literal["audius"] = "audius",
+    limit: int = Query(default=30, ge=1, le=50),
+) -> dict[str, Any]:
+    """Fetch related Audius catalogue tracks for low-request radio discovery."""
+    _require_music_plugin()
+    if music is None:
+        raise HTTPException(status_code=503, detail="Arcana is still starting.")
+    try:
+        return {"items": await asyncio.to_thread(music.related, source, track_id, limit)}
+    except Exception as exc:
+        raise _music_error(exc) from exc
+
+
 @app.get("/music/trending")
 async def music_trending(
     source: Literal["youtube", "audius"] = "youtube",
