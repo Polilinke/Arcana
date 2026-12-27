@@ -54,6 +54,15 @@ class CacheTests(unittest.TestCase):
         now["t"] = 11
         self.assertIsNone(cache.get("k"))
 
+    def test_entries_survive_restart_when_persistent_path_is_configured(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "music-cache.json"
+            now = {"t": 100.0}
+            first = TTLCache(ttl=60, clock=lambda: now["t"], path=path)
+            first.set("audius:artist", [{"id": "track-1"}])
+            second = TTLCache(ttl=60, clock=lambda: now["t"], path=path)
+            self.assertEqual(second.get("audius:artist"), [{"id": "track-1"}])
+
 
 class YouTubeProviderTests(unittest.TestCase):
     def setUp(self):
@@ -130,6 +139,14 @@ class AudiusProviderTests(unittest.TestCase):
         fetch = FakeFetch((500, {}), (500, {}))
         with self.assertRaises(MusicError):
             AudiusProvider(TTLCache(), fetch).search("song")
+
+    def test_related_tracks_uses_documented_related_endpoint(self):
+        track = {"id": "related-1", "title": "Related", "user": {"name": "Artist"}}
+        fetch = FakeFetch((200, {"data": [track]}))
+        result = AudiusProvider(TTLCache(), fetch).related("seed-1", 12)
+        self.assertEqual(result[0]["id"], "related-1")
+        self.assertIn("/tracks/seed-1/related", fetch.urls[0])
+        self.assertIn("limit=12", fetch.urls[0])
 
 
 class MusicServiceTests(unittest.TestCase):
