@@ -57,6 +57,7 @@ Tauri stores the local database, encrypted credentials and settings in its appli
 The local service binds only to `127.0.0.1:8765` and exposes:
 
 - `GET /health` — service readiness
+- `GET /setup/status`, `GET /keys`, `POST /keys/save` — first-run setup and DPAPI-encrypted local API credentials
 - `GET /ai/providers` — configured AI providers and fallback routing status
 - `GET /conversations`, `POST /conversations` — list and create separate chats
 - `GET /conversations/{id}/messages` — load one chat
