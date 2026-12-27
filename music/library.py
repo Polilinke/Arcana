@@ -19,7 +19,7 @@ class LibraryError(Exception):
         self.status = status
 
 
-def clean_track(track: dict[str, Any]) -> dict[str, str]:
+def clean_track(track: dict[str, Any]) -> dict[str, Any]:
     """Accept only the fields we store, with simple limits, so nothing unexpected reaches the database."""
     source = str(track.get("source", ""))
     if source not in SOURCES:
@@ -35,6 +35,12 @@ def clean_track(track: dict[str, Any]) -> dict[str, str]:
         stream_url = ""
     if source == "youtube":
         stream_url = ""
+    is_downloadable = bool(track.get("is_downloadable")) and source == "audius"
+    download_url = str(track.get("download_url", "") or "")
+    expected_download = f"https://api.audius.co/v1/tracks/{track_id}/download"
+    if not is_downloadable or not download_url.startswith(expected_download):
+        is_downloadable = False
+        download_url = ""
     return {
         "source": source,
         "track_id": track_id,
@@ -42,6 +48,8 @@ def clean_track(track: dict[str, Any]) -> dict[str, str]:
         "artist": (str(track.get("artist", "")) or "Unknown artist")[:200],
         "thumbnail": thumbnail,
         "stream_url": stream_url,
+        "is_downloadable": is_downloadable,
+        "download_url": download_url,
     }
 
 
@@ -59,6 +67,8 @@ class MusicLibrary:
                     source TEXT NOT NULL, track_id TEXT NOT NULL,
                     title TEXT NOT NULL, artist TEXT NOT NULL, thumbnail TEXT NOT NULL DEFAULT '',
                     stream_url TEXT NOT NULL DEFAULT '',
+                    is_downloadable INTEGER NOT NULL DEFAULT 0,
+                    download_url TEXT NOT NULL DEFAULT '',
                     created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
                     UNIQUE(source, track_id)
                 );
@@ -79,19 +89,37 @@ class MusicLibrary:
                     source TEXT NOT NULL, track_id TEXT NOT NULL,
                     title TEXT NOT NULL, artist TEXT NOT NULL, thumbnail TEXT NOT NULL DEFAULT '',
                     stream_url TEXT NOT NULL DEFAULT '',
+                    is_downloadable INTEGER NOT NULL DEFAULT 0,
+                    download_url TEXT NOT NULL DEFAULT '',
                     position INTEGER NOT NULL
+                );
+                CREATE TABLE IF NOT EXISTS track_feedback (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    source TEXT NOT NULL, track_id TEXT NOT NULL,
+                    title TEXT NOT NULL, artist TEXT NOT NULL,
+                    vote INTEGER NOT NULL CHECK(vote IN (-1, 1)),
+                    updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                    UNIQUE(source, track_id)
                 );
                 """
             )
+            # Additive migrations keep existing user libraries intact.
+            for table in ("saved_tracks", "playlist_items"):
+                columns = {row["name"] for row in self._connection.execute(f"PRAGMA table_info({table})")}
+                if "is_downloadable" not in columns:
+                    self._connection.execute(f"ALTER TABLE {table} ADD COLUMN is_downloadable INTEGER NOT NULL DEFAULT 0")
+                if "download_url" not in columns:
+                    self._connection.execute(f"ALTER TABLE {table} ADD COLUMN download_url TEXT NOT NULL DEFAULT ''")
             self._connection.commit()
 
     def close(self) -> None:
         self._connection.close()
 
     @staticmethod
-    def _track_json(row: sqlite3.Row) -> dict[str, str]:
+    def _track_json(row: sqlite3.Row) -> dict[str, Any]:
         return {"id": row["track_id"], "source": row["source"], "title": row["title"], "artist": row["artist"],
-                "thumbnail": row["thumbnail"], "stream_url": row["stream_url"]}
+                "thumbnail": row["thumbnail"], "stream_url": row["stream_url"],
+                "is_downloadable": bool(row["is_downloadable"]), "download_url": row["download_url"]}
 
     def saved_tracks(self) -> list[dict[str, str]]:
         with self._lock:
@@ -102,10 +130,12 @@ class MusicLibrary:
         t = clean_track(track)
         with self._lock:
             self._connection.execute(
-                """INSERT INTO saved_tracks(source, track_id, title, artist, thumbnail, stream_url)
-                   VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT(source, track_id) DO UPDATE SET
-                   title=excluded.title, artist=excluded.artist, thumbnail=excluded.thumbnail, stream_url=excluded.stream_url""",
-                (t["source"], t["track_id"], t["title"], t["artist"], t["thumbnail"], t["stream_url"]),
+                """INSERT INTO saved_tracks(source, track_id, title, artist, thumbnail, stream_url, is_downloadable, download_url)
+                   VALUES (?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT(source, track_id) DO UPDATE SET
+                   title=excluded.title, artist=excluded.artist, thumbnail=excluded.thumbnail, stream_url=excluded.stream_url,
+                   is_downloadable=excluded.is_downloadable, download_url=excluded.download_url""",
+                (t["source"], t["track_id"], t["title"], t["artist"], t["thumbnail"], t["stream_url"],
+                 int(t["is_downloadable"]), t["download_url"]),
             )
             self._connection.commit()
 
@@ -147,6 +177,28 @@ class MusicLibrary:
         return [{"id": row["track_id"], "source": row["source"], "title": row["title"],
                  "artist": row["artist"], "thumbnail": row["thumbnail"],
                  "played_at": row["played_at"]} for row in rows]
+
+    def set_feedback(self, track: dict[str, Any], vote: int) -> None:
+        if vote not in (-1, 1):
+            raise LibraryError("Feedback must be a thumbs-up or thumbs-down.")
+        t = clean_track(track)
+        with self._lock:
+            self._connection.execute(
+                """INSERT INTO track_feedback(source, track_id, title, artist, vote, updated_at)
+                   VALUES (?, ?, ?, ?, ?, CURRENT_TIMESTAMP)
+                   ON CONFLICT(source, track_id) DO UPDATE SET
+                   title=excluded.title, artist=excluded.artist, vote=excluded.vote,
+                   updated_at=CURRENT_TIMESTAMP""",
+                (t["source"], t["track_id"], t["title"], t["artist"], vote),
+            )
+            self._connection.commit()
+
+    def feedback(self) -> list[dict[str, Any]]:
+        with self._lock:
+            rows = self._connection.execute(
+                "SELECT source, track_id AS id, title, artist, vote, updated_at FROM track_feedback ORDER BY updated_at DESC"
+            ).fetchall()
+        return [dict(row) for row in rows]
 
     def playlists(self) -> list[dict[str, Any]]:
         with self._lock:
@@ -196,9 +248,10 @@ class MusicLibrary:
             if count >= MAX_PLAYLIST_TRACKS:
                 raise LibraryError(f"A playlist can hold at most {MAX_PLAYLIST_TRACKS} tracks.")
             cursor = self._connection.execute(
-                """INSERT INTO playlist_items(playlist_id, source, track_id, title, artist, thumbnail, stream_url, position)
-                   VALUES (?, ?, ?, ?, ?, ?, ?, ?)""",
-                (playlist_id, t["source"], t["track_id"], t["title"], t["artist"], t["thumbnail"], t["stream_url"], last + 1),
+                """INSERT INTO playlist_items(playlist_id, source, track_id, title, artist, thumbnail, stream_url,
+                   is_downloadable, download_url, position) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+                (playlist_id, t["source"], t["track_id"], t["title"], t["artist"], t["thumbnail"], t["stream_url"],
+                 int(t["is_downloadable"]), t["download_url"], last + 1),
             )
             self._connection.commit()
             return int(cursor.lastrowid)

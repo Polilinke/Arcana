@@ -7,7 +7,8 @@ from typing import Any, Literal
 from pathlib import Path
 from fastapi import APIRouter, HTTPException, Query, UploadFile, File
 from pydantic import BaseModel, Field
-from productivity.store import ProductivityStore, now_iso, new_id
+from productivity.store import ProductivityStore, now_iso, new_id, DATA_DIR
+from productivity.automation import ConditionError, validate_conditions, evaluate_conditions
 
 router=APIRouter(prefix="/productivity",tags=["productivity"])
 db=ProductivityStore()
@@ -133,7 +134,7 @@ class NoteIn(BaseModel):
     title:str=Field(min_length=1,max_length=180); body:str=Field(default="",max_length=30000); tags:list[str]=Field(default_factory=list,max_length=20)
 class EventIn(BaseModel):
     title:str=Field(min_length=1,max_length=180); details:str=Field(default="",max_length=4000)
-    start_at:str=Field(min_length=10,max_length=64); end_at:str|None=None; all_day:bool=False; recurrence:Literal['none','daily','weekly','monthly']='none'
+    start_at:str=Field(min_length=10,max_length=64); end_at:str|None=None; all_day:bool=False; recurrence:Literal['none','daily','weekdays','weekly','monthly']='none'
 class ReminderIn(BaseModel):
     title:str=Field(min_length=1,max_length=180); due_at:str=Field(min_length=10,max_length=64); details:str=Field(default="",max_length=2000)
 class DocumentIn(BaseModel):
@@ -153,6 +154,7 @@ class StudySessionUpdate(BaseModel):
 class RoutineIn(BaseModel):
     name:str=Field(min_length=1,max_length=100); description:str=Field(default="",max_length=1000)
     steps:list[dict[str,Any]]=Field(min_length=1,max_length=12)
+    conditions:list[dict[str,Any]]=Field(default_factory=list,max_length=5)
 class SearchSummaryIn(BaseModel):
     query:str=Field(min_length=2,max_length=180)
     items:list[dict[str,str]]=Field(min_length=1,max_length=8)
@@ -165,7 +167,7 @@ class TranslationIn(BaseModel):
     target_language:str=Field(min_length=2,max_length=60)
 class ScheduleIn(BaseModel):
     run_at:str=Field(min_length=10,max_length=64)
-    recurrence:Literal['none','daily','weekly','monthly']='none'
+    recurrence:Literal['none','daily','weekdays','weekly','monthly']='none'
 
 class TriggerIn(BaseModel):
     routine_id:str=Field(min_length=1,max_length=64)
@@ -176,6 +178,15 @@ class CustomWidgetIn(BaseModel):
     content:str=Field(min_length=1,max_length=1000)
 class WidgetIn(BaseModel):
     id:str=Field(min_length=1,max_length=40); visible:bool; position:int=Field(ge=0,le=30); title:str=Field(min_length=1,max_length=80)
+class DynamicWidgetIn(BaseModel):
+    title:str=Field(min_length=1,max_length=80)
+    source:Literal["weather","air_quality","forecast","exchange","world_clock"]
+    lat:float=Field(default=12.9716,ge=-90,le=90)
+    lon:float=Field(default=77.5946,ge=-180,le=180)
+    base:Literal["INR","USD","EUR","GBP","JPY"]="INR"
+    timezone:str=Field(default="Asia/Kolkata",min_length=3,max_length=64)
+    interval_seconds:int=Field(default=300,ge=60,le=3600)
+    size:Literal["small","wide"]="small"
 class ExternalPluginGrant(BaseModel):
     enabled:bool
     permissions:list[str]=Field(default_factory=list,max_length=8)
@@ -187,6 +198,78 @@ def overview():
       "reminders":db.rows("SELECT * FROM reminders WHERE status='pending' ORDER BY due_at LIMIT 8"),
       "notes":db.rows("SELECT id,title,updated_at,tags FROM notes ORDER BY updated_at DESC LIMIT 6"),
       "widgets":db.rows("SELECT * FROM dashboard_widgets ORDER BY position"),"plugins":db.rows("SELECT * FROM plugins ORDER BY category,name")}
+
+@router.get("/widgets/dynamic")
+def list_dynamic_widgets():
+    rows=db.rows("SELECT * FROM dashboard_widgets WHERE kind='dynamic' ORDER BY position")
+    result=[]
+    for row in rows:
+        try: config=json.loads(row.get("config") or "{}")
+        except (ValueError,TypeError): config={}
+        result.append({**row,**config})
+    return {"items":result}
+
+@router.post("/widgets/dynamic")
+def create_dynamic_widget(body:DynamicWidgetIn):
+    if db.one("SELECT COUNT(*) AS count FROM dashboard_widgets WHERE kind='dynamic'")["count"]>=20:
+        raise HTTPException(409,"You can create up to 20 live widgets.")
+    ident="live-"+new_id()[:12]
+    position=db.one("SELECT COALESCE(MAX(position),-1)+1 AS p FROM dashboard_widgets")["p"]
+    config=body.model_dump(exclude={"title"})
+    db.write("INSERT INTO dashboard_widgets(id,kind,title,position,visible,config) VALUES(?,?,?,?,1,?)",
+             (ident,"dynamic",body.title.strip(),position,json.dumps(config)))
+    return {"id":ident,"kind":"dynamic","title":body.title.strip(),"position":position,"visible":True,**config}
+
+@router.put("/widgets/dynamic/{ident}")
+def update_dynamic_widget(ident:str,body:DynamicWidgetIn):
+    row=db.one("SELECT id FROM dashboard_widgets WHERE id=? AND kind='dynamic'",(ident,))
+    if not row: raise HTTPException(404,"Live widget not found.")
+    config=body.model_dump(exclude={"title"})
+    db.write("UPDATE dashboard_widgets SET title=?,config=? WHERE id=?",(body.title.strip(),json.dumps(config),ident))
+    return {"id":ident,"kind":"dynamic","title":body.title.strip(),**config}
+
+@router.delete("/widgets/dynamic/{ident}")
+def delete_dynamic_widget(ident:str):
+    db.write("DELETE FROM dashboard_widgets WHERE id=? AND kind='dynamic'",(ident,))
+    return {"deleted":True}
+
+@router.get("/live/air-quality")
+def live_air_quality(lat:float=Query(ge=-90,le=90),lon:float=Query(ge=-180,le=180)):
+    url="https://air-quality-api.open-meteo.com/v1/air-quality?"+urllib.parse.urlencode({
+        "latitude":lat,"longitude":lon,"current":"pm2_5,pm10,us_aqi,european_aqi","timezone":"auto"
+    })
+    try:
+        request=urllib.request.Request(url,headers={"User-Agent":"ArcanaDesktop/2.0"})
+        with urllib.request.urlopen(request,timeout=8) as response:
+            data=json.loads(response.read(200000).decode("utf-8"))
+        return {"current":data.get("current",{}),"units":data.get("current_units",{}),"provider":"Open-Meteo"}
+    except Exception as exc:
+        raise HTTPException(502,"Air-quality data is temporarily unavailable.") from exc
+
+@router.get("/live/forecast")
+def live_forecast(lat:float=Query(ge=-90,le=90),lon:float=Query(ge=-180,le=180)):
+    url="https://api.open-meteo.com/v1/forecast?"+urllib.parse.urlencode({
+        "latitude":lat,"longitude":lon,"daily":"weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max",
+        "forecast_days":5,"timezone":"auto"
+    })
+    try:
+        request=urllib.request.Request(url,headers={"User-Agent":"ArcanaDesktop/2.0"})
+        with urllib.request.urlopen(request,timeout=8) as response:
+            data=json.loads(response.read(300000).decode("utf-8"))
+        return {"daily":data.get("daily",{}),"units":data.get("daily_units",{}),"timezone":data.get("timezone"),"provider":"Open-Meteo"}
+    except Exception as exc:
+        raise HTTPException(502,"Forecast data is temporarily unavailable.") from exc
+
+@router.get("/live/exchange")
+def live_exchange(base:Literal["INR","USD","EUR","GBP","JPY"]="INR"):
+    url="https://api.frankfurter.app/latest?"+urllib.parse.urlencode({"from":base,"to":",".join(currency for currency in ("INR","USD","EUR","GBP","JPY") if currency != base)})
+    try:
+        request=urllib.request.Request(url,headers={"User-Agent":"ArcanaDesktop/2.0"})
+        with urllib.request.urlopen(request,timeout=8) as response:
+            data=json.loads(response.read(100000).decode("utf-8"))
+        return {"base":data.get("base",base),"date":data.get("date"),"rates":data.get("rates",{}),"provider":"Frankfurter"}
+    except Exception as exc:
+        raise HTTPException(502,"Exchange-rate data is temporarily unavailable.") from exc
 
 @router.get("/plugins")
 def plugins(): return {"items":db.rows("SELECT * FROM plugins ORDER BY category,name")}
@@ -222,6 +305,30 @@ def set_plugin(plugin_id:str,body:dict[str,bool]):
         raise HTTPException(409,"This connector needs an authorised account connection before it can be enabled.")
     db.write("UPDATE plugins SET enabled=? WHERE id=?",(int(bool(body.get("enabled"))),plugin_id))
     return {"id":plugin_id,"enabled":bool(body.get("enabled"))}
+
+@router.post("/todos/markdown/import")
+async def import_markdown_tasks(file:UploadFile=File(...)):
+    _require_enabled("tasks.markdown")
+    filename=Path(file.filename or "").name
+    if filename != (file.filename or "") or not filename.lower().endswith(".md") or not re.fullmatch(r"[A-Za-z0-9 _.-]{1,120}\.md",filename,re.I):
+        raise HTTPException(422,"Choose a Markdown (.md) file with a simple filename.")
+    data=await file.read(500_001)
+    if len(data)>500_000:
+        raise HTTPException(413,"Markdown task files must be 500 KB or smaller.")
+    try: content=data.decode("utf-8-sig")
+    except UnicodeDecodeError as exc: raise HTTPException(422,"Markdown task files must use UTF-8 encoding.") from exc
+    folder=DATA_DIR/"imports"
+    folder.mkdir(parents=True,exist_ok=True)
+    (folder/filename).write_text(content,encoding="utf-8")
+    return {"saved":True,"filename":filename}
+
+
+@router.get("/todos/markdown")
+def markdown_tasks(include_done:bool=False):
+    _require_enabled("tasks.markdown")
+    from plugins.todo_md import list_tasks
+    return {"items":list_tasks(DATA_DIR/"imports",include_done)}
+
 
 @router.get("/todos")
 def list_todos(status:str="all"):
@@ -286,6 +393,33 @@ def calendar(start:str|None=None,end:str|None=None):
         raise HTTPException(422,"Calendar range must be positive and no longer than two years.")
     rows=db.rows("SELECT * FROM events ORDER BY start_at LIMIT 500")
     return {"items":_expand_calendar_events(rows,range_start,range_end)}
+@router.post("/calendar/import-ics")
+async def import_ics_calendar(file:UploadFile=File(...)):
+    _require_enabled("calendar.ics")
+    filename=Path(file.filename or "").name
+    if filename != (file.filename or "") or not filename.lower().endswith(".ics"):
+        raise HTTPException(422,"Choose an iCalendar (.ics) file.")
+    data=await file.read(1_000_001)
+    if len(data)>1_000_000:
+        raise HTTPException(413,"Calendar files must be 1 MB or smaller.")
+    try: content=data.decode("utf-8-sig")
+    except UnicodeDecodeError as exc: raise HTTPException(422,"Calendar files must use UTF-8 encoding.") from exc
+    from plugins.ics import parse_ics
+    events=parse_ics(content)
+    if not events:
+        raise HTTPException(422,"No valid calendar events were found in that file.")
+    imported=0
+    for event in events:
+        duplicate=db.one("SELECT id FROM events WHERE source='ics' AND title=? AND start_at=?",(event["title"],event["start_at"]))
+        if duplicate:
+            continue
+        ident=new_id()
+        db.write("INSERT INTO events(id,title,details,start_at,end_at,all_day,source,created_at,recurrence) VALUES(?,?,?,?,?,?,?,?,?)",
+                 (ident,event["title"],event["details"],event["start_at"],event["end_at"],int(event["all_day"]),"ics",now_iso(),"none"))
+        imported+=1
+    return {"events_found":len(events),"events_imported":imported}
+
+
 @router.post("/calendar")
 def add_event(body:EventIn):
     _require_enabled("calendar.local")
@@ -462,19 +596,36 @@ def list_routines():
 def create_routine(body:RoutineIn):
     _require_enabled("routines.local")
     ident=new_id(); now=now_iso(); steps=validate_steps(body.steps)
-    db.write("INSERT INTO routines VALUES(?,?,?,?,?,?,?)",(ident,body.name.strip(),body.description,json.dumps(steps),1,now,now))
+    try: conditions=validate_conditions(body.conditions)
+    except ConditionError as exc: raise HTTPException(422,str(exc)) from exc
+    db.write("INSERT INTO routines(id,name,description,steps,enabled,created_at,updated_at,conditions) VALUES(?,?,?,?,1,?,?,?)",
+             (ident,body.name.strip(),body.description,json.dumps(steps),now,now,json.dumps(conditions)))
     return db.one("SELECT * FROM routines WHERE id=?",(ident,))
 @router.put("/routines/{ident}")
 def edit_routine(ident:str,body:RoutineIn):
     _require_enabled("routines.local")
     if not db.one("SELECT id FROM routines WHERE id=?",(ident,)): raise HTTPException(404,"Routine not found.")
-    db.write("UPDATE routines SET name=?,description=?,steps=?,updated_at=? WHERE id=?",(body.name.strip(),body.description,json.dumps(validate_steps(body.steps)),now_iso(),ident))
+    try: conditions=validate_conditions(body.conditions)
+    except ConditionError as exc: raise HTTPException(422,str(exc)) from exc
+    db.write("UPDATE routines SET name=?,description=?,steps=?,conditions=?,updated_at=? WHERE id=?",
+             (body.name.strip(),body.description,json.dumps(validate_steps(body.steps)),json.dumps(conditions),now_iso(),ident))
     return db.one("SELECT * FROM routines WHERE id=?",(ident,))
 @router.post("/routines/{ident}/run")
 def run_routine(ident:str):
     _require_enabled("routines.local")
     routine=db.one("SELECT * FROM routines WHERE id=? AND enabled=1",(ident,))
     if not routine: raise HTTPException(404,"Routine not found or disabled.")
+    conditions=json.loads(routine.get("conditions") or "[]")
+    now=datetime.now().astimezone()
+    met,reasons=evaluate_conditions(
+        conditions, now,
+        lambda: int(db.one("SELECT COUNT(*) AS count FROM todos WHERE status='open'")["count"]),
+        lambda: int(db.one("SELECT COUNT(*) AS count FROM reminders WHERE status='pending' AND due_at<=?",(now_iso(),))["count"]),
+    )
+    if not met:
+        run_id=new_id()
+        db.write("INSERT INTO routine_runs VALUES(?,?,?,?,?)",(run_id,ident,"skipped",json.dumps([{"reasons":reasons}]),now_iso()))
+        return {"run_id":run_id,"routine":routine["name"],"skipped":True,"reasons":reasons,"results":[]}
     results=[]
     for step in json.loads(routine["steps"]):
         action,args=step["action"],step["arguments"]
@@ -487,7 +638,7 @@ def run_routine(ident:str):
             results.append({"action":action,"arguments":args,"client_action":True})
     run_id=new_id()
     db.write("INSERT INTO routine_runs VALUES(?,?,?, ?,?)",(run_id,ident,"completed",json.dumps(results),now_iso()))
-    return {"run_id":run_id,"routine":routine["name"],"results":results}
+    return {"run_id":run_id,"routine":routine["name"],"skipped":False,"results":results}
 @router.post("/routines/{ident}/schedule")
 def schedule_routine(ident:str,body:ScheduleIn):
     _require_enabled("routines.local")
@@ -652,6 +803,10 @@ def _schedule_worker():
                         anchor_day=int(item.get("anchor_day") or previous.day)
                         def next_occurrence(value):
                             if item["recurrence"]=="daily": return value+timedelta(days=1)
+                            if item["recurrence"]=="weekdays":
+                                candidate=value+timedelta(days=1)
+                                while candidate.weekday()>=5: candidate+=timedelta(days=1)
+                                return candidate
                             if item["recurrence"]=="weekly": return value+timedelta(weeks=1)
                             month=value.month%12+1
                             year=value.year+(1 if value.month==12 else 0)

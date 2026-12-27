@@ -10,6 +10,18 @@ use tauri_plugin_shell::{
 
 struct ArcanaServiceChild(Mutex<Option<CommandChild>>);
 
+#[tauri::command]
+fn open_lastfm_auth(url: String) -> Result<(), String> {
+    if !url.starts_with("https://www.last.fm/api/auth/?api_key=") {
+        return Err("Only Last.fm's official authorisation URL can be opened.".into());
+    }
+    std::process::Command::new("rundll32")
+        .args(["url.dll,FileProtocolHandler", url.as_str()])
+        .spawn()
+        .map(|_| ())
+        .map_err(|error| format!("Could not open the system browser: {error}"))
+}
+
 fn main() {
     let app = tauri::Builder::default()
         .plugin(tauri_plugin_shell::init())
@@ -65,6 +77,7 @@ fn main() {
 
             Ok(())
         })
+        .invoke_handler(tauri::generate_handler![open_lastfm_auth])
         .build(tauri::generate_context!())
         .expect("error while building Arcana");
 

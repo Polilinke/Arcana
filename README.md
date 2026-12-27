@@ -24,16 +24,9 @@ python -m pip install -r requirements-tauri.txt
 npm install
 ```
 
-Create your private `.env` file by copying `.env.example`. Add at least one chat provider key:
+On first launch, Arcana opens an in-app setup screen. Enter at least one Gemini or Groq API key; YouTube and Last.fm credentials are optional. Credentials entered in the app are encrypted with Windows DPAPI for the current Windows user and stored in Arcana's per-user application-data folder. They are never written to `.env`, displayed in full, or committed to Git. You can update them later in **Settings → Manage API keys**.
 
-```text
-GEMINI_API_KEY=your_gemini_key
-GROQ_API_KEY=your_groq_key
-```
-
-Gemini is tried first when both are configured. Groq is used if Gemini fails before streaming any answer text. If only Groq is configured, Arcana uses Groq directly. Model names can be overridden with `GEMINI_MODEL` and `GROQ_MODEL`.
-
-Never commit `.env` or share its contents. If a key was ever committed to a repository, revoke/rotate it in the provider dashboard.
+Gemini is tried first when both AI providers are configured. Groq can be selected as the primary provider or enabled as a fallback. Model names can still be overridden with `GEMINI_MODEL` and `GROQ_MODEL` in a developer environment.
 
 Launch Arcana:
 
@@ -55,15 +48,16 @@ The sidecar build creates `src-tauri/binaries/arcana-service-x86_64-pc-windows-m
 
 ## API key and local data
 
-During development, Arcana reads `GEMINI_API_KEY` from the repository's `.env` file or the process environment. In an installed build, place a `.env` file containing that key in Arcana's per-user application-data directory; the service reads it on startup. Restart Arcana after changing the key.
+The desktop app stores API credentials in an encrypted `credentials.bin` file inside Arcana's per-user application-data directory. Windows DPAPI ties decryption to the current Windows user account. Credentials are loaded into the service process at startup and are never written to an environment file. Developer environment variables and an optional local `.env` remain supported for development only; the first-run setup screen is the normal user workflow.
 
-Tauri stores the local database and settings in its application-data directory rather than the installation folder. Conversation history is kept in `jarvis.db`; preferences are stored in `arcana_settings.json`.
+Tauri stores the local database, encrypted credentials and settings in its application-data directory rather than the installation folder. Conversation history is kept in `jarvis.db`; preferences are stored in `arcana_settings.json`.
 
 ## Current Tauri service endpoints
 
 The local service binds only to `127.0.0.1:8765` and exposes:
 
 - `GET /health` — service readiness
+- `GET /setup/status`, `GET /keys`, `POST /keys/save` — first-run setup and DPAPI-encrypted local API credentials
 - `GET /ai/providers` — configured AI providers and fallback routing status
 - `GET /conversations`, `POST /conversations` — list and create separate chats
 - `GET /conversations/{id}/messages` — load one chat
@@ -108,8 +102,11 @@ The Music tab brings Resona's architecture into Arcana:
 
 - **Server-side provider layer.** The UI calls the local sidecar (`/music/search`, `/music/trending`, `/music/status`). The sidecar holds the YouTube key, so it never reaches the frontend. Providers live in `music/providers.py`.
 - **Quota and cache.** A local daily quota estimate (Pacific-time reset) blocks requests before they reach Google, and results are cached for 24 hours. Google's own quota count remains authoritative.
-- **Two sources.** YouTube (needs `YOUTUBE_API_KEY` in `.env`) and Audius (no key needed, with failover between discovery nodes).
+- **Two sources.** YouTube (optional `YOUTUBE_API_KEY`, entered in Arcana's first-run setup or Settings) and Audius (no key needed, with failover between discovery nodes).
 - **Equalizer for local files.** A 10-band Web Audio equalizer with presets, implemented in `src/audio/equalizer.ts`. It works only on audio files you pick from your computer.
+- **Personalised radio.** The local recommender ranks tracks from listening history and saved music. Audius related-track discovery seeds radio queues; the queue requests another batch when it runs out.
+- **Persistent discovery cache.** Search, trending and related-track metadata are cached locally for up to 24 hours, surviving Arcana restarts and reducing repeat provider calls.
+- **Offline downloads.** Audius tracks are offered for download only when the creator has enabled public downloads and the track is not marked as gated. YouTube audio is never extracted or downloaded.
 
 Limits: YouTube playback is an embed, so the equalizer and any real audio visualizer can't process it. Audius playback also skips the equalizer, because its streams don't reliably allow the cross-origin audio access that Web Audio needs. The equalizer gets silent output if that access is missing, so it's disabled there rather than risking silence. Resona's Supabase accounts and Android native audio code are not included.
 
@@ -151,7 +148,7 @@ See [ROADMAP.md](ROADMAP.md) for what's next.
 1. Download `Arcana_<version>_x64-setup.exe` from the build's **Arcana-Setup** artifact, or from the Releases page once it's published.
 2. Double-click it. It installs just for your user account, so no administrator password is needed.
 3. If Microsoft's WebView2 runtime is missing, the installer adds it automatically.
-4. Create a file named exactly `.env` in `%APPDATA%\com.polilinke.arcana` (paste that into File Explorer's address bar). Put `GEMINI_API_KEY=your_key` in it, then start Arcana from the Start menu.
+4. Start Arcana from the Start menu. On first launch, the setup screen asks for a Gemini or Groq API key. You can optionally add YouTube and Last.fm credentials there too; Arcana encrypts them for your Windows account and stores them locally. No `.env` editing is required.
 
 To build the installer yourself on Windows, run `npm run tauri:build`. The file appears in `src-tauri\target\release\bundle\nsis\`.
 
@@ -309,6 +306,12 @@ Planned capabilities:
 Privacy remains central: imports and indexing stay local; any future cloud analysis must be explicitly enabled and clearly disclose which document text will leave the computer. Phase 6 is a plan, not implemented functionality.
 
 
+## Conditional routines and local-file plugins
+
+Reusable routines can include up to five conditions: selected weekdays, a time window, a minimum number of open tasks, and whether a reminder is due. When a condition is not met, Arcana records a skipped run and its reason instead of executing the routine. Scheduled task-creation routines support one-off, daily, weekday-only, weekly and monthly schedules while Arcana's scheduler is running.
+
+The built-in **ICS Calendar Import** plugin imports user-selected `.ics` files into the local calendar. The **Markdown Task Lists** plugin reads checkbox tasks from Markdown files imported through the Tasks workspace. Both operate on local files and can be enabled or disabled independently. External plugin packages remain declarative manifests and static assets only; Arcana does not execute uploaded scripts or binaries.
+
 ## Productivity workspace and capability plugins
 
 Arcana now includes a separate local-first productivity database (`productivity.db`) and a modular capability registry. Built-in modules provide a private local calendar, to-do list, notes, reminders, reusable routines, and the existing Arcana Music capability. The Productivity workspace includes a configurable dashboard with visibility, titles, and ordering controls, plus safe arithmetic tools.
@@ -356,3 +359,25 @@ python -m pip install -r optional-capabilities-requirements.txt
 ```
 
 For an installed Tauri build, install the optional packages in the same Python environment used to build the sidecar, then rebuild the sidecar so PyInstaller can collect them. Large model dependencies can make the sidecar substantially bigger. Tesseract itself is a separate Windows installation and must be on PATH.\n\nSome capabilities still require provider-side setup, optional packages, Windows hardware support, or a running background worker. They are not silently enabled.
+
+
+## Personalised music discovery, companion and live widgets
+
+Music recommendations now use a local-first hybrid ranker. It learns artist and track-theme affinity from recent listening and saved tracks, applies recency weighting, filters already-played items, diversifies artist results, and explains why a result was suggested. Candidate discovery uses the configured YouTube and Audius providers; one provider can fail without blocking the other. The default ranker is CPU-only and has no additional model dependency.
+
+For optional semantic ranking, install the optional SentenceTransformers dependency and set `ARCANA_RECOMMENDER_MODEL` to a model directory that is already cached locally. Arcana loads it in local-only mode and never downloads it automatically. A practical small starting point is `sentence-transformers/all-MiniLM-L6-v2`; its model files must be present before enabling it. If unavailable, the hybrid artist/theme ranker continues to work.
+
+The **Companion** workspace adds an animated character that follows live listening, thinking and speaking state. It is a visual interface over the existing assistant, not a separate autonomous agent. It respects the operating system's reduced-motion preference.
+
+The **Widgets** workspace provides configurable live data cards: current weather, air quality, five-day forecast, exchange rates and world clocks. Cards can be added and removed independently, configured with coordinates/currency/time zone, and refreshed on a per-widget interval. Weather and air quality use Open-Meteo; exchange rates use Frankfurter. These are allow-listed data sources, not arbitrary scripts or executable widgets.
+
+### Explicit music preference feedback
+
+The Music workspace includes local thumbs-up and thumbs-down feedback. Feedback is stored in the local music library database, never sent to YouTube or Audius, and is used by the CPU-first recommender: liked artists and title themes receive more weight, while disliked tracks are excluded and their artist receives a modest penalty. Feedback can be changed by selecting the opposite rating. No account or external recommendation service is required.
+
+
+### Last.fm integration
+
+Arcana supports optional Last.fm desktop authorisation using the official browser token flow. Enter the Last.fm API key and shared secret in **Settings → Manage API keys**, then connect from the Music workspace. Arcana never asks for or stores the user's Last.fm password. The resulting session key is encrypted with Windows DPAPI in the user's app-data directory and can be revoked by disconnecting.
+
+The integration updates Now Playing when Audius playback starts and submits an eligible scrobble after at least half the track or four minutes, whichever comes first (tracks shorter than 30 seconds are not scrobbled). It does not extract YouTube audio; YouTube embedded playback is not automatically scrobbled. The integration deliberately uses only Last.fm's currently available free-key write methods; it does not import listening history or use restricted read APIs. Last.fm's December 2026 API policy change means creating a new API key and using history-reading methods requires Pro access; existing keys retain scrobbling and Now Playing access.

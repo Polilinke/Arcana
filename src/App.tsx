@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import {
   Activity, AudioLines, Bot, CalendarDays, Check, ChevronDown, Clock3, Copy, Mic, MicOff, MessageCircle, ListTodo,
-  Palette, Pencil, Plus, RotateCcw, Search, Send, Settings2, Sparkles, Trash2, Volume2, VolumeX, Waves, X, Music
+  Palette, Pencil, Plus, RotateCcw, Search, Send, Settings2, Sparkles, Trash2, Volume2, VolumeX, Waves, X, Music, KeyRound
 } from "lucide-react";
 import "./style.css";
 import { API, errorText, readJson } from "./service";
@@ -11,11 +11,15 @@ import SystemPanel from "./SystemPanel";
 import TasksPanel from "./TasksPanel";
 import ProductivityPanel from "./ProductivityPanel";
 import AdvancedPanel from "./AdvancedPanel";
+import CompanionPanel from "./CompanionPanel";
+import LiveWidgetsPanel from "./LiveWidgetsPanel";
+import SetupWizard from "./SetupWizard";
 import { KONAMI, matchEgg } from "./eggs";
 import HudCanvas from "./hud/HudCanvas";
 import { PRESETS, PRESET_NAMES, TOKENS, effectiveColors, themeVariables, type ThemePreset, type TokenKey } from "./theme";
 import { useMicLevel } from "./voice/useMicLevel";
 import { useVoiceState } from "./voice/useVoiceState";
+import ArcanaCore from "./ArcanaCore";
 
 type Message = { id?: number; role: "you" | "arcana"; text: string; streaming?: boolean;
   action?: { id: string; label: string; state: "pending" | "done" | "cancelled"; result?: string; scope?: "quick" | "windows" } };
@@ -46,6 +50,8 @@ const TABS = [
   { id: "Tasks", icon: ListTodo, label: "Tasks" },
   { id: "Productivity", icon: CalendarDays, label: "Productivity" },
   { id: "Advanced", icon: Sparkles, label: "Advanced" },
+  { id: "Companion", icon: Bot, label: "Companion" },
+  { id: "Widgets", icon: Activity, label: "Widgets" },
   { id: "Music", icon: Music, label: "Music" },
   { id: "Voice", icon: AudioLines, label: "Voice" },
   { id: "Settings", icon: Settings2, label: "Settings" },
@@ -74,6 +80,7 @@ export default function App() {
   const [tagList, setTagList] = useState<{ tag: string; count: number }[]>([]);
   const [liveText, setLiveText] = useState("");
   const [keys, setKeys] = useState<any>(null);
+  const [setupOpen, setSetupOpen] = useState(false);
   const composerRef = useRef<HTMLTextAreaElement | null>(null);
   const [pulse, setPulse] = useState(false);
   const [reportInfo, setReportInfo] = useState<{ count: number; size_bytes: number } | null>(null);
@@ -166,6 +173,11 @@ export default function App() {
           }
           if (voicesResponse.ok) setVoiceInfo(await voicesResponse.json());
           setStatus(health.ready ? "Arcana ready" : health.message);
+          const setupResponse = await fetch(`${API}/setup/status`, { cache: "no-store" });
+          if (setupResponse.ok) {
+            const setup = await setupResponse.json();
+            if (setup.needs_setup) setSetupOpen(true);
+          }
 
           // Open the most recent empty chat if there is one; only create a new chat when none is empty.
           const list = await loadConversations();
@@ -794,6 +806,7 @@ export default function App() {
   return (
     <main className={`app theme-${settings.theme_preset} ${settings.hud_enabled ? "hud-on" : ""} ${pulse ? "egg-pulse" : ""}`}
       style={themeVariables(settings.theme_preset, settings.theme_overrides) as React.CSSProperties}>
+      <SetupWizard open={setupOpen} onClose={() => setSetupOpen(false)} onSaved={() => { void loadKeys(); setStatus("Arcana ready"); }} />
       <HudCanvas enabled={settings.hud_enabled} userLevel={micLevel} speaking={speakingRef}
         listening={listening} thinking={busy} statusNote={voiceError || micError || status}
         palette={(() => { const c = effectiveColors(settings.theme_preset, settings.theme_overrides); return { hud: c.hud, hudBg: c.hudBg, bg: c.bg }; })()} />
@@ -803,7 +816,7 @@ export default function App() {
           <span className="rail-wordmark">Arcana</span>
         </div>
         <nav className="rail-nav" aria-label="Main navigation">
-          <span className="rail-indicator" style={{ transform: `translateY(${Math.max(0, TABS.findIndex(tab => tab.id === activeTab)) * 56}px)` }}/>
+          <span className="rail-indicator" style={{ transform: `translateY(${Math.max(0, TABS.findIndex(tab => tab.id === activeTab)) * 49}px)` }}/>
           {TABS.map(tab => {
             const Icon = tab.icon;
             return (
@@ -854,10 +867,19 @@ export default function App() {
         {activeTab === "Chat" && <section className="chat-screen">
           <div className="chat-scroll">
             {messages.length === 0 ? (
-              <div className="welcome">
-                <div className="welcome-mark"><Sparkles size={25}/></div>
-                <h1>What can I help with?</h1>
-                <p>Ask anything. Arcana is ready.</p>
+              <div className="welcome welcome-command">
+                <div className="welcome-copy">
+                  <span className="eyebrow">PERSONAL AI SYSTEM · BENGALURU NODE</span>
+                  <h1>Intelligence,<br/><em>at your command.</em></h1>
+                  <p>I'm Arcana. Your assistant for ideas, research, music, productivity and the things you want to get done.</p>
+                  <div className="welcome-actions">
+                    <button onClick={() => setDraft("Help me plan my day.")}>Plan my day <span>↗</span></button>
+                    <button onClick={() => setDraft("Explain a topic to me.")}>Explain something <span>↗</span></button>
+                    <button onClick={() => setDraft("Play something I might like.")}>Discover music <span>↗</span></button>
+                  </div>
+                  <div className="welcome-foot"><span className="core-live-dot"/> LOCAL INTERFACE <i/> ENCRYPTED MEMORY <i/> VOICE READY</div>
+                </div>
+                <div className="welcome-core"><ArcanaCore state={busy ? "thinking" : listening ? "listening" : "idle"} label={busy ? "PROCESSING REQUEST" : listening ? "LISTENING FOR INPUT" : "SYSTEM STANDING BY"}/></div>
               </div>
             ) : (
               <div className="message-list">
@@ -1026,6 +1048,8 @@ export default function App() {
         {activeTab === "System" && <SystemPanel />}
         {activeTab === "Productivity" && <ProductivityPanel />}
         {activeTab === "Advanced" && <AdvancedPanel />}
+        {activeTab === "Companion" && <CompanionPanel listening={listening || voiceSessionActive} thinking={busy} />}
+        {activeTab === "Widgets" && <LiveWidgetsPanel />}
         {activeTab === "Tasks" && <TasksPanel />}
         {activeTab === "Music" && <MusicPanel />}
         {activeTab === "Voice" && <section className="content-page">
@@ -1104,7 +1128,7 @@ export default function App() {
 
           <h2 className="group-title">Keys</h2>
           <div className="settings-card key-card">
-            {[["Gemini", "Powers chat, streamed replies and speech.", keys?.gemini], ["YouTube", "Powers YouTube search in the Music tab.", keys?.youtube]].map(([name, purpose, info]: any) => (
+            {[["Gemini", "Powers chat, streamed replies and speech.", keys?.gemini], ["Groq", "Optional AI provider or fallback.", keys?.groq], ["YouTube", "Powers YouTube search in the Music tab.", keys?.youtube], ["Last.fm", "Enables Last.fm account connection and scrobbling.", keys?.lastfm]].map(([name, purpose, info]: any) => (
               <div key={name} className="key-row">
                 <div><strong>{name}</strong><p>{purpose}</p></div>
                 <span className={`key-status ${info?.configured ? "ok" : "fail"}`}>
@@ -1112,8 +1136,11 @@ export default function App() {
                 </span>
               </div>
             ))}
-            <p className="muted small">Keys are read from the .env file in the Arcana folder. Arcana never shows a full key. To change one, edit .env and restart Arcana.</p>
-            <div className="inline-actions"><button className="secondary-button" onClick={() => void loadKeys()}>Check again</button></div>
+            <p className="muted small">Credentials are encrypted for your Windows account and stored locally. Arcana never writes keys entered here to .env or displays them in full.</p>
+            <div className="inline-actions">
+              <button className="secondary-button" onClick={() => void loadKeys()}>Check again</button>
+              <button className="primary-button" onClick={() => setSetupOpen(true)}><KeyRound size={15}/> Manage API keys</button>
+            </div>
           </div>
 
           <h2 className="group-title">Shortcuts</h2>

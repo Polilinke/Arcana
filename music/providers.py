@@ -58,11 +58,44 @@ def fetch_json(url: str) -> tuple[int, Any]:
 
 
 class TTLCache:
-    def __init__(self, ttl: float = CACHE_TTL_SECONDS, clock: Callable[[], float] = time.time) -> None:
+    """Bounded metadata cache that survives application restarts when a path is supplied."""
+
+    def __init__(self, ttl: float = CACHE_TTL_SECONDS, clock: Callable[[], float] = time.time,
+                 path: Path | None = None, max_items: int = 500) -> None:
         self._ttl = ttl
         self._clock = clock
+        self._path = path
+        self._max_items = max_items
         self._items: dict[str, tuple[float, Any]] = {}
         self._lock = threading.Lock()
+        self._load()
+
+    def _load(self) -> None:
+        if self._path is None:
+            return
+        try:
+            raw = json.loads(self._path.read_text(encoding="utf-8"))
+            now = self._clock()
+            if isinstance(raw, dict):
+                self._items = {str(k): (float(v["expires"]), v["value"])
+                               for k, v in raw.items()
+                               if isinstance(v, dict) and float(v.get("expires", 0)) > now}
+                self._items = dict(list(self._items.items())[-self._max_items:])
+        except (OSError, ValueError, TypeError, KeyError):
+            self._items = {}
+
+    def _save(self) -> None:
+        if self._path is None:
+            return
+        try:
+            self._path.parent.mkdir(parents=True, exist_ok=True)
+            payload = {k: {"expires": expiry, "value": value}
+                       for k, (expiry, value) in list(self._items.items())[-self._max_items:]}
+            temporary = self._path.with_suffix(self._path.suffix + ".tmp")
+            temporary.write_text(json.dumps(payload, ensure_ascii=False), encoding="utf-8")
+            temporary.replace(self._path)
+        except (OSError, TypeError):
+            pass
 
     def get(self, key: str) -> Any | None:
         with self._lock:
@@ -70,11 +103,15 @@ class TTLCache:
             if entry and entry[0] > self._clock():
                 return entry[1]
             self._items.pop(key, None)
+            self._save()
             return None
 
     def set(self, key: str, value: Any) -> None:
         with self._lock:
             self._items[key] = (self._clock() + self._ttl, value)
+            while len(self._items) > self._max_items:
+                self._items.pop(next(iter(self._items)))
+            self._save()
 
 
 class QuotaTracker:
@@ -244,6 +281,7 @@ class AudiusProvider:
         for track in tracks:
             artwork = track.get("artwork") or {}
             artist = track.get("user") or {}
+            download_allowed = bool(track.get("is_downloadable")) and not track.get("is_stream_gated") and not track.get("download_conditions")
             mapped.append({
                 "id": str(track.get("id", "")),
                 "title": track.get("title") or "Untitled track",
@@ -253,6 +291,10 @@ class AudiusProvider:
                 "permalink": ("https://audius.co" + track["permalink"]) if track.get("permalink") else "",
                 "stream_url": AUDIUS_BASES[0] + "/tracks/" + urllib.parse.quote(str(track.get("id", ""))) + "/stream?" +
                               urllib.parse.urlencode({"app_name": AUDIUS_APP_NAME}),
+                "is_downloadable": download_allowed,
+                "download_url": (AUDIUS_BASES[0] + "/tracks/" + urllib.parse.quote(str(track.get("id", ""))) +
+                                 "/download?" + urllib.parse.urlencode({"app_name": AUDIUS_APP_NAME}))
+                                if download_allowed else "",
                 "source": "audius",
             })
         return [track for track in mapped if track["id"]]
@@ -276,13 +318,27 @@ class AudiusProvider:
         self._cache.set(cache_key, tracks)
         return tracks
 
+    def related(self, track_id: str, limit: int = 30) -> list[dict[str, Any]]:
+        clean_id = str(track_id or "").strip()
+        if not re.fullmatch(r"[A-Za-z0-9_-]{1,80}", clean_id):
+            raise MusicError("That Audius track ID is invalid.", 400)
+        bounded_limit = max(1, min(int(limit), 50))
+        cache_key = f"audius-related:{clean_id}:{bounded_limit}"
+        cached = self._cache.get(cache_key)
+        if cached is not None:
+            return cached
+        tracks = self._map(self._request(f"/tracks/{urllib.parse.quote(clean_id)}/related",
+                                         {"limit": str(bounded_limit)}))
+        self._cache.set(cache_key, tracks)
+        return tracks
+
 
 class MusicService:
     """Single entry point the sidecar uses. Picks a provider by name and reports readiness."""
 
     def __init__(self, youtube_key: str, quota_path: Path,
                  fetch: FetchJson = fetch_json, clock: Callable[[], float] = time.time) -> None:
-        cache = TTLCache(clock=clock)
+        cache = TTLCache(clock=clock, path=quota_path.with_name("music_cache.json"))
         self.quota = QuotaTracker(quota_path)
         self.youtube = YouTubeProvider(youtube_key, self.quota, cache, fetch) if youtube_key else None
         self.audius = AudiusProvider(cache, fetch)
@@ -302,6 +358,11 @@ class MusicService:
 
     def trending(self, source: str, region: str = "IN") -> list[dict[str, Any]]:
         return self._provider(source).trending(region)
+
+    def related(self, source: str, track_id: str, limit: int = 30) -> list[dict[str, Any]]:
+        if source != "audius":
+            raise MusicError("Related-track discovery is currently available for Audius tracks.", 400)
+        return self.audius.related(track_id, limit)
 
     def status(self) -> dict[str, Any]:
         return {

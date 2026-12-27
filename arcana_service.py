@@ -202,62 +202,81 @@ def _speak_reply(text: str, profile: str, style: str = "Natural") -> None:
     speech.enqueue(text, voice_name, rate, volume)
 
 
-async def startup() -> None:
-    global store, assistant, settings, speech
-    DATA_DIR.mkdir(parents=True, exist_ok=True)
-    env_files = [Path.cwd() / ".env"]
-    if getattr(sys, "frozen", False):
-        executable_dir = Path(sys.executable).resolve().parent
-        env_files.extend([
-            executable_dir / ".env", executable_dir.parent / ".env",
-            executable_dir.parent.parent / ".env",
-        ])
-    else:
-        env_files.append(ROOT / ".env")
-    env_files.append(DATA_DIR / ".env")
-    global env_report
-    env_report = {"checked": [str(f) for f in env_files], "found": []}
-    for env_file in env_files:
-        if env_file.is_file():
-            env_report["found"].append(str(env_file))
-            load_dotenv(env_file, override=False)
-    settings = _read_settings()
-
-    from memory.store import MemoryStore
-    store = MemoryStore(str(DATABASE_FILE))
-    speech = SpeechOutput(voice_state, DATA_DIR / "voice")
+def _configure_providers() -> None:
+    """Rebuild provider clients after credentials are loaded or changed."""
+    global assistant, music
     api_key = os.getenv("GEMINI_API_KEY", "").strip()
     groq_key = os.getenv("GROQ_API_KEY", "").strip()
-    global music, music_library
-    from music.library import MusicLibrary
-    music_library = MusicLibrary(DATA_DIR / "music_library.db")
-    from music.providers import MusicService
-    music = MusicService(os.getenv("YOUTUBE_API_KEY", "").strip(), DATA_DIR / "music_quota.json")
+    assistant = None
     if api_key or groq_key:
         from brain.assistant import Jarvis
         from providers.manager import build_provider_router
-        preferred = str(settings.get('primary_provider', 'gemini'))
-        if preferred == 'gemini' and not api_key and groq_key: preferred = 'groq'
-        if preferred == 'groq' and not groq_key and api_key: preferred = 'gemini'
+        preferred = str(settings.get("primary_provider", "gemini"))
+        if preferred == "gemini" and not api_key and groq_key:
+            preferred = "groq"
+        if preferred == "groq" and not groq_key and api_key:
+            preferred = "gemini"
         try:
-            provider = build_provider_router(preferred, bool(settings.get('fallback_enabled', False)),
-                str(settings.get('gemini_model') or ''), str(settings.get('groq_model') or ''))
-            provider.response_style = str(settings.get('response_style', 'Balanced'))
+            provider = build_provider_router(
+                preferred, bool(settings.get("fallback_enabled", False)),
+                str(settings.get("gemini_model") or ""), str(settings.get("groq_model") or "")
+            )
+            provider.response_style = str(settings.get("response_style", "Balanced"))
             assistant = Jarvis(provider, store)
-            assistant.auto_memory = bool(settings.get('auto_memory', True))
+            assistant.auto_memory = bool(settings.get("auto_memory", True))
         except ValueError:
             assistant = None
+
+    from music.providers import MusicService
+    music = MusicService(os.getenv("YOUTUBE_API_KEY", "").strip(), DATA_DIR / "music_quota.json")
     try:
         from productivity.api import set_ai_provider
         set_ai_provider(getattr(assistant, "provider", None))
     except Exception:
         pass
+
+
+async def startup() -> None:
+    global store, assistant, settings, speech, music, music_library, env_report
+    DATA_DIR.mkdir(parents=True, exist_ok=True)
+    env_files = [Path.cwd() / ".env"]
+    if getattr(sys, "frozen", False):
+        executable_dir = Path(sys.executable).resolve().parent
+        env_files.extend([executable_dir / ".env", executable_dir.parent / ".env",
+                          executable_dir.parent.parent / ".env"])
+    else:
+        env_files.append(ROOT / ".env")
+    env_files.append(DATA_DIR / ".env")
+    env_report = {"checked": [str(f) for f in env_files], "found": []}
+    for env_file in env_files:
+        if env_file.is_file():
+            env_report["found"].append(str(env_file))
+            load_dotenv(env_file, override=False)
+
+    # Values entered in the setup screen are encrypted with Windows DPAPI.
+    # They take precedence over optional developer .env values and are never
+    # written back to an environment file.
+    from keys import read_keys, SecureStoreError
+    try:
+        saved_keys = read_keys(DATA_DIR / "credentials.bin")
+        for name, value in saved_keys.items():
+            os.environ[name] = value
+    except SecureStoreError as exc:
+        reports.record("credentials", str(exc))
+
+    settings = _read_settings()
+    from memory.store import MemoryStore
+    store = MemoryStore(str(DATABASE_FILE))
+    speech = SpeechOutput(voice_state, DATA_DIR / "voice")
+    from music.library import MusicLibrary
+    music_library = MusicLibrary(DATA_DIR / "music_library.db")
+    _configure_providers()
+
     # Start the opt-in local knowledge-folder watcher on every service launch.
     try:
         _knowledge()
     except Exception:
         pass
-
 
 async def shutdown() -> None:
     global _knowledge_library, _knowledge_sources, _knowledge_watcher_started, _knowledge_watcher_stop, _knowledge_watcher_thread, _brain_intelligence, _task_manager_instance, music_library, store, assistant, voice_session
@@ -321,6 +340,65 @@ async def music_search(
         raise _music_error(exc) from exc
 
 
+@app.get("/music/recommendations")
+async def music_recommendations(limit: int = Query(default=24, ge=1, le=40)) -> dict[str, Any]:
+    """Generate personalised candidates from local listening history and saved tracks."""
+    _require_music_plugin()
+    if music is None:
+        raise HTTPException(status_code=503, detail="Arcana is still starting.")
+    from music.recommender import rank_candidates, recommendation_queries
+    library = _library()
+    history, saved, feedback = await asyncio.gather(
+        asyncio.to_thread(library.recent_plays),
+        asyncio.to_thread(library.saved_tracks),
+        asyncio.to_thread(library.feedback),
+    )
+    queries = recommendation_queries(history, saved)
+    if not queries:
+        return {"items": [], "message": "Play or save a few tracks to build a personal taste profile.",
+                "model": "CPU hybrid recommender", "signals": 0}
+    candidates: list[dict[str, Any]] = []
+    # Audius discovery is free; YouTube search consumes 100 quota units per uncached query.
+    # Keep YouTube to one top-affinity query and let its 24-hour provider cache do the rest.
+    for query in queries[:3]:
+        try:
+            found = await asyncio.to_thread(music.search, "audius", query)
+            candidates.extend(found[:15])
+        except Exception:
+            continue
+    try:
+        if music.status().get("sources", {}).get("youtube") and queries:
+            found = await asyncio.to_thread(music.search, "youtube", queries[0])
+            candidates.extend(found[:15])
+    except Exception:
+        # YouTube can be unconfigured, quota-limited or temporarily unavailable.
+        pass
+    unique = {}
+    for track in candidates:
+        unique[f"{track.get('source')}:{track.get('id')}"] = track
+    ranked = rank_candidates(history, saved, list(unique.values()), limit, feedback)
+    semantic_enabled = bool(os.getenv("ARCANA_RECOMMENDER_MODEL", "").strip())
+    return {"items": ranked, "message": "" if ranked else "Not enough variety yet. Keep listening and saving tracks.",
+            "model": "Cached local semantic model + hybrid ranking" if semantic_enabled else "CPU hybrid ranking",
+            "signals": len(history) + len(saved), "providers": sorted({x.get("source") for x in ranked})}
+
+
+@app.get("/music/related")
+async def music_related(
+    track_id: str = Query(min_length=1, max_length=80),
+    source: Literal["audius"] = "audius",
+    limit: int = Query(default=30, ge=1, le=50),
+) -> dict[str, Any]:
+    """Fetch related Audius catalogue tracks for low-request radio discovery."""
+    _require_music_plugin()
+    if music is None:
+        raise HTTPException(status_code=503, detail="Arcana is still starting.")
+    try:
+        return {"items": await asyncio.to_thread(music.related, source, track_id, limit)}
+    except Exception as exc:
+        raise _music_error(exc) from exc
+
+
 @app.get("/music/trending")
 async def music_trending(
     source: Literal["youtube", "audius"] = "youtube",
@@ -342,6 +420,25 @@ class TrackIn(BaseModel):
     artist: str = Field(default="", max_length=200)
     thumbnail: str = Field(default="", max_length=500)
     stream_url: str = Field(default="", max_length=500)
+    is_downloadable: bool = False
+    download_url: str = Field(default="", max_length=500)
+
+
+class TrackFeedbackIn(TrackIn):
+    vote: Literal[-1, 1]
+
+
+class LastFmAuthIn(BaseModel):
+    token: str = Field(min_length=1, max_length=512)
+
+
+class LastFmTrackIn(TrackIn):
+    duration: int = Field(default=0, ge=0, le=86400)
+    album: str = Field(default="", max_length=200)
+
+
+class LastFmScrobbleIn(LastFmTrackIn):
+    timestamp: int = Field(ge=0)
 
 
 class PlaylistIn(BaseModel):
@@ -383,6 +480,73 @@ async def clear_music_history() -> dict[str, bool]:
     library = _library()
     await asyncio.to_thread(library.clear_history)
     return {"cleared": True}
+
+
+def _lastfm() -> Any:
+    from music.lastfm import LastFmClient
+    return LastFmClient(DATA_DIR)
+
+
+def _lastfm_call(func, *args):
+    from music.lastfm import LastFmError
+    try:
+        return func(*args)
+    except LastFmError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
+@app.get("/music/lastfm/status")
+async def lastfm_status() -> dict[str, Any]:
+    _require_music_plugin()
+    return await asyncio.to_thread(_lastfm().status)
+
+
+@app.post("/music/lastfm/auth/start")
+async def lastfm_auth_start() -> dict[str, str]:
+    _require_music_plugin()
+    return await asyncio.to_thread(_lastfm_call, _lastfm().start_auth)
+
+
+@app.post("/music/lastfm/auth/complete")
+async def lastfm_auth_complete(body: LastFmAuthIn) -> dict[str, str | bool]:
+    _require_music_plugin()
+    return await asyncio.to_thread(_lastfm_call, _lastfm().finish_auth, body.token)
+
+
+@app.delete("/music/lastfm/disconnect")
+async def lastfm_disconnect() -> dict[str, bool]:
+    _require_music_plugin()
+    await asyncio.to_thread(_lastfm_call, _lastfm().disconnect)
+    return {"disconnected": True}
+
+
+@app.post("/music/lastfm/now-playing")
+async def lastfm_now_playing(body: LastFmTrackIn) -> dict[str, bool]:
+    _require_music_plugin()
+    track = body.model_dump()
+    await asyncio.to_thread(_lastfm_call, _lastfm().update_now_playing, track)
+    return {"updated": True}
+
+
+@app.post("/music/lastfm/scrobble")
+async def lastfm_scrobble(body: LastFmScrobbleIn) -> dict[str, bool]:
+    _require_music_plugin()
+    track = body.model_dump()
+    timestamp = track.pop("timestamp")
+    await asyncio.to_thread(_lastfm_call, _lastfm().scrobble, track, timestamp)
+    return {"scrobbled": True}
+
+
+@app.get("/music/feedback")
+async def get_music_feedback() -> dict[str, Any]:
+    return {"items": await asyncio.to_thread(_library().feedback)}
+
+
+@app.put("/music/feedback")
+async def set_music_feedback(body: TrackFeedbackIn) -> dict[str, bool]:
+    library = _library()
+    await asyncio.to_thread(_library_call, library.set_feedback, body.model_dump(exclude={"vote"}), body.vote)
+    return {"saved": True}
 
 
 @app.post("/music/saved")
@@ -536,14 +700,23 @@ async def health() -> dict[str, Any]:
 
 
 def _gemini_setup_message() -> str:
-    """Say exactly what is wrong with the key, so the fix is obvious."""
+    """Explain legacy .env diagnostics while directing desktop users to secure setup."""
     found = env_report.get("found", [])
     if not found:
         places = "\n".join(f"  {path}" for path in env_report.get("checked", [])[:3])
-        return ("No .env file was found. Create a file named exactly .env (not .env.txt) in one of these folders:\n"
-                + places + "\nThen restart Arcana.")
-    return ("GEMINI_API_KEY is empty or missing, and GROQ_API_KEY is empty or missing. "
-            "Add at least one provider key, save, and restart Arcana. Found: " + found[0])
+        location_hint = (
+            f"\nChecked these locations:\n{places}" if places else ""
+        )
+        return (
+            "No .env file was found. Create one using the exact filename .env "
+            "(not .env.txt) if you are configuring the developer environment."
+            f"{location_hint}\n"
+            "For the Windows desktop app, enter a Gemini or Groq API key in Arcana setup."
+        )
+    return (
+        "GEMINI_API_KEY is empty or missing in the detected .env file. "
+        "For the Windows desktop app, enter a Gemini or Groq API key in Arcana setup."
+    )
 
 
 @app.get("/conversations")
@@ -831,15 +1004,64 @@ async def edit_memory(memory_id: int, body: MemoryEdit) -> dict[str, Any]:
     return {"id": memory_id, "text": text, "tags": [t for t in (tags or "").split(",") if t]}
 
 
+class KeySave(BaseModel):
+    name: str = Field(min_length=1, max_length=40)
+    value: str = Field(default="", max_length=400)
+
+
+@app.get("/setup/status")
+async def setup_status() -> dict[str, Any]:
+    keys = await key_status()
+    needs_setup = not keys["gemini"]["configured"] and not keys["groq"]["configured"]
+    return {"needs_setup": needs_setup, "ai_ready": assistant is not None,
+            "youtube_ready": keys["youtube"]["configured"], "keys": keys}
+
+
 @app.get("/keys")
 async def key_status() -> dict[str, Any]:
-    """Whether each key is set. Only the last four characters are shown, never the key itself."""
+    """Return key presence and a four-character hint, never the credential itself."""
+    from keys import hint
     def describe(name: str) -> dict[str, Any]:
         value = os.getenv(name, "").strip()
-        return {"configured": bool(value), "hint": value[-4:] if len(value) >= 8 else ""}
-    return {"gemini": describe("GEMINI_API_KEY"), "groq": describe("GROQ_API_KEY"),
-            "youtube": describe("YOUTUBE_API_KEY"), "env_files_found": env_report.get("found", [])}
+        return {"configured": bool(value), "hint": hint(value)}
+    return {
+        "gemini": describe("GEMINI_API_KEY"),
+        "groq": describe("GROQ_API_KEY"),
+        "youtube": describe("YOUTUBE_API_KEY"),
+        "lastfm": describe("LASTFM_API_KEY"),
+        "lastfm_secret": describe("LASTFM_SHARED_SECRET"),
+    }
 
+
+@app.post("/keys/save")
+async def save_key(body: KeySave) -> dict[str, Any]:
+    """Encrypt a credential for the current Windows user and apply it immediately."""
+    from keys import KEY_NAMES, KeyError_, SecureStoreError, read_keys, write_keys
+    if body.name not in KEY_NAMES:
+        raise HTTPException(status_code=422, detail="Arcana doesn't use that key name.")
+    try:
+        value = body.value.strip()
+        saved = read_keys(DATA_DIR / "credentials.bin")
+        if value:
+            # Validate before persisting.
+            from keys import validate
+            saved[body.name] = validate(body.name, value)
+        else:
+            saved[body.name] = ""
+        write_keys(DATA_DIR / "credentials.bin", saved)
+    except KeyError_ as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    except SecureStoreError as exc:
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
+
+    # The encrypted store is authoritative for any key explicitly saved or cleared.
+    for name, saved_value in saved.items():
+        if saved_value:
+            os.environ[name] = saved_value
+        else:
+            os.environ.pop(name, None)
+    _configure_providers()
+    return {"saved": True, "keys": await key_status(), "ai_ready": assistant is not None}
 
 @app.get("/export")
 async def export_data() -> StreamingResponse:

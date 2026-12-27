@@ -1,10 +1,11 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Clock3, Heart, ListMusic, ListPlus, Music, Pause, Play, Plus, Search, SkipForward, Trash2, Upload, X } from "lucide-react";
+import { invoke } from "@tauri-apps/api/core";
+import { Clock3, Download, ExternalLink, Heart, Link2, ListMusic, ListPlus, Music, Pause, Play, Plus, Radio, Search, SkipForward, Sparkles, ThumbsDown, ThumbsUp, Trash2, Unlink, Upload, X } from "lucide-react";
 import { API, errorText, readJson } from "./service";
 import { Equalizer, EQ_FREQUENCIES, EQ_MAX_DB, EQ_MIN_DB, EQ_PRESETS } from "./audio/equalizer";
 
 type Source = "youtube" | "audius";
-type Track = { id: string; title: string; artist: string; thumbnail: string; source: Source; stream_url?: string; permalink?: string };
+type Track = { id: string; title: string; artist: string; thumbnail: string; source: Source; stream_url?: string; permalink?: string; duration?: number; is_downloadable?: boolean; download_url?: string; recommendation_reason?: string; recommendation_score?: number };
 type Playlist = { id: number; name: string; count: number };
 type Tab = "discover" | "queue" | "library" | "history";
 
@@ -26,8 +27,16 @@ export default function MusicPanel() {
   const [localPlaying, setLocalPlaying] = useState(false);
   const [gains, setGains] = useState<number[]>([]);
   const [queue, setQueue] = useState<Track[]>([]);
+  const [radioActive, setRadioActive] = useState(false);
+  const radioLoadingRef = useRef(false);
   const [saved, setSaved] = useState<Track[]>([]);
   const [history, setHistory] = useState<(Track & { played_at?: string })[]>([]);
+  const [trackFeedback, setTrackFeedback] = useState<Record<string, number>>({});
+  const [lastFm, setLastFm] = useState<{ configured: boolean; connected: boolean; username?: string | null }>({ configured: false, connected: false });
+  const [lastFmToken, setLastFmToken] = useState("");
+  const [lastFmAuthUrl, setLastFmAuthUrl] = useState("");
+  const scrobbledTrackRef = useRef<string | null>(null);
+  const playbackStartedAtRef = useRef<number>(0);
   const [playlists, setPlaylists] = useState<Playlist[]>([]);
   const [openPlaylist, setOpenPlaylist] = useState<{ id: number; name: string; tracks: (Track & { item_id: number })[] } | null>(null);
   const [newPlaylist, setNewPlaylist] = useState("");
@@ -39,6 +48,10 @@ export default function MusicPanel() {
   const analyserRef = useRef<AnalyserNode | null>(null);
   const visualizerRef = useRef<HTMLCanvasElement | null>(null);
   const [audiusPlaying,setAudiusPlaying] = useState(false);
+  const nowRef = useRef<Track | null>(null);
+  const lastFmRef = useRef(lastFm);
+  nowRef.current = now;
+  lastFmRef.current = lastFm;
   // Refs let the audio "ended" listener and the queue see the latest values without re-subscribing.
   const queueRef = useRef<Track[]>([]);
   const playNextRef = useRef<() => void>(() => undefined);
@@ -81,13 +94,29 @@ export default function MusicPanel() {
     audio.crossOrigin = "anonymous";
     audiusAudio.current = audio;
     const onEnded = () => playNextRef.current();
+    const onTimeUpdate = () => {
+      const track = nowRef.current;
+      if (!lastFmRef.current.connected || track?.source !== "audius" || !playbackStartedAtRef.current) return;
+      const duration = Number(track.duration || audio.duration || 0);
+      if (!Number.isFinite(duration) || duration < 30) return;
+      if (audio.currentTime >= Math.min(duration / 2, 240) && scrobbledTrackRef.current !== keyOf(track)) {
+        const trackKey = keyOf(track);
+        scrobbledTrackRef.current = trackKey;
+        void fetch(`${API}/music/lastfm/scrobble`, {
+          method: "POST", headers: { "content-type": "application/json" },
+          body: JSON.stringify({ ...track, duration: Math.round(duration), timestamp: playbackStartedAtRef.current }),
+        }).then(response => { if (!response.ok) scrobbledTrackRef.current = null; }).catch(() => { scrobbledTrackRef.current = null; });
+      }
+    };
     audio.addEventListener("ended", onEnded);
+    audio.addEventListener("timeupdate", onTimeUpdate);
     const onLocalEnd = () => setLocalPlaying(false);
     equalizer.element.addEventListener("ended", onLocalEnd);
     void loadLibrary();
     return () => {
       audio.pause();
       audio.removeEventListener("ended", onEnded);
+      audio.removeEventListener("timeupdate", onTimeUpdate);
       void audioContextRef.current?.close();
       audioContextRef.current = null;
       analyserRef.current = null;
@@ -97,6 +126,49 @@ export default function MusicPanel() {
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [equalizer]);
+
+  async function refreshLastFm() {
+    try {
+      const data = await readJson(await fetch(`${API}/music/lastfm/status`));
+      setLastFm(data);
+    } catch { setLastFm({ configured: false, connected: false }); }
+  }
+
+  async function beginLastFmAuth() {
+    try {
+      const data = await readJson(await fetch(`${API}/music/lastfm/auth/start`, { method: "POST" }));
+      setLastFmToken(data.token);
+      setLastFmAuthUrl(data.url);
+      setStatus("Open Last.fm, approve Arcana, then return here and finish connecting.");
+    } catch (error) { setStatus(errorText(error)); }
+  }
+
+  async function openLastFmAuth() {
+    if (!lastFmAuthUrl) return;
+    try { await invoke("open_lastfm_auth", { url: lastFmAuthUrl }); }
+    catch { window.open(lastFmAuthUrl, "_blank", "noopener,noreferrer"); }
+  }
+
+  async function finishLastFmAuth() {
+    if (!lastFmToken) return;
+    try {
+      const data = await readJson(await fetch(`${API}/music/lastfm/auth/complete`, {
+        method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ token: lastFmToken }),
+      }));
+      setLastFm(current => ({ ...current, configured: true, connected: true, username: data.username }));
+      setLastFmToken(""); setLastFmAuthUrl("");
+      setStatus(`Connected Last.fm as ${data.username}. Audius playback will now update Now Playing and scrobble eligible tracks.`);
+    } catch (error) { setStatus(errorText(error)); }
+  }
+
+  async function disconnectLastFm() {
+    try {
+      await readJson(await fetch(`${API}/music/lastfm/disconnect`, { method: "DELETE" }));
+      setLastFm(current => ({ ...current, connected: false, username: null }));
+      setLastFmToken(""); setLastFmAuthUrl("");
+      setStatus("Last.fm disconnected.");
+    } catch (error) { setStatus(errorText(error)); }
+  }
 
   async function loadLibrary() {
     try {
@@ -109,6 +181,9 @@ export default function MusicPanel() {
       setPlaylists(data.playlists);
       const recent = await readJson(await fetch(`${API}/music/history`));
       setHistory(recent.items || []);
+      const feedbackData = await readJson(await fetch(`${API}/music/feedback`));
+      setTrackFeedback(Object.fromEntries((feedbackData.items || []).map((item: any) => [`${item.source}:${item.id}`, item.vote])));
+      await refreshLastFm();
     } catch { /* the library is optional while the service starts */ }
   }
 
@@ -169,6 +244,8 @@ export default function MusicPanel() {
 
   function playTrack(track: Track) {
     stopAll();
+    scrobbledTrackRef.current = null;
+    playbackStartedAtRef.current = 0;
     setNow(track);
     void fetch(`${API}/music/history`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(track) }).then(async response => { if (response.ok) { const data = await readJson(await fetch(`${API}/music/history`)); setHistory(data.items || []); } }).catch(() => undefined);
     if (track.source === "youtube") {
@@ -195,7 +272,16 @@ export default function MusicPanel() {
       setStatus("Spectrum analysis is unavailable for this audio stream; playback can still continue.");
     }
     audiusAudio.current.src = track.stream_url;
-    audiusAudio.current.play().then(()=>setAudiusPlaying(true)).catch(() => setStatus("Playback was blocked. Try again."));
+    audiusAudio.current.play().then(()=>{
+      setAudiusPlaying(true);
+      playbackStartedAtRef.current = Math.floor(Date.now() / 1000);
+      if (lastFmRef.current.connected) {
+        void fetch(`${API}/music/lastfm/now-playing`, {
+          method: "POST", headers: { "content-type": "application/json" },
+          body: JSON.stringify({ ...track, duration: track.duration || 0 }),
+        }).catch(() => undefined);
+      }
+    }).catch(() => setStatus("Playback was blocked. Try again."));
   }
 
   useEffect(() => {
@@ -248,24 +334,93 @@ export default function MusicPanel() {
   }
 
   async function recommendFromHistory() {
-    const counts = new Map<string, number>();
-    history.forEach(track => { if (track.artist) counts.set(track.artist, (counts.get(track.artist) || 0) + 1); });
-    const artist = [...counts.entries()].sort((a,b)=>b[1]-a[1])[0]?.[0];
-    if (!artist) { setStatus("Play a few tracks first so Arcana can build recommendations."); return; }
-    setQuery(artist); setTab("discover"); setLoading(true);
-    try { const data = await readJson(await fetch(`${API}/music/search?source=${source}&q=${encodeURIComponent(artist)}`)); setTracks(data.items || []); setHeading(`Because you listen to ${artist}`); }
-    catch (error) { setStatus(errorText(error)); }
+    setTab("discover"); setLoading(true); setStatus("");
+    try {
+      const data = await readJson(await fetch(`${API}/music/recommendations?limit=30`));
+      setTracks(data.items || []);
+      setHeading("Picked for you");
+      setStatus(data.message || `Personalised using ${data.signals || 0} listening and saved-track signals · ${data.model || "hybrid model"}.`);
+    } catch (error) { setStatus(errorText(error)); }
     finally { setLoading(false); }
   }
 
-  // Plays the next queued track. The first queued track is removed from the queue when it starts.
+  async function loadRadioBatch(autoPlay = false, seedOverride?: Track | null) {
+    if (!radioActive || radioLoadingRef.current) return;
+    radioLoadingRef.current = true;
+    try {
+      const seed = seedOverride || now;
+      let data: any;
+      if (seed?.source === "audius") {
+        data = await readJson(await fetch(`${API}/music/related?source=audius&track_id=${encodeURIComponent(seed.id)}&limit=40`));
+      } else {
+        data = await readJson(await fetch(`${API}/music/recommendations?limit=30`));
+      }
+      const existing = new Set([...queueRef.current, ...(now ? [now] : []), ...history.slice(0, 25), ...saved].map(keyOf));
+      let fresh = (data.items || []).filter((track: Track) => !existing.has(keyOf(track)));
+      if (!fresh.length && seed?.source === "audius") {
+        const fallback = await readJson(await fetch(`${API}/music/recommendations?limit=30`));
+        fresh = (fallback.items || []).filter((track: Track) => !existing.has(keyOf(track)));
+      }
+      const nextQueue = [...queueRef.current, ...fresh];
+      queueRef.current = nextQueue;
+      setQueue(nextQueue);
+      if (autoPlay && nextQueue.length) {
+        const [first, ...rest] = nextQueue;
+        queueRef.current = rest;
+        setQueue(rest);
+        playTrack(first);
+      } else if (autoPlay && !fresh.length) {
+        setRadioActive(false);
+        setStatus("Radio couldn't find more new tracks. Keep listening and saving music to improve your recommendations.");
+      }
+    } catch (error) {
+      setStatus(errorText(error));
+      if (autoPlay) setRadioActive(false);
+    } finally { radioLoadingRef.current = false; }
+  }
+
+  async function startRadio() {
+    setLoading(true);
+    setStatus("Building a radio from your listening history…");
+    try {
+      const seed = now;
+      let data: any;
+      if (seed?.source === "audius") {
+        data = await readJson(await fetch(`${API}/music/related?source=audius&track_id=${encodeURIComponent(seed.id)}&limit=40`));
+      } else {
+        data = await readJson(await fetch(`${API}/music/recommendations?limit=30`));
+      }
+      let items = (data.items || []) as Track[];
+      if (!items.length && seed?.source === "audius") {
+        const fallback = await readJson(await fetch(`${API}/music/recommendations?limit=30`));
+        items = (fallback.items || []) as Track[];
+      }
+      if (!items.length) {
+        setStatus(data.message || "Play or save a few tracks before starting a personalised radio.");
+        return;
+      }
+      setRadioActive(true);
+      queueRef.current = items.slice(1);
+      setQueue(items.slice(1));
+      playTrack(items[0]);
+      setTab("queue");
+      setStatus("Personalised radio started. Related tracks and your local taste profile will keep the queue going.");
+    } catch (error) {
+      setRadioActive(false);
+      setStatus(errorText(error));
+    } finally { setLoading(false); }
+  }
+
+  // Plays the next queued track; radio mode fetches another provider batch at the end.
   function playNext() {
     const [next, ...rest] = queueRef.current;
     if (!next) {
+      if (radioActive) { void loadRadioBatch(true); return; }
       stopAll();
       setNow(null);
       return;
     }
+    queueRef.current = rest;
     setQueue(rest);
     playTrack(next);
   }
@@ -308,6 +463,18 @@ export default function MusicPanel() {
   }
   function removeFromQueue(index: number) {
     setQueue(current => current.filter((_, position) => position !== index));
+  }
+
+  // Learn explicit likes and dislikes locally.
+  async function rateTrack(track: Track, vote: 1 | -1) {
+    try {
+      await readJson(await fetch(`${API}/music/feedback`, {
+        method: "PUT", headers: { "content-type": "application/json" },
+        body: JSON.stringify({ ...track, vote }),
+      }));
+      setTrackFeedback(current => ({ ...current, [keyOf(track)]: vote }));
+      setStatus(vote === 1 ? "Got it — Arcana will look for more music like this." : "Got it — Arcana will avoid this track and reduce similar recommendations.");
+    } catch (error) { setStatus(errorText(error)); }
   }
 
   // Saved tracks ----------------------------------------------------------
@@ -374,6 +541,19 @@ export default function MusicPanel() {
     } catch (error) { setStatus(errorText(error)); }
   }
 
+  function downloadTrack(track: Track) {
+    if (track.source !== "audius" || !track.is_downloadable || !track.download_url) {
+      setStatus("This track is not marked as downloadable by its creator.");
+      return;
+    }
+    const link = document.createElement("a");
+    link.href = track.download_url;
+    link.target = "_blank";
+    link.rel = "noopener noreferrer";
+    link.click();
+    setStatus("Opening the creator-enabled Audius download for " + track.title + ".");
+  }
+
   // A plain render function (not a component), so rows keep their identity between renders.
   function renderTrack(track: Track, index: number) {
     const isSaved = savedKeys.has(keyOf(track));
@@ -384,13 +564,23 @@ export default function MusicPanel() {
         <div className="track-meta">
           <strong>{track.title}</strong>
           <span className="muted">{track.artist}</span>
+          {track.recommendation_reason && <small className="recommendation-reason">{track.recommendation_reason}</small>}
         </div>
         {isPlaying && <span className="eq-bars" aria-hidden="true"><i/><i/><i/></span>}
         <button className="icon-button" onClick={() => playTrack(track)} title="Play" aria-label={`Play ${track.title}`}><Play size={16}/></button>
         <button className="icon-button" onClick={() => addToQueue(track)} title="Add to queue" aria-label={`Add ${track.title} to queue`}><ListPlus size={16}/></button>
+        {track.source === "audius" && track.is_downloadable && track.download_url && <button className="icon-button" onClick={() => void downloadTrack(track)} title="Download (creator enabled)" aria-label={`Download ${track.title}`}><Download size={16}/></button>}
         <button className={`icon-button ${isSaved ? "saved" : ""}`} onClick={() => void toggleSaved(track)} title={isSaved ? "Remove from saved" : "Save track"}
           aria-label={isSaved ? "Remove from saved" : "Save track"} aria-pressed={isSaved}>
           <Heart size={16} fill={isSaved ? "currentColor" : "none"}/>
+        </button>
+        <button className={`icon-button ${trackFeedback[keyOf(track)] === 1 ? "saved" : ""}`} onClick={() => void rateTrack(track, 1)}
+          title="Recommend more like this" aria-label={`Recommend more like ${track.title}`} aria-pressed={trackFeedback[keyOf(track)] === 1}>
+          <ThumbsUp size={15}/>
+        </button>
+        <button className={`icon-button ${trackFeedback[keyOf(track)] === -1 ? "saved" : ""}`} onClick={() => void rateTrack(track, -1)}
+          title="Recommend less like this" aria-label={`Recommend less like ${track.title}`} aria-pressed={trackFeedback[keyOf(track)] === -1}>
+          <ThumbsDown size={15}/>
         </button>
         {playlists.length > 0 && (
           <select className="playlist-pick" value="" aria-label="Add to playlist"
@@ -417,6 +607,8 @@ export default function MusicPanel() {
           <button className={source === "youtube" ? "active" : ""} onClick={() => { stopAll(); setSource("youtube"); }}>YouTube</button>
           <button className={source === "audius" ? "active" : ""} onClick={() => { stopAll(); setSource("audius"); }}>Audius</button>
         </div>
+        <button className="secondary-button recommendation-button" onClick={() => void recommendFromHistory()} disabled={loading}><Sparkles size={14}/> For you</button>
+        <button className="secondary-button recommendation-button" onClick={() => radioActive ? setRadioActive(false) : void startRadio()} disabled={loading}><Radio size={14}/> {radioActive ? "Stop radio" : "Start radio"}</button>
         <div className="segmented" role="tablist" aria-label="Music view">
           <button className={tab === "discover" ? "active" : ""} onClick={() => setTab("discover")}>Discover</button>
           <button className={tab === "queue" ? "active" : ""} onClick={() => setTab("queue")}>Queue {queue.length > 0 && <small>{queue.length}</small>}</button>
@@ -433,6 +625,23 @@ export default function MusicPanel() {
           </div>
         )}
       </div>
+
+      <section className="equalizer-card lastfm-card" aria-label="Last.fm integration">
+        <div className="music-heading-row">
+          <h2><Link2 size={17}/> Last.fm</h2>
+          {lastFm.connected && <span className="muted small">Connected as {lastFm.username}</span>}
+        </div>
+        {!lastFm.configured && <p className="muted small">Add LASTFM_API_KEY and LASTFM_SHARED_SECRET to Arcana's private .env file, then restart. Arcana never asks for your Last.fm password.</p>}
+        {lastFm.configured && !lastFm.connected && <p className="muted small">Connect using Last.fm's browser authorisation. Your session is protected with Windows encryption.</p>}
+        {lastFm.connected && <p className="muted small">Arcana updates Now Playing and scrobbles eligible Audius tracks after the listening threshold. YouTube embeds are not automatically scrobbled.</p>}
+        {!lastFm.connected && lastFm.configured && !lastFmToken && <button className="secondary-button" onClick={() => void beginLastFmAuth()}><Link2 size={14}/> Connect Last.fm</button>}
+        {lastFmAuthUrl && <div className="playlist-create">
+          <button className="secondary-button" onClick={() => void openLastFmAuth()}><ExternalLink size={14}/> Authorise Arcana on Last.fm</button>
+          <button className="primary-button" onClick={() => void finishLastFmAuth()}>I've authorised — finish</button>
+        </div>}
+        {lastFm.connected && <button className="text-button" onClick={() => void disconnectLastFm()}><Unlink size={13}/> Disconnect</button>}
+        <p className="muted small">Existing free API keys support scrobbling and Now Playing. Creating new keys and importing listening history require Last.fm Pro under its current policy.</p>
+      </section>
 
       {now && now.source==="audius" && audiusPlaying && (
         <div className="music-spectrum"><canvas ref={visualizerRef} aria-label="Live audio spectrum visualisation"/>{now.thumbnail&&<img src={now.thumbnail} alt="" />}</div>
