@@ -7,7 +7,7 @@ from typing import Any, Literal
 from pathlib import Path
 from fastapi import APIRouter, HTTPException, Query, UploadFile, File
 from pydantic import BaseModel, Field
-from productivity.store import ProductivityStore, now_iso, new_id
+from productivity.store import ProductivityStore, now_iso, new_id, DATA_DIR
 from productivity.automation import ConditionError, validate_conditions, evaluate_conditions
 
 router=APIRouter(prefix="/productivity",tags=["productivity"])
@@ -306,6 +306,30 @@ def set_plugin(plugin_id:str,body:dict[str,bool]):
     db.write("UPDATE plugins SET enabled=? WHERE id=?",(int(bool(body.get("enabled"))),plugin_id))
     return {"id":plugin_id,"enabled":bool(body.get("enabled"))}
 
+@router.post("/todos/markdown/import")
+async def import_markdown_tasks(file:UploadFile=File(...)):
+    _require_enabled("tasks.markdown")
+    filename=Path(file.filename or "").name
+    if filename != (file.filename or "") or not filename.lower().endswith(".md") or not re.fullmatch(r"[A-Za-z0-9 _.-]{1,120}\.md",filename,re.I):
+        raise HTTPException(422,"Choose a Markdown (.md) file with a simple filename.")
+    data=await file.read(500_001)
+    if len(data)>500_000:
+        raise HTTPException(413,"Markdown task files must be 500 KB or smaller.")
+    try: content=data.decode("utf-8-sig")
+    except UnicodeDecodeError as exc: raise HTTPException(422,"Markdown task files must use UTF-8 encoding.") from exc
+    folder=DATA_DIR/"imports"
+    folder.mkdir(parents=True,exist_ok=True)
+    (folder/filename).write_text(content,encoding="utf-8")
+    return {"saved":True,"filename":filename}
+
+
+@router.get("/todos/markdown")
+def markdown_tasks(include_done:bool=False):
+    _require_enabled("tasks.markdown")
+    from plugins.todo_md import list_tasks
+    return {"items":list_tasks(DATA_DIR/"imports",include_done)}
+
+
 @router.get("/todos")
 def list_todos(status:str="all"):
     _require_enabled("tasks.local")
@@ -369,6 +393,33 @@ def calendar(start:str|None=None,end:str|None=None):
         raise HTTPException(422,"Calendar range must be positive and no longer than two years.")
     rows=db.rows("SELECT * FROM events ORDER BY start_at LIMIT 500")
     return {"items":_expand_calendar_events(rows,range_start,range_end)}
+@router.post("/calendar/import-ics")
+async def import_ics_calendar(file:UploadFile=File(...)):
+    _require_enabled("calendar.ics")
+    filename=Path(file.filename or "").name
+    if filename != (file.filename or "") or not filename.lower().endswith(".ics"):
+        raise HTTPException(422,"Choose an iCalendar (.ics) file.")
+    data=await file.read(1_000_001)
+    if len(data)>1_000_000:
+        raise HTTPException(413,"Calendar files must be 1 MB or smaller.")
+    try: content=data.decode("utf-8-sig")
+    except UnicodeDecodeError as exc: raise HTTPException(422,"Calendar files must use UTF-8 encoding.") from exc
+    from plugins.ics import parse_ics
+    events=parse_ics(content)
+    if not events:
+        raise HTTPException(422,"No valid calendar events were found in that file.")
+    imported=0
+    for event in events:
+        duplicate=db.one("SELECT id FROM events WHERE source='ics' AND title=? AND start_at=?",(event["title"],event["start_at"]))
+        if duplicate:
+            continue
+        ident=new_id()
+        db.write("INSERT INTO events(id,title,details,start_at,end_at,all_day,source,created_at,recurrence) VALUES(?,?,?,?,?,?,?,?,?)",
+                 (ident,event["title"],event["details"],event["start_at"],event["end_at"],int(event["all_day"]),"ics",now_iso(),"none"))
+        imported+=1
+    return {"events_found":len(events),"events_imported":imported}
+
+
 @router.post("/calendar")
 def add_event(body:EventIn):
     _require_enabled("calendar.local")
