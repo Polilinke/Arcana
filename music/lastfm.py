@@ -145,7 +145,7 @@ class LastFmClient:
 
     def status(self) -> dict[str, Any]:
         session = self._session()
-        return {"configured": self.configured, "connected": bool(session),
+        return {"configured": self.configured, "connected": bool(session and self.configured),
                 "username": session["username"] if session else None,
                 "features": ["now_playing", "scrobbling"] if self.configured else [],
                 "note": "Free API keys support scrobbling and Now Playing. New API key creation and history-reading methods require Last.fm Pro under the December 2026 policy."}
