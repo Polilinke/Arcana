@@ -115,8 +115,11 @@ export default function TasksPanel() {
     setBusy(true);
     try {
       await readJson(await fetch(`${API}/intelligence/tasks/${id}/steps/${position}/retry`, { method: "POST" }));
-      setMessage("Recovery approved. Resuming the interrupted step."); await refresh();
+      setMessage("Recovery approved. Resuming the interrupted step.");
+      await refresh();
+      setBusy(false);
       void run(id);
+      return;
     } catch (error) { setMessage(errorText(error)); }
     finally { setBusy(false); }
   }
