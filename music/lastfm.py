@@ -85,8 +85,16 @@ class LastFmClient:
         return bool(self.api_key and self.shared_secret)
 
     def _require_config(self) -> None:
-        if not self.configured:
-            raise LastFmError("Last.fm API credentials are not configured. Add them in Arcana Settings → Manage API keys.")
+        missing = []
+        if not self.api_key:
+            missing.append("LASTFM_API_KEY")
+        if not self.shared_secret:
+            missing.append("LASTFM_SHARED_SECRET")
+        if missing:
+            names = " and ".join(missing)
+            raise LastFmError(
+                f"{names} is missing. Add the Last.fm API credentials in Arcana Settings → Manage API keys."
+            )
 
     def _signature(self, params: dict[str, Any]) -> str:
         values = "".join(f"{key}{params[key]}" for key in sorted(params) if key not in {"format", "callback", "api_sig"})
