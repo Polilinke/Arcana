@@ -1,10 +1,10 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Clock3, Download, Heart, ListMusic, ListPlus, Music, Pause, Play, Plus, Radio, Search, SkipForward, Sparkles, ThumbsDown, ThumbsUp, Trash2, Upload, X } from "lucide-react";
+import { Clock3, Download, ExternalLink, Heart, Link2, ListMusic, ListPlus, Music, Pause, Play, Plus, Radio, Search, SkipForward, Sparkles, ThumbsDown, ThumbsUp, Trash2, Unlink, Upload, X } from "lucide-react";
 import { API, errorText, readJson } from "./service";
 import { Equalizer, EQ_FREQUENCIES, EQ_MAX_DB, EQ_MIN_DB, EQ_PRESETS } from "./audio/equalizer";
 
 type Source = "youtube" | "audius";
-type Track = { id: string; title: string; artist: string; thumbnail: string; source: Source; stream_url?: string; permalink?: string; is_downloadable?: boolean; download_url?: string; recommendation_reason?: string; recommendation_score?: number };
+type Track = { id: string; title: string; artist: string; thumbnail: string; source: Source; stream_url?: string; permalink?: string; duration?: number; is_downloadable?: boolean; download_url?: string; recommendation_reason?: string; recommendation_score?: number };
 type Playlist = { id: number; name: string; count: number };
 type Tab = "discover" | "queue" | "library" | "history";
 
@@ -31,6 +31,11 @@ export default function MusicPanel() {
   const [saved, setSaved] = useState<Track[]>([]);
   const [history, setHistory] = useState<(Track & { played_at?: string })[]>([]);
   const [trackFeedback, setTrackFeedback] = useState<Record<string, number>>({});
+  const [lastFm, setLastFm] = useState<{ configured: boolean; connected: boolean; username?: string | null }>({ configured: false, connected: false });
+  const [lastFmToken, setLastFmToken] = useState("");
+  const [lastFmAuthUrl, setLastFmAuthUrl] = useState("");
+  const scrobbledTrackRef = useRef<string | null>(null);
+  const playbackStartedAtRef = useRef<number>(0);
   const [playlists, setPlaylists] = useState<Playlist[]>([]);
   const [openPlaylist, setOpenPlaylist] = useState<{ id: number; name: string; tracks: (Track & { item_id: number })[] } | null>(null);
   const [newPlaylist, setNewPlaylist] = useState("");
@@ -42,6 +47,10 @@ export default function MusicPanel() {
   const analyserRef = useRef<AnalyserNode | null>(null);
   const visualizerRef = useRef<HTMLCanvasElement | null>(null);
   const [audiusPlaying,setAudiusPlaying] = useState(false);
+  const nowRef = useRef<Track | null>(null);
+  const lastFmRef = useRef(lastFm);
+  nowRef.current = now;
+  lastFmRef.current = lastFm;
   // Refs let the audio "ended" listener and the queue see the latest values without re-subscribing.
   const queueRef = useRef<Track[]>([]);
   const playNextRef = useRef<() => void>(() => undefined);
@@ -84,13 +93,29 @@ export default function MusicPanel() {
     audio.crossOrigin = "anonymous";
     audiusAudio.current = audio;
     const onEnded = () => playNextRef.current();
+    const onTimeUpdate = () => {
+      const track = nowRef.current;
+      if (!lastFmRef.current.connected || track?.source !== "audius" || !playbackStartedAtRef.current) return;
+      const duration = Number(track.duration || audio.duration || 0);
+      if (!Number.isFinite(duration) || duration < 30) return;
+      if (audio.currentTime >= Math.min(duration / 2, 240) && scrobbledTrackRef.current !== keyOf(track)) {
+        const trackKey = keyOf(track);
+        scrobbledTrackRef.current = trackKey;
+        void fetch(`${API}/music/lastfm/scrobble`, {
+          method: "POST", headers: { "content-type": "application/json" },
+          body: JSON.stringify({ ...track, duration: Math.round(duration), timestamp: playbackStartedAtRef.current }),
+        }).then(response => { if (!response.ok) scrobbledTrackRef.current = null; }).catch(() => { scrobbledTrackRef.current = null; });
+      }
+    };
     audio.addEventListener("ended", onEnded);
+    audio.addEventListener("timeupdate", onTimeUpdate);
     const onLocalEnd = () => setLocalPlaying(false);
     equalizer.element.addEventListener("ended", onLocalEnd);
     void loadLibrary();
     return () => {
       audio.pause();
       audio.removeEventListener("ended", onEnded);
+      audio.removeEventListener("timeupdate", onTimeUpdate);
       void audioContextRef.current?.close();
       audioContextRef.current = null;
       analyserRef.current = null;
@@ -100,6 +125,43 @@ export default function MusicPanel() {
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [equalizer]);
+
+  async function refreshLastFm() {
+    try {
+      const data = await readJson(await fetch(`${API}/music/lastfm/status`));
+      setLastFm(data);
+    } catch { setLastFm({ configured: false, connected: false }); }
+  }
+
+  async function beginLastFmAuth() {
+    try {
+      const data = await readJson(await fetch(`${API}/music/lastfm/auth/start`, { method: "POST" }));
+      setLastFmToken(data.token);
+      setLastFmAuthUrl(data.url);
+      setStatus("Open Last.fm, approve Arcana, then return here and finish connecting.");
+    } catch (error) { setStatus(errorText(error)); }
+  }
+
+  async function finishLastFmAuth() {
+    if (!lastFmToken) return;
+    try {
+      const data = await readJson(await fetch(`${API}/music/lastfm/auth/complete`, {
+        method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ token: lastFmToken }),
+      }));
+      setLastFm(current => ({ ...current, configured: true, connected: true, username: data.username }));
+      setLastFmToken(""); setLastFmAuthUrl("");
+      setStatus(`Connected Last.fm as ${data.username}. Audius playback will now update Now Playing and scrobble eligible tracks.`);
+    } catch (error) { setStatus(errorText(error)); }
+  }
+
+  async function disconnectLastFm() {
+    try {
+      await readJson(await fetch(`${API}/music/lastfm/disconnect`, { method: "DELETE" }));
+      setLastFm(current => ({ ...current, connected: false, username: null }));
+      setLastFmToken(""); setLastFmAuthUrl("");
+      setStatus("Last.fm disconnected.");
+    } catch (error) { setStatus(errorText(error)); }
+  }
 
   async function loadLibrary() {
     try {
@@ -114,6 +176,7 @@ export default function MusicPanel() {
       setHistory(recent.items || []);
       const feedbackData = await readJson(await fetch(`${API}/music/feedback`));
       setTrackFeedback(Object.fromEntries((feedbackData.items || []).map((item: any) => [`${item.source}:${item.id}`, item.vote])));
+      await refreshLastFm();
     } catch { /* the library is optional while the service starts */ }
   }
 
@@ -174,6 +237,8 @@ export default function MusicPanel() {
 
   function playTrack(track: Track) {
     stopAll();
+    scrobbledTrackRef.current = null;
+    playbackStartedAtRef.current = 0;
     setNow(track);
     void fetch(`${API}/music/history`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(track) }).then(async response => { if (response.ok) { const data = await readJson(await fetch(`${API}/music/history`)); setHistory(data.items || []); } }).catch(() => undefined);
     if (track.source === "youtube") {
@@ -200,7 +265,16 @@ export default function MusicPanel() {
       setStatus("Spectrum analysis is unavailable for this audio stream; playback can still continue.");
     }
     audiusAudio.current.src = track.stream_url;
-    audiusAudio.current.play().then(()=>setAudiusPlaying(true)).catch(() => setStatus("Playback was blocked. Try again."));
+    audiusAudio.current.play().then(()=>{
+      setAudiusPlaying(true);
+      playbackStartedAtRef.current = Math.floor(Date.now() / 1000);
+      if (lastFmRef.current.connected) {
+        void fetch(`${API}/music/lastfm/now-playing`, {
+          method: "POST", headers: { "content-type": "application/json" },
+          body: JSON.stringify({ ...track, duration: track.duration || 0 }),
+        }).catch(() => undefined);
+      }
+    }).catch(() => setStatus("Playback was blocked. Try again."));
   }
 
   useEffect(() => {
@@ -544,6 +618,23 @@ export default function MusicPanel() {
           </div>
         )}
       </div>
+
+      <section className="equalizer-card lastfm-card" aria-label="Last.fm integration">
+        <div className="music-heading-row">
+          <h2><Link2 size={17}/> Last.fm</h2>
+          {lastFm.connected && <span className="muted small">Connected as {lastFm.username}</span>}
+        </div>
+        {!lastFm.configured && <p className="muted small">Add LASTFM_API_KEY and LASTFM_SHARED_SECRET to Arcana's private .env file, then restart. Arcana never asks for your Last.fm password.</p>}
+        {lastFm.configured && !lastFm.connected && <p className="muted small">Connect using Last.fm's browser authorisation. Your session is protected with Windows encryption.</p>}
+        {lastFm.connected && <p className="muted small">Arcana updates Now Playing and scrobbles eligible Audius tracks after the listening threshold. YouTube embeds are not automatically scrobbled.</p>}
+        {!lastFm.connected && lastFm.configured && !lastFmToken && <button className="secondary-button" onClick={() => void beginLastFmAuth()}><Link2 size={14}/> Connect Last.fm</button>}
+        {lastFmAuthUrl && <div className="playlist-create">
+          <a className="secondary-button" href={lastFmAuthUrl} target="_blank" rel="noopener noreferrer"><ExternalLink size={14}/> Authorise Arcana on Last.fm</a>
+          <button className="primary-button" onClick={() => void finishLastFmAuth()}>I've authorised — finish</button>
+        </div>}
+        {lastFm.connected && <button className="text-button" onClick={() => void disconnectLastFm()}><Unlink size={13}/> Disconnect</button>}
+        <p className="muted small">Free API access supports scrobbling and Now Playing. Importing Last.fm listening history is not included.</p>
+      </section>
 
       {now && now.source==="audius" && audiusPlaying && (
         <div className="music-spectrum"><canvas ref={visualizerRef} aria-label="Live audio spectrum visualisation"/>{now.thumbnail&&<img src={now.thumbnail} alt="" />}</div>
