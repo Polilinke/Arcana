@@ -110,6 +110,9 @@ The Music tab brings Resona's architecture into Arcana:
 - **Quota and cache.** A local daily quota estimate (Pacific-time reset) blocks requests before they reach Google, and results are cached for 24 hours. Google's own quota count remains authoritative.
 - **Two sources.** YouTube (needs `YOUTUBE_API_KEY` in `.env`) and Audius (no key needed, with failover between discovery nodes).
 - **Equalizer for local files.** A 10-band Web Audio equalizer with presets, implemented in `src/audio/equalizer.ts`. It works only on audio files you pick from your computer.
+- **Personalised radio.** The local recommender ranks tracks from listening history and saved music. Audius related-track discovery seeds radio queues; the queue requests another batch when it runs out.
+- **Persistent discovery cache.** Search, trending and related-track metadata are cached locally for up to 24 hours, surviving Arcana restarts and reducing repeat provider calls.
+- **Offline downloads.** Audius tracks are offered for download only when the creator has enabled public downloads and the track is not marked as gated. YouTube audio is never extracted or downloaded.
 
 Limits: YouTube playback is an embed, so the equalizer and any real audio visualizer can't process it. Audius playback also skips the equalizer, because its streams don't reliably allow the cross-origin audio access that Web Audio needs. The equalizer gets silent output if that access is missing, so it's disabled there rather than risking silence. Resona's Supabase accounts and Android native audio code are not included.
 
