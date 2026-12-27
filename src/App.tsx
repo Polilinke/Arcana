@@ -19,6 +19,7 @@ import HudCanvas from "./hud/HudCanvas";
 import { PRESETS, PRESET_NAMES, TOKENS, effectiveColors, themeVariables, type ThemePreset, type TokenKey } from "./theme";
 import { useMicLevel } from "./voice/useMicLevel";
 import { useVoiceState } from "./voice/useVoiceState";
+import ArcanaCore from "./ArcanaCore";
 
 type Message = { id?: number; role: "you" | "arcana"; text: string; streaming?: boolean;
   action?: { id: string; label: string; state: "pending" | "done" | "cancelled"; result?: string; scope?: "quick" | "windows" } };
@@ -866,10 +867,19 @@ export default function App() {
         {activeTab === "Chat" && <section className="chat-screen">
           <div className="chat-scroll">
             {messages.length === 0 ? (
-              <div className="welcome">
-                <div className="welcome-mark"><Sparkles size={25}/></div>
-                <h1>What can I help with?</h1>
-                <p>Ask anything. Arcana is ready.</p>
+              <div className="welcome welcome-command">
+                <div className="welcome-copy">
+                  <span className="eyebrow">PERSONAL AI SYSTEM · BENGALURU NODE</span>
+                  <h1>Intelligence,<br/><em>at your command.</em></h1>
+                  <p>I'm Arcana. Your assistant for ideas, research, music, productivity and the things you want to get done.</p>
+                  <div className="welcome-actions">
+                    <button onClick={() => setDraft("Help me plan my day.")}>Plan my day <span>↗</span></button>
+                    <button onClick={() => setDraft("Explain a topic to me.")}>Explain something <span>↗</span></button>
+                    <button onClick={() => setDraft("Play something I might like.")}>Discover music <span>↗</span></button>
+                  </div>
+                  <div className="welcome-foot"><span className="core-live-dot"/> LOCAL INTERFACE <i/> ENCRYPTED MEMORY <i/> VOICE READY</div>
+                </div>
+                <div className="welcome-core"><ArcanaCore state={busy ? "thinking" : listening ? "listening" : "idle"} label={busy ? "PROCESSING REQUEST" : listening ? "LISTENING FOR INPUT" : "SYSTEM STANDING BY"}/></div>
               </div>
             ) : (
               <div className="message-list">
