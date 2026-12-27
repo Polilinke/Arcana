@@ -202,62 +202,81 @@ def _speak_reply(text: str, profile: str, style: str = "Natural") -> None:
     speech.enqueue(text, voice_name, rate, volume)
 
 
-async def startup() -> None:
-    global store, assistant, settings, speech
-    DATA_DIR.mkdir(parents=True, exist_ok=True)
-    env_files = [Path.cwd() / ".env"]
-    if getattr(sys, "frozen", False):
-        executable_dir = Path(sys.executable).resolve().parent
-        env_files.extend([
-            executable_dir / ".env", executable_dir.parent / ".env",
-            executable_dir.parent.parent / ".env",
-        ])
-    else:
-        env_files.append(ROOT / ".env")
-    env_files.append(DATA_DIR / ".env")
-    global env_report
-    env_report = {"checked": [str(f) for f in env_files], "found": []}
-    for env_file in env_files:
-        if env_file.is_file():
-            env_report["found"].append(str(env_file))
-            load_dotenv(env_file, override=False)
-    settings = _read_settings()
-
-    from memory.store import MemoryStore
-    store = MemoryStore(str(DATABASE_FILE))
-    speech = SpeechOutput(voice_state, DATA_DIR / "voice")
+def _configure_providers() -> None:
+    """Rebuild provider clients after credentials are loaded or changed."""
+    global assistant, music
     api_key = os.getenv("GEMINI_API_KEY", "").strip()
     groq_key = os.getenv("GROQ_API_KEY", "").strip()
-    global music, music_library
-    from music.library import MusicLibrary
-    music_library = MusicLibrary(DATA_DIR / "music_library.db")
-    from music.providers import MusicService
-    music = MusicService(os.getenv("YOUTUBE_API_KEY", "").strip(), DATA_DIR / "music_quota.json")
+    assistant = None
     if api_key or groq_key:
         from brain.assistant import Jarvis
         from providers.manager import build_provider_router
-        preferred = str(settings.get('primary_provider', 'gemini'))
-        if preferred == 'gemini' and not api_key and groq_key: preferred = 'groq'
-        if preferred == 'groq' and not groq_key and api_key: preferred = 'gemini'
+        preferred = str(settings.get("primary_provider", "gemini"))
+        if preferred == "gemini" and not api_key and groq_key:
+            preferred = "groq"
+        if preferred == "groq" and not groq_key and api_key:
+            preferred = "gemini"
         try:
-            provider = build_provider_router(preferred, bool(settings.get('fallback_enabled', False)),
-                str(settings.get('gemini_model') or ''), str(settings.get('groq_model') or ''))
-            provider.response_style = str(settings.get('response_style', 'Balanced'))
+            provider = build_provider_router(
+                preferred, bool(settings.get("fallback_enabled", False)),
+                str(settings.get("gemini_model") or ""), str(settings.get("groq_model") or "")
+            )
+            provider.response_style = str(settings.get("response_style", "Balanced"))
             assistant = Jarvis(provider, store)
-            assistant.auto_memory = bool(settings.get('auto_memory', True))
+            assistant.auto_memory = bool(settings.get("auto_memory", True))
         except ValueError:
             assistant = None
+
+    from music.providers import MusicService
+    music = MusicService(os.getenv("YOUTUBE_API_KEY", "").strip(), DATA_DIR / "music_quota.json")
     try:
         from productivity.api import set_ai_provider
         set_ai_provider(getattr(assistant, "provider", None))
     except Exception:
         pass
+
+
+async def startup() -> None:
+    global store, assistant, settings, speech, music, music_library, env_report
+    DATA_DIR.mkdir(parents=True, exist_ok=True)
+    env_files = [Path.cwd() / ".env"]
+    if getattr(sys, "frozen", False):
+        executable_dir = Path(sys.executable).resolve().parent
+        env_files.extend([executable_dir / ".env", executable_dir.parent / ".env",
+                          executable_dir.parent.parent / ".env"])
+    else:
+        env_files.append(ROOT / ".env")
+    env_files.append(DATA_DIR / ".env")
+    env_report = {"checked": [str(f) for f in env_files], "found": []}
+    for env_file in env_files:
+        if env_file.is_file():
+            env_report["found"].append(str(env_file))
+            load_dotenv(env_file, override=False)
+
+    # Values entered in the setup screen are encrypted with Windows DPAPI.
+    # They take precedence over optional developer .env values and are never
+    # written back to an environment file.
+    from keys import read_keys, SecureStoreError
+    try:
+        saved_keys = read_keys(DATA_DIR / "credentials.bin")
+        for name, value in saved_keys.items():
+            os.environ[name] = value
+    except SecureStoreError as exc:
+        reports.record("credentials", str(exc))
+
+    settings = _read_settings()
+    from memory.store import MemoryStore
+    store = MemoryStore(str(DATABASE_FILE))
+    speech = SpeechOutput(voice_state, DATA_DIR / "voice")
+    from music.library import MusicLibrary
+    music_library = MusicLibrary(DATA_DIR / "music_library.db")
+    _configure_providers()
+
     # Start the opt-in local knowledge-folder watcher on every service launch.
     try:
         _knowledge()
     except Exception:
         pass
-
 
 async def shutdown() -> None:
     global _knowledge_library, _knowledge_sources, _knowledge_watcher_started, _knowledge_watcher_stop, _knowledge_watcher_thread, _brain_intelligence, _task_manager_instance, music_library, store, assistant, voice_session
@@ -685,10 +704,8 @@ def _gemini_setup_message() -> str:
     found = env_report.get("found", [])
     if not found:
         places = "\n".join(f"  {path}" for path in env_report.get("checked", [])[:3])
-        return ("No .env file was found. Create a file named exactly .env (not .env.txt) in one of these folders:\n"
-                + places + "\nThen restart Arcana.")
-    return ("GEMINI_API_KEY is empty or missing, and GROQ_API_KEY is empty or missing. "
-            "Add at least one provider key, save, and restart Arcana. Found: " + found[0])
+        return "No AI provider is configured. Enter a Gemini or Groq API key in Arcana setup to get started."
+    return "No AI provider is configured. Enter a Gemini or Groq API key in Arcana setup to get started."
 
 
 @app.get("/conversations")
@@ -976,15 +993,64 @@ async def edit_memory(memory_id: int, body: MemoryEdit) -> dict[str, Any]:
     return {"id": memory_id, "text": text, "tags": [t for t in (tags or "").split(",") if t]}
 
 
+class KeySave(BaseModel):
+    name: str = Field(min_length=1, max_length=40)
+    value: str = Field(default="", max_length=400)
+
+
+@app.get("/setup/status")
+async def setup_status() -> dict[str, Any]:
+    keys = await key_status()
+    needs_setup = not keys["gemini"]["configured"] and not keys["groq"]["configured"]
+    return {"needs_setup": needs_setup, "ai_ready": assistant is not None,
+            "youtube_ready": keys["youtube"]["configured"], "keys": keys}
+
+
 @app.get("/keys")
 async def key_status() -> dict[str, Any]:
-    """Whether each key is set. Only the last four characters are shown, never the key itself."""
+    """Return key presence and a four-character hint, never the credential itself."""
+    from keys import hint
     def describe(name: str) -> dict[str, Any]:
         value = os.getenv(name, "").strip()
-        return {"configured": bool(value), "hint": value[-4:] if len(value) >= 8 else ""}
-    return {"gemini": describe("GEMINI_API_KEY"), "groq": describe("GROQ_API_KEY"),
-            "youtube": describe("YOUTUBE_API_KEY"), "env_files_found": env_report.get("found", [])}
+        return {"configured": bool(value), "hint": hint(value)}
+    return {
+        "gemini": describe("GEMINI_API_KEY"),
+        "groq": describe("GROQ_API_KEY"),
+        "youtube": describe("YOUTUBE_API_KEY"),
+        "lastfm": describe("LASTFM_API_KEY"),
+        "lastfm_secret": describe("LASTFM_SHARED_SECRET"),
+    }
 
+
+@app.post("/keys/save")
+async def save_key(body: KeySave) -> dict[str, Any]:
+    """Encrypt a credential for the current Windows user and apply it immediately."""
+    from keys import KEY_NAMES, KeyError_, SecureStoreError, read_keys, write_keys
+    if body.name not in KEY_NAMES:
+        raise HTTPException(status_code=422, detail="Arcana doesn't use that key name.")
+    try:
+        value = body.value.strip()
+        saved = read_keys(DATA_DIR / "credentials.bin")
+        if value:
+            # Validate before persisting.
+            from keys import validate
+            saved[body.name] = validate(body.name, value)
+        else:
+            saved[body.name] = ""
+        write_keys(DATA_DIR / "credentials.bin", saved)
+    except KeyError_ as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    except SecureStoreError as exc:
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
+
+    # The encrypted store is authoritative for any key explicitly saved or cleared.
+    for name, saved_value in saved.items():
+        if saved_value:
+            os.environ[name] = saved_value
+        else:
+            os.environ.pop(name, None)
+    _configure_providers()
+    return {"saved": True, "keys": await key_status(), "ai_ready": assistant is not None}
 
 @app.get("/export")
 async def export_data() -> StreamingResponse:
