@@ -329,9 +329,10 @@ async def music_recommendations(limit: int = Query(default=24, ge=1, le=40)) -> 
         raise HTTPException(status_code=503, detail="Arcana is still starting.")
     from music.recommender import rank_candidates, recommendation_queries
     library = _library()
-    history, saved = await asyncio.gather(
+    history, saved, feedback = await asyncio.gather(
         asyncio.to_thread(library.recent_plays),
         asyncio.to_thread(library.saved_tracks),
+        asyncio.to_thread(library.feedback),
     )
     queries = recommendation_queries(history, saved)
     if not queries:
@@ -356,7 +357,7 @@ async def music_recommendations(limit: int = Query(default=24, ge=1, le=40)) -> 
     unique = {}
     for track in candidates:
         unique[f"{track.get('source')}:{track.get('id')}"] = track
-    ranked = rank_candidates(history, saved, list(unique.values()), limit)
+    ranked = rank_candidates(history, saved, list(unique.values()), limit, feedback)
     semantic_enabled = bool(os.getenv("ARCANA_RECOMMENDER_MODEL", "").strip())
     return {"items": ranked, "message": "" if ranked else "Not enough variety yet. Keep listening and saving tracks.",
             "model": "Cached local semantic model + hybrid ranking" if semantic_enabled else "CPU hybrid ranking",
@@ -404,6 +405,10 @@ class TrackIn(BaseModel):
     download_url: str = Field(default="", max_length=500)
 
 
+class TrackFeedbackIn(TrackIn):
+    vote: Literal[-1, 1]
+
+
 class PlaylistIn(BaseModel):
     name: str = Field(min_length=1, max_length=60)
 
@@ -443,6 +448,18 @@ async def clear_music_history() -> dict[str, bool]:
     library = _library()
     await asyncio.to_thread(library.clear_history)
     return {"cleared": True}
+
+
+@app.get("/music/feedback")
+async def get_music_feedback() -> dict[str, Any]:
+    return {"items": await asyncio.to_thread(_library().feedback)}
+
+
+@app.put("/music/feedback")
+async def set_music_feedback(body: TrackFeedbackIn) -> dict[str, bool]:
+    library = _library()
+    await asyncio.to_thread(_library_call, library.set_feedback, body.model_dump(exclude={"vote"}), body.vote)
+    return {"saved": True}
 
 
 @app.post("/music/saved")
