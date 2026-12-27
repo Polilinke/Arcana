@@ -49,7 +49,7 @@ export default function CompanionPanel({ listening, thinking, micLevel }: Props)
       <ArcanaCore state={state} label={label.toUpperCase()}/>
       <div className="companion-side-readout left"><span>01 / INPUT</span><b>{listening ? "MICROPHONE ACTIVE" : "AWAITING INPUT"}</b><small>Voice interface</small></div>
       <div className="companion-side-readout right"><span>02 / PROCESS</span><b>{thinking ? "NEURAL PROCESSING" : speaking ? "RESPONSE OUTPUT" : "CORE STANDBY"}</b><small>Assistant state</small></div>
-      <div className="companion-waveform" aria-hidden="true">{Array.from({length: 28}, (_, index) => <i key={index} style={{ "--bar-index": index } as React.CSSProperties}/>)}</div>
+      <div className="companion-waveform" aria-hidden="true">{Array.from({length: 28}, (_, index) => <i key={index} style={{ "--bar-index": index, "--bar-height": 5 + (index % 7) * 2 } as React.CSSProperties}/>)}</div>
       <div className="companion-status-line"><i/>{label}{speechPhase === "starting" ? " · preparing voice" : speechPhase === "speaking" ? " · live synthesis" : ""}</div>
     </div>
     <div className="companion-info-grid">
