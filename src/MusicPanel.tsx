@@ -640,7 +640,7 @@ export default function MusicPanel() {
           <button className="primary-button" onClick={() => void finishLastFmAuth()}>I've authorised — finish</button>
         </div>}
         {lastFm.connected && <button className="text-button" onClick={() => void disconnectLastFm()}><Unlink size={13}/> Disconnect</button>}
-        <p className="muted small">Free API access supports scrobbling and Now Playing. Importing Last.fm listening history is not included.</p>
+        <p className="muted small">Existing free API keys support scrobbling and Now Playing. Creating new keys and importing listening history require Last.fm Pro under its current policy.</p>
       </section>
 
       {now && now.source==="audius" && audiusPlaying && (
