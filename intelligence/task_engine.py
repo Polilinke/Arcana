@@ -651,7 +651,7 @@ def undo_created_records(task: dict[str, Any], productivity: Any) -> dict[str, A
                 skipped.append("A note was changed after this plan created it")
         elif tool == "productivity.create_reminder":
             row = productivity.one("SELECT title,due_at,status FROM reminders WHERE id=?", (ident,))
-            if row and row["title"] == args.get("title") and row["status"] == "pending":
+            if row and row["title"] == args.get("title") and row["status"] == "pending" and row["due_at"] == datetime.fromisoformat(args["due_at"].replace("Z", "+00:00")).isoformat():
                 productivity.write("DELETE FROM reminders WHERE id=?", (ident,))
                 undone.append("Removed reminder created by this plan")
             elif row:
