@@ -499,29 +499,17 @@ export default function MusicPanel() {
     } catch (error) { setStatus(errorText(error)); }
   }
 
-  async function downloadTrack(track: Track) {
+  function downloadTrack(track: Track) {
     if (track.source !== "audius" || !track.is_downloadable || !track.download_url) {
       setStatus("This track is not marked as downloadable by its creator.");
       return;
     }
-    try {
-      const response = await fetch(track.download_url);
-      if (!response.ok) throw new Error(`Audius download failed (${response.status}).`);
-      const blob = await response.blob();
-      if (!blob.size) throw new Error("Audius returned an empty download.");
-      const url = URL.createObjectURL(blob);
-      const link = document.createElement("a");
-      const safeName = `${track.artist} - ${track.title}`.replace(/[<>:"/\\\\|?*]+/g, "_").slice(0, 150);
-      link.href = url;
-      link.download = safeName + ".mp3";
-      document.body.appendChild(link);
-      link.click();
-      link.remove();
-      window.setTimeout(() => URL.revokeObjectURL(url), 30000);
-      setStatus("Download started for " + track.title + ".");
-    } catch (error) {
-      setStatus(errorText(error) + (track.permalink ? " Open the Audius track page to check its download options." : ""));
-    }
+    const link = document.createElement("a");
+    link.href = track.download_url;
+    link.target = "_blank";
+    link.rel = "noopener noreferrer";
+    link.click();
+    setStatus("Opening the creator-enabled Audius download for " + track.title + ".");
   }
 
   // A plain render function (not a component), so rows keep their identity between renders.
