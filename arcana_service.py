@@ -409,6 +409,19 @@ class TrackFeedbackIn(TrackIn):
     vote: Literal[-1, 1]
 
 
+class LastFmAuthIn(BaseModel):
+    token: str = Field(min_length=1, max_length=512)
+
+
+class LastFmTrackIn(TrackIn):
+    duration: int = Field(default=0, ge=0, le=86400)
+    album: str = Field(default="", max_length=200)
+
+
+class LastFmScrobbleIn(LastFmTrackIn):
+    timestamp: int = Field(ge=0)
+
+
 class PlaylistIn(BaseModel):
     name: str = Field(min_length=1, max_length=60)
 
@@ -448,6 +461,61 @@ async def clear_music_history() -> dict[str, bool]:
     library = _library()
     await asyncio.to_thread(library.clear_history)
     return {"cleared": True}
+
+
+def _lastfm() -> Any:
+    from music.lastfm import LastFmClient
+    return LastFmClient(DATA_DIR)
+
+
+def _lastfm_call(func, *args):
+    from music.lastfm import LastFmError
+    try:
+        return func(*args)
+    except LastFmError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
+@app.get("/music/lastfm/status")
+async def lastfm_status() -> dict[str, Any]:
+    _require_music_plugin()
+    return await asyncio.to_thread(_lastfm().status)
+
+
+@app.post("/music/lastfm/auth/start")
+async def lastfm_auth_start() -> dict[str, str]:
+    _require_music_plugin()
+    return await asyncio.to_thread(_lastfm_call, _lastfm().start_auth)
+
+
+@app.post("/music/lastfm/auth/complete")
+async def lastfm_auth_complete(body: LastFmAuthIn) -> dict[str, str | bool]:
+    _require_music_plugin()
+    return await asyncio.to_thread(_lastfm_call, _lastfm().finish_auth, body.token)
+
+
+@app.delete("/music/lastfm/disconnect")
+async def lastfm_disconnect() -> dict[str, bool]:
+    _require_music_plugin()
+    await asyncio.to_thread(_lastfm_call, _lastfm().disconnect)
+    return {"disconnected": True}
+
+
+@app.post("/music/lastfm/now-playing")
+async def lastfm_now_playing(body: LastFmTrackIn) -> dict[str, bool]:
+    _require_music_plugin()
+    track = body.model_dump()
+    await asyncio.to_thread(_lastfm_call, _lastfm().update_now_playing, track)
+    return {"updated": True}
+
+
+@app.post("/music/lastfm/scrobble")
+async def lastfm_scrobble(body: LastFmScrobbleIn) -> dict[str, bool]:
+    _require_music_plugin()
+    track = body.model_dump()
+    timestamp = track.pop("timestamp")
+    await asyncio.to_thread(_lastfm_call, _lastfm().scrobble, track, timestamp)
+    return {"scrobbled": True}
 
 
 @app.get("/music/feedback")
