@@ -610,6 +610,44 @@ def execute_task(
     return manager.get(task_id) or task
 
 
+def undo_created_records(task: dict[str, Any], productivity: Any) -> dict[str, Any]:
+    """Undo only task-created local records that still exactly match their original values."""
+    if not task or task.get("status") != "completed":
+        raise TaskError("Only completed tasks can be undone.")
+    undone: list[str] = []
+    skipped: list[str] = []
+    for step in reversed(task.get("steps", [])):
+        tool = step.get("tool")
+        result = step.get("result") or {}
+        args = step.get("arguments") or {}
+        ident = result.get("id") if isinstance(result, dict) else None
+        if not ident:
+            continue
+        if tool == "productivity.create_todo":
+            row = productivity.one("SELECT title,details FROM todos WHERE id=?", (ident,))
+            if row and row["title"] == args.get("title") and row["details"] == "":
+                productivity.write("DELETE FROM todos WHERE id=?", (ident,))
+                undone.append("Removed task created by this plan")
+            elif row:
+                skipped.append("A to-do was changed after this plan created it")
+        elif tool == "productivity.create_note":
+            row = productivity.one("SELECT title,body FROM notes WHERE id=?", (ident,))
+            if row and row["title"] == args.get("title") and row["body"] == args.get("body"):
+                productivity.write("DELETE FROM notes WHERE id=?", (ident,))
+                undone.append("Removed note created by this plan")
+            elif row:
+                skipped.append("A note was changed after this plan created it")
+        elif tool == "productivity.create_reminder":
+            row = productivity.one("SELECT title,due_at,status FROM reminders WHERE id=?", (ident,))
+            if row and row["title"] == args.get("title") and row["status"] == "pending":
+                productivity.write("DELETE FROM reminders WHERE id=?", (ident,))
+                undone.append("Removed reminder created by this plan")
+            elif row:
+                skipped.append("A reminder was changed after this plan created it")
+    return {"undone": undone, "skipped": skipped,
+            "message": "Undo finished. Only unchanged records created by this task were removed."}
+
+
 def ai_plan(task: str, context: str, provider: Any) -> list[dict[str, Any]]:
     """Ask the configured chat provider for a JSON plan, then strictly validate it."""
     prompt = (
