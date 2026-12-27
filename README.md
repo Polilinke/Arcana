@@ -58,7 +58,6 @@ The local service binds only to `127.0.0.1:8765` and exposes:
 
 - `GET /health` — service readiness
 - `GET /setup/status`, `GET /keys`, `POST /keys/save` — first-run setup and DPAPI-encrypted local API credentials
-- `GET /setup/status`, `GET /keys`, `POST /keys/save` — first-run setup and DPAPI-encrypted local API credentials
 - `GET /ai/providers` — configured AI providers and fallback routing status
 - `GET /conversations`, `POST /conversations` — list and create separate chats
 - `GET /conversations/{id}/messages` — load one chat
@@ -103,7 +102,7 @@ The Music tab brings Resona's architecture into Arcana:
 
 - **Server-side provider layer.** The UI calls the local sidecar (`/music/search`, `/music/trending`, `/music/status`). The sidecar holds the YouTube key, so it never reaches the frontend. Providers live in `music/providers.py`.
 - **Quota and cache.** A local daily quota estimate (Pacific-time reset) blocks requests before they reach Google, and results are cached for 24 hours. Google's own quota count remains authoritative.
-- **Two sources.** YouTube (needs `YOUTUBE_API_KEY` in `.env`) and Audius (no key needed, with failover between discovery nodes).
+- **Two sources.** YouTube (optional `YOUTUBE_API_KEY`, entered in Arcana's first-run setup or Settings) and Audius (no key needed, with failover between discovery nodes).
 - **Equalizer for local files.** A 10-band Web Audio equalizer with presets, implemented in `src/audio/equalizer.ts`. It works only on audio files you pick from your computer.
 - **Personalised radio.** The local recommender ranks tracks from listening history and saved music. Audius related-track discovery seeds radio queues; the queue requests another batch when it runs out.
 - **Persistent discovery cache.** Search, trending and related-track metadata are cached locally for up to 24 hours, surviving Arcana restarts and reducing repeat provider calls.
@@ -149,7 +148,7 @@ See [ROADMAP.md](ROADMAP.md) for what's next.
 1. Download `Arcana_<version>_x64-setup.exe` from the build's **Arcana-Setup** artifact, or from the Releases page once it's published.
 2. Double-click it. It installs just for your user account, so no administrator password is needed.
 3. If Microsoft's WebView2 runtime is missing, the installer adds it automatically.
-4. Create a file named exactly `.env` in `%APPDATA%\com.polilinke.arcana` (paste that into File Explorer's address bar). Put `GEMINI_API_KEY=your_key` in it, then start Arcana from the Start menu.
+4. Start Arcana from the Start menu. On first launch, the setup screen asks for a Gemini or Groq API key. You can optionally add YouTube and Last.fm credentials there too; Arcana encrypts them for your Windows account and stores them locally. No `.env` editing is required.
 
 To build the installer yourself on Windows, run `npm run tauri:build`. The file appears in `src-tauri\target\release\bundle\nsis\`.
 
