@@ -816,7 +816,7 @@ export default function App() {
           <span className="rail-wordmark">Arcana</span>
         </div>
         <nav className="rail-nav" aria-label="Main navigation">
-          <span className="rail-indicator" style={{ transform: `translateY(${Math.max(0, TABS.findIndex(tab => tab.id === activeTab)) * 56}px)` }}/>
+          <span className="rail-indicator" style={{ transform: `translateY(${Math.max(0, TABS.findIndex(tab => tab.id === activeTab)) * 49}px)` }}/>
           {TABS.map(tab => {
             const Icon = tab.icon;
             return (
