@@ -45,6 +45,10 @@ export default function CompanionCharacter({
   }, [emotion, intensity]);
 
   useEffect(() => {
+    playerRef.current?.tunePart("outfit", { color: accent });
+  }, [accent]);
+
+  useEffect(() => {
     const player = playerRef.current;
     if (!player) return;
     (Object.entries(appearance) as [string, string][]).forEach(([slot, part]) => {
@@ -88,6 +92,7 @@ export default function CompanionCharacter({
           onPlayerReady?.(player);
           if (player) {
             player.setEmotion(emotion, emotion === "neutral" ? 0 : intensity);
+            player.tunePart("outfit", { color: accent });
             (Object.entries(appearance) as [string, string][]).forEach(([slot, part]) => {
               if (part) player.setPart(slot as PartSlotKey, part);
             });
