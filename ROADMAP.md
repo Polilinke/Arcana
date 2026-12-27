@@ -231,3 +231,6 @@ Still intentionally incomplete or environment-dependent:
 - [ ] Embed selected live widgets into the main Productivity dashboard and add full drag/drop resize layout.
 - [ ] Add more safe, documented data providers with caching, rate limits, stale-data indicators and per-widget permissions.
 - [ ] Run frontend build, Python unit tests and Windows installer workflow; test live provider behaviour on a physical Windows machine.
+
+
+- [x] Persist explicit positive/negative track feedback locally and incorporate it into recommendation ranking.
