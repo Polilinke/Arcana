@@ -112,15 +112,15 @@ export default function TasksPanel() {
 
   async function retryInterrupted(id: string, position: number) {
     setBusy(true);
+    let approved = false;
     try {
       await readJson(await fetch(`${API}/intelligence/tasks/${id}/steps/${position}/retry`, { method: "POST" }));
       setMessage("Recovery approved. Resuming the interrupted step.");
       await refresh();
-      setBusy(false);
-      void run(id);
-      return;
+      approved = true;
     } catch (error) { setMessage(errorText(error)); }
     finally { setBusy(false); }
+    if (approved) void run(id);
   }
 
   async function undo(id: string) {
