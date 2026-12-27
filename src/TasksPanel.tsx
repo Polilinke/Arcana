@@ -104,6 +104,33 @@ export default function TasksPanel() {
     } catch (error) { setMessage(errorText(error)); }
   }
 
+  async function pause(id: string) {
+    try {
+      await readJson(await fetch(`${API}/intelligence/tasks/${id}/pause`, { method: "POST" }));
+      setMessage("Pause requested. Arcana will stop after the current step."); await refresh();
+    } catch (error) { setMessage(errorText(error)); }
+  }
+
+  async function retryInterrupted(id: string, position: number) {
+    setBusy(true);
+    try {
+      await readJson(await fetch(`${API}/intelligence/tasks/${id}/steps/${position}/retry`, { method: "POST" }));
+      setMessage("Recovery approved. Resuming the interrupted step."); await refresh();
+      void run(id);
+    } catch (error) { setMessage(errorText(error)); }
+    finally { setBusy(false); }
+  }
+
+  async function undo(id: string) {
+    setBusy(true);
+    try {
+      const data = await readJson(await fetch(`${API}/intelligence/tasks/${id}/undo`, { method: "POST" }));
+      setMessage([data.message, ...(data.undone || []), ...(data.skipped || [])].join(" "));
+      await refresh();
+    } catch (error) { setMessage(errorText(error)); }
+    finally { setBusy(false); }
+  }
+
   async function confirm(id: string, token: string) {
     setBusy(true);
     try {
@@ -208,6 +235,10 @@ export default function TasksPanel() {
                   </div>}
                   {step.result?.content && <details className="task-result-details"><summary>Read {step.result.document} <ChevronDown size={13}/></summary><pre>{step.result.content}</pre></details>}
                   {step.result && !step.result.summary && !step.result.content && <details className="task-result-details"><summary>View result <ChevronDown size={13}/></summary><pre>{JSON.stringify(step.result, null, 2)}</pre></details>}
+                  {step.result?.interrupted && selected.status === "interrupted" &&
+                    <button className="secondary-button task-step-action" disabled={busy} onClick={() => void retryInterrupted(selected.id, step.position)}>
+                      <RefreshCw size={14}/> Review and retry this step
+                    </button>}
                   {isConfirmation && <button className="primary-button task-step-action" disabled={busy} onClick={() => void confirm(selected.id, proposal)}><ShieldCheck size={14}/> Confirm this action</button>}
                   {selected.status !== "cancelled" && step.tool === "task.manual_step" && step.result?.requires_user && step.status !== "completed" &&
                     <button className="secondary-button task-step-action" disabled={busy} onClick={() => void completeManual(selected.id, step.position)}><UserCheck size={14}/> Mark step complete</button>}
@@ -221,7 +252,10 @@ export default function TasksPanel() {
             <div>
               <button className="primary-button" disabled={busy || ["completed", "cancelled", "running"].includes(selected.status)}
                 onClick={() => void run(selected.id)}><Play size={14}/> {selected.status === "planned" ? "Run plan" : "Continue"}</button>
+              {selected.status === "running" && <button className="secondary-button" onClick={() => void pause(selected.id)}><Clock3 size={14}/> Pause</button>}
               <button className="secondary-button" disabled={["completed", "cancelled"].includes(selected.status)} onClick={() => void cancel(selected.id)}><X size={14}/> Cancel</button>
+              {selected.status === "completed" && selected.steps.some(step => ["productivity.create_todo", "productivity.create_note", "productivity.create_reminder"].includes(step.tool) && step.result?.id) &&
+                <button className="secondary-button" disabled={busy} onClick={() => void undo(selected.id)}>Undo local changes</button>}
             </div>
           </div>
 
