@@ -260,60 +260,6 @@ export default function MusicPanel() {
     finally { setLoading(false); }
   }
 
-  async function loadRadioBatch(autoPlay = false) {
-    if (!radioActive || radioLoadingRef.current) return;
-    radioLoadingRef.current = true;
-    try {
-      const data = await readJson(await fetch(`${API}/music/recommendations?limit=30`));
-      const existing = new Set([...queueRef.current, ...(now ? [now] : []), ...history.slice(0, 20)].map(keyOf));
-      const fresh = (data.items || []).filter((track: Track) => !existing.has(keyOf(track)));
-      const nextQueue = [...queueRef.current, ...fresh];
-      queueRef.current = nextQueue;
-      setQueue(nextQueue);
-      if (autoPlay && nextQueue.length) {
-        const [first, ...rest] = nextQueue;
-        queueRef.current = rest;
-        setQueue(rest);
-        playTrack(first);
-      } else if (!fresh.length && autoPlay) {
-        setRadioActive(false);
-        setStatus("Radio couldn't find more new tracks. Save or play more music to improve your recommendations.");
-      }
-    } catch (error) {
-      setStatus(errorText(error));
-      if (autoPlay) setRadioActive(false);
-    } finally {
-      radioLoadingRef.current = false;
-    }
-  }
-
-  async function startRadio() {
-    setTab("discover");
-    setLoading(true);
-    setStatus("Building a radio from your listening history…");
-    try {
-      const data = await readJson(await fetch(`${API}/music/recommendations?limit=30`));
-      const items = (data.items || []) as Track[];
-      if (!items.length) {
-        setStatus(data.message || "Play or save a few tracks before starting a personalised radio.");
-        setRadioActive(false);
-        return;
-      }
-      setRadioActive(true);
-      queueRef.current = items.slice();
-      setQueue(items);
-      setStatus("Personalised radio started. The queue will extend as you listen.");
-      const [first, ...rest] = items;
-      queueRef.current = rest;
-      setQueue(rest);
-      playTrack(first);
-      setTab("queue");
-    } catch (error) {
-      setRadioActive(false);
-      setStatus(errorText(error));
-    } finally { setLoading(false); }
-  }
-
   async function loadRadioBatch(autoPlay = false, seedOverride?: Track | null) {
     if (!radioActive || radioLoadingRef.current) return;
     radioLoadingRef.current = true;
