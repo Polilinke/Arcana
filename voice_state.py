@@ -17,6 +17,7 @@ class VoiceState:
     def set_speaking(self, value: bool, error: str = "") -> None:
         with self._lock:
             self._speaking = value
+            self._speech_phase = "speaking" if value else "idle"
             if value:
                 self._speak_started = time.monotonic()
                 self._last_error = ""
