@@ -11,7 +11,7 @@ use tauri_plugin_shell::{
 struct ArcanaServiceChild(Mutex<Option<CommandChild>>);
 
 #[tauri::command]
-fn open_companion_window(app: AppHandle) -> Result<(), String> {
+async fn open_companion_window(app: AppHandle) -> Result<(), String> {
     if let Some(window) = app.get_webview_window("companion") {
         let _ = window.show();
         let _ = window.set_focus();
@@ -21,7 +21,7 @@ fn open_companion_window(app: AppHandle) -> Result<(), String> {
     WebviewWindowBuilder::new(
         &app,
         "companion",
-        WebviewUrl::App("index.html?companion=1".into()),
+        WebviewUrl::App("index.html".into()),
     )
     .title("Arcana Companion")
     .inner_size(390.0, 540.0)
