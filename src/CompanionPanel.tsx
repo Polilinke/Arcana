@@ -31,7 +31,7 @@ export default function CompanionPanel({ listening, thinking }: Props) {
     return () => query.removeEventListener?.("change", update);
   }, []);
 
-  const state = listening ? "listening" : speaking ? "speaking" : thinking ? "thinking" : "idle";
+  const state = speaking ? "speaking" : thinking ? "thinking" : listening ? "listening" : "idle";
   const label = state === "listening" ? "Listening" : state === "speaking" ? "Speaking" : state === "thinking" ? "Thinking" : "Standing by";
   return <section className="content-page companion-page">
     <div className="page-title"><div><span className="eyebrow">ARCANA COMPANION</span><h1>Your AI companion</h1><p>A separate animated character that reacts to Arcana's live voice and chat state. It stays local and uses no external avatar service.</p></div></div>
