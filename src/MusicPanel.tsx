@@ -4,7 +4,7 @@ import { API, errorText, readJson } from "./service";
 import { Equalizer, EQ_FREQUENCIES, EQ_MAX_DB, EQ_MIN_DB, EQ_PRESETS } from "./audio/equalizer";
 
 type Source = "youtube" | "audius";
-type Track = { id: string; title: string; artist: string; thumbnail: string; source: Source; stream_url?: string; permalink?: string };
+type Track = { id: string; title: string; artist: string; thumbnail: string; source: Source; stream_url?: string; permalink?: string; recommendation_reason?: string; recommendation_score?: number };
 type Playlist = { id: number; name: string; count: number };
 type Tab = "discover" | "queue" | "library" | "history";
 
@@ -384,6 +384,7 @@ export default function MusicPanel() {
         <div className="track-meta">
           <strong>{track.title}</strong>
           <span className="muted">{track.artist}</span>
+          {track.recommendation_reason && <small className="recommendation-reason">{track.recommendation_reason}</small>}
         </div>
         {isPlaying && <span className="eq-bars" aria-hidden="true"><i/><i/><i/></span>}
         <button className="icon-button" onClick={() => playTrack(track)} title="Play" aria-label={`Play ${track.title}`}><Play size={16}/></button>
@@ -417,6 +418,7 @@ export default function MusicPanel() {
           <button className={source === "youtube" ? "active" : ""} onClick={() => { stopAll(); setSource("youtube"); }}>YouTube</button>
           <button className={source === "audius" ? "active" : ""} onClick={() => { stopAll(); setSource("audius"); }}>Audius</button>
         </div>
+        <button className="secondary-button recommendation-button" onClick={() => void recommendFromHistory()} disabled={loading}><Sparkles size={14}/> For you</button>
         <div className="segmented" role="tablist" aria-label="Music view">
           <button className={tab === "discover" ? "active" : ""} onClick={() => setTab("discover")}>Discover</button>
           <button className={tab === "queue" ? "active" : ""} onClick={() => setTab("queue")}>Queue {queue.length > 0 && <small>{queue.length}</small>}</button>
