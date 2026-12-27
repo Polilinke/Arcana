@@ -15,19 +15,22 @@ export type HudProps = {
   userLevel: MutableRefObject<number>;
   speaking: MutableRefObject<boolean>;
   listening: boolean;
+  thinking: boolean;
   statusNote: string;
   palette: { hud: string; hudBg: string; bg: string };
 };
 
 const TICKS = 120;
 
-export default function HudCanvas({ enabled, userLevel, speaking, listening, statusNote, palette }: HudProps) {
+export default function HudCanvas({ enabled, userLevel, speaking, listening, thinking, statusNote, palette }: HudProps) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   // Keep the latest text inputs in refs so the animation loop never has to restart.
   const listeningRef = useRef(listening);
+  const thinkingRef = useRef(thinking);
   const noteRef = useRef(statusNote);
   const paletteRef = useRef(palette);
   listeningRef.current = listening;
+  thinkingRef.current = thinking;
   noteRef.current = statusNote;
   paletteRef.current = palette;
 
@@ -89,7 +92,7 @@ export default function HudCanvas({ enabled, userLevel, speaking, listening, sta
       smoothUser += (userLevel.current - smoothUser) * 0.18;
       const aiTarget = speaking.current
         ? 0.35 + 0.3 * Math.sin(t * 0.011) + 0.2 * Math.sin(t * 0.027 + 1.3) + 0.15 * noise(Math.floor(t / 90))
-        : 0;
+        : thinkingRef.current ? 0.12 + 0.1 * Math.sin(t * 0.006) + 0.05 * noise(Math.floor(t / 180)) : 0;
       aiEnvelope += (Math.max(0, aiTarget) - aiEnvelope) * 0.12;
       const energy = Math.min(1, smoothUser * 1.2 + aiEnvelope * 0.6);
       pulse += 0.02 * speed * (1 + energy * 2);
@@ -225,7 +228,7 @@ export default function HudCanvas({ enabled, userLevel, speaking, listening, sta
       const now = new Date();
       context.fillText(now.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }), cx, cy + radius * 1.3);
       context.font = "11px Consolas, 'Courier New', monospace";
-      const state = listeningRef.current ? "LISTENING" : speaking.current ? "SPEAKING" : "STANDBY";
+      const state = listeningRef.current ? "LISTENING" : speaking.current ? "SPEAKING" : thinkingRef.current ? "THINKING" : "STANDBY";
       context.globalAlpha = 0.85;
       context.fillText(`${state}  ·  ${noteRef.current}`, cx, cy + radius * 1.3 + 30);
       context.globalAlpha = 1;

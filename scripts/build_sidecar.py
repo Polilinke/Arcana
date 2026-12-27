@@ -1,6 +1,7 @@
 """Build Arcana's Python API as the Windows Tauri sidecar executable."""
 from __future__ import annotations
 
+import importlib.util
 import shutil
 import subprocess
 import sys
@@ -61,6 +62,13 @@ def main() -> int:
         "--hidden-import", "pyaudio",
         str(ROOT / "arcana_service.py"),
     ]
+    # Optional packages are collected only when the builder explicitly installed
+    # them. This keeps the default sidecar small while allowing an opt-in rich build.
+    for module in ("sentence_transformers", "torch", "PIL", "pytesseract",
+                   "pypdfium2", "google_auth_oauthlib", "winotify", "winsdk"):
+        if importlib.util.find_spec(module) is not None:
+            command.extend(["--collect-all", module])
+
     subprocess.run(command, cwd=ROOT, check=True)
 
     source = dist_dir / "arcana-service.exe"

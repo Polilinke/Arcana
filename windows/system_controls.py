@@ -101,26 +101,70 @@ def set_brightness(percent: int) -> str:
         raise RuntimeError("Windows brightness control is unavailable for this display.") from exc
 
 
+def _radio_info(kind_name: str, enabled: bool | None = None) -> dict[str, Any]:
+    _windows_only()
+    try:
+        import asyncio
+        from winsdk.windows.devices.radios import Radio, RadioState, RadioAccessStatus, RadioKind
+        async def operation():
+            radios=await Radio.get_radios_async()
+            enum_name="WIFI" if kind_name=="wifi" else "BLUETOOTH"
+            enum_title="WiFi" if kind_name=="wifi" else "Bluetooth"
+            target_kind=getattr(RadioKind,enum_name,None) or getattr(RadioKind,enum_title,None)
+            target=next((radio for radio in radios if (radio.kind==target_kind if target_kind is not None else kind_name in str(radio.kind).casefold())),None)
+            if target is None:
+                return {"available":False,"enabled":None,"reason":"No matching radio was found."}
+            if enabled is None:
+                return {"available":True,"enabled":str(target.state).casefold().endswith("on")}
+            state=getattr(RadioState,"ON",None) or getattr(RadioState,"On",None)
+            if not enabled: state=getattr(RadioState,"OFF",None) or getattr(RadioState,"Off",None)
+            if state is None: raise RuntimeError("Windows radio state API is unavailable.")
+            result=await target.set_state_async(state)
+            if result != RadioAccessStatus.ALLOWED:
+                raise RuntimeError("Windows denied permission to change this radio state.")
+            return {"available":True,"enabled":enabled}
+        return asyncio.run(operation())
+    except ImportError:
+        return {"available":False,"enabled":None,"reason":"Install the optional winsdk package to control the radio directly."}
+    except Exception as exc:
+        return {"available":False,"enabled":None,"reason":str(exc)[:200]}
+
+
+def set_wifi_enabled(enabled: bool) -> str:
+    result=_radio_info("wifi",bool(enabled))
+    if not result.get("available"): raise RuntimeError(result.get("reason","Wi-Fi radio control is unavailable."))
+    return "Wi-Fi radio enabled." if enabled else "Wi-Fi radio disabled."
+
+
+def set_bluetooth_enabled(enabled: bool) -> str:
+    result=_radio_info("bluetooth",bool(enabled))
+    if not result.get("available"): raise RuntimeError(result.get("reason","Bluetooth radio control is unavailable."))
+    return "Bluetooth radio enabled." if enabled else "Bluetooth radio disabled."
+
+
 def get_wifi_status() -> dict[str, Any]:
     _windows_only()
     try:
         output = _run(["netsh.exe", "wlan", "show", "interfaces"])
         state = re.search(r"(?im)^\s*State\s*:\s*(.+)$", output)
         ssid = re.search(r"(?im)^\s*SSID\s*:\s*(.+)$", output)
+        radio=_radio_info("wifi")
         return {"available": True, "connected": bool(state and state.group(1).strip().casefold() == "connected"),
-                "ssid": ssid.group(1).strip()[:100] if ssid else None}
+                "ssid": ssid.group(1).strip()[:100] if ssid else None,"radio_enabled":radio.get("enabled"),
+                "radio_control_available":radio.get("available",False)}
     except Exception:
-        return {"available": False, "connected": None, "ssid": None}
+        return {"available": False, "connected": None, "ssid": None,"radio_enabled":None,"radio_control_available":False}
 
 
 def get_bluetooth_status() -> dict[str, Any]:
     _windows_only()
     try:
         raw = _powershell("$d = Get-PnpDevice -Class Bluetooth -ErrorAction SilentlyContinue | Where-Object { $_.Status -eq 'OK' } | Select-Object -First 1; if ($d) { $d.FriendlyName }")
+        radio=_radio_info("bluetooth")
         return {"available": True, "adapter_present": bool(raw), "adapter": raw[:100] if raw else None,
-                "note": "Windows controls the Bluetooth radio state; use Windows Settings to switch it."}
+                "radio_enabled":radio.get("enabled"),"radio_control_available":radio.get("available",False)}
     except Exception:
-        return {"available": False, "adapter_present": None, "adapter": None}
+        return {"available": False, "adapter_present": None, "adapter": None,"radio_enabled":None,"radio_control_available":False}
 
 
 def get_power_plan() -> dict[str, Any]:
@@ -237,10 +281,14 @@ def perform_action(action: str, payload: dict[str, Any]) -> str:
         raise ValueError("A mute state is required.")
     if action == "set_brightness" and payload.get("percent") is None:
         raise ValueError("A brightness percentage is required.")
+    if action in {"set_wifi_enabled","set_bluetooth_enabled"} and not isinstance(payload.get("enabled"),bool):
+        raise ValueError("A radio enabled state is required.")
     actions = {
         "set_volume": lambda: set_volume(percent=payload.get("percent")),
         "set_mute": lambda: set_volume(muted=payload.get("muted")),
         "set_brightness": lambda: set_brightness(payload.get("percent")),
+        "set_wifi_enabled": lambda: set_wifi_enabled(bool(payload.get("enabled"))),
+        "set_bluetooth_enabled": lambda: set_bluetooth_enabled(bool(payload.get("enabled"))),
         "open_wifi_settings": lambda: open_settings("wifi"),
         "open_bluetooth_settings": lambda: open_settings("bluetooth"),
         "open_notification_settings": lambda: open_settings("notifications"),

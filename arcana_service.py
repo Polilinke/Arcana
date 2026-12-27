@@ -247,13 +247,30 @@ async def startup() -> None:
             assistant.auto_memory = bool(settings.get('auto_memory', True))
         except ValueError:
             assistant = None
+    try:
+        from productivity.api import set_ai_provider
+        set_ai_provider(getattr(assistant, "provider", None))
+    except Exception:
+        pass
+    # Start the opt-in local knowledge-folder watcher on every service launch.
+    try:
+        _knowledge()
+    except Exception:
+        pass
 
 
 async def shutdown() -> None:
-    global _knowledge_library, music_library, store, assistant, voice_session
+    global _knowledge_library, _knowledge_sources, _knowledge_watcher_started, _knowledge_watcher_stop, _knowledge_watcher_thread, _brain_intelligence, _task_manager_instance, music_library, store, assistant, voice_session
     if voice_session is not None:
         voice_session.stop()
         voice_session = None
+    _knowledge_watcher_stop.set()
+    if _knowledge_watcher_thread is not None:
+        _knowledge_watcher_thread.join(timeout=2)
+        _knowledge_watcher_thread = None
+    if _knowledge_sources is not None:
+        _knowledge_sources.close()
+        _knowledge_sources = None
     if _knowledge_library is not None:
         _knowledge_library.close()
         _knowledge_library = None
@@ -263,8 +280,17 @@ async def shutdown() -> None:
     if store is not None:
         store.close()
         store = None
+    _brain_intelligence = None
+    _task_manager_instance = None
+    _knowledge_watcher_started = False
     assistant = None
 
+
+def _require_music_plugin() -> None:
+    from productivity.api import db as productivity_db
+    plugin = productivity_db.one("SELECT enabled FROM plugins WHERE id='music.arcana'")
+    if not plugin or not plugin["enabled"]:
+        raise HTTPException(status_code=403, detail="Arcana Music is disabled in Productivity → Plugins.")
 
 def _music_error(exc: Exception) -> HTTPException:
     from music.providers import MusicError
@@ -275,6 +301,7 @@ def _music_error(exc: Exception) -> HTTPException:
 
 @app.get("/music/status")
 async def music_status() -> dict[str, Any]:
+    _require_music_plugin()
     if music is None:
         raise HTTPException(status_code=503, detail="Arcana is still starting.")
     return music.status()
@@ -285,6 +312,7 @@ async def music_search(
     q: str = Query(default="", max_length=100),
     source: Literal["youtube", "audius"] = "youtube",
 ) -> dict[str, Any]:
+    _require_music_plugin()
     if music is None:
         raise HTTPException(status_code=503, detail="Arcana is still starting.")
     try:
@@ -298,6 +326,7 @@ async def music_trending(
     source: Literal["youtube", "audius"] = "youtube",
     region: str = Query(default="IN", max_length=2),
 ) -> dict[str, Any]:
+    _require_music_plugin()
     if music is None:
         raise HTTPException(status_code=503, detail="Arcana is still starting.")
     try:
@@ -320,6 +349,7 @@ class PlaylistIn(BaseModel):
 
 
 def _library() -> Any:
+    _require_music_plugin()
     if music_library is None:
         raise HTTPException(status_code=503, detail="Arcana is still starting.")
     return music_library
@@ -767,6 +797,16 @@ async def memories(q: str = Query(default="", max_length=200), tag: str | None =
     return [_memory_json(item) for item in items]
 
 
+@app.get("/memories/semantic")
+async def semantic_memories(q:str=Query(min_length=1,max_length=500),limit:int=Query(default=8,ge=1,le=12)):
+    if store is None:
+        raise HTTPException(status_code=503,detail="Arcana storage is not ready.")
+    from intelligence.semantic_knowledge import semantic_memory_search
+    try:
+        return {"items":await asyncio.to_thread(semantic_memory_search,store,q,limit)}
+    except (ImportError,OSError) as exc:
+        raise HTTPException(status_code=503,detail="The optional local embedding model is not installed or cached.") from exc
+
 @app.get("/memories/tags")
 async def memory_tags() -> list[dict[str, Any]]:
     if store is None:
@@ -879,6 +919,10 @@ def main() -> None:
 # Phase 1 Brain endpoints: local memory intelligence, conversation recall and document library.
 _brain_intelligence = None
 _knowledge_library = None
+_knowledge_sources = None
+_knowledge_watcher_started = False
+_knowledge_watcher_stop = threading.Event()
+_knowledge_watcher_thread = None
 
 def _brain():
     global _brain_intelligence, _knowledge_library
@@ -892,8 +936,139 @@ def _brain():
     return _brain_intelligence
 
 def _knowledge():
+    global _knowledge_sources, _knowledge_watcher_started, _knowledge_watcher_stop, _knowledge_watcher_thread
     _brain()
+    if _knowledge_sources is None:
+        from memory.knowledge_sources import KnowledgeFolderSources
+        _knowledge_sources = KnowledgeFolderSources(_knowledge_library, DATABASE_FILE)
+    if not _knowledge_watcher_started:
+        _knowledge_watcher_stop.clear()
+        def watch_sources():
+            while not _knowledge_watcher_stop.wait(120):
+                try:
+                    sources=_knowledge_sources
+                    if sources is not None:
+                        sources.scan()
+                except Exception:
+                    pass
+        _knowledge_watcher_thread=threading.Thread(target=watch_sources,name="arcana-knowledge-folder-watcher",daemon=True)
+        _knowledge_watcher_thread.start()
+        _knowledge_watcher_started = True
     return _knowledge_library
+
+# Unified task engine: task plans can now read and update the same local
+# productivity database used by the Productivity workspace.
+_task_manager_instance = None
+
+def _task_manager():
+    global _task_manager_instance
+    if store is None:
+        raise HTTPException(status_code=503, detail="Arcana storage is not ready.")
+    if _task_manager_instance is None:
+        from intelligence.task_engine import TaskManager
+        _task_manager_instance = TaskManager(store)
+    return _task_manager_instance
+
+class TaskPlanRequest(BaseModel):
+    task: str = Field(min_length=1, max_length=500)
+
+@app.post("/intelligence/tasks")
+@app.post("/intelligence/tasks/plan")
+async def plan_intelligence_task(body: TaskPlanRequest):
+    from intelligence.task_engine import deterministic_plan, ai_plan, TaskError
+    from intelligence.memory_context import prepare_task_plan
+    manager = _task_manager()
+    context_bundle = await asyncio.to_thread(
+        prepare_task_plan, body.task, store, bool(settings.get("local_memory_planning", True))
+    )
+    context = context_bundle.get("context", "")
+    policy = str(settings.get("cloud_ai_policy", "selective"))
+    steps = None
+    used_ai = False
+    if assistant is not None and policy in {"always", "selective"} and (
+        policy == "always" or any(word in body.task.casefold() for word in ("plan", "organise", "prepare", "research", "coordinate", "schedule"))
+    ):
+        try:
+            steps = await asyncio.to_thread(ai_plan, body.task, context, assistant.provider)
+            used_ai = True
+        except Exception:
+            steps = None
+    if steps is None:
+        steps = deterministic_plan(body.task, context)
+    try:
+        created = await asyncio.to_thread(manager.create, body.task, steps, context)
+    except TaskError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    mode = "ai" if used_ai else "local"
+    return {**created, "memory_context_items": context_bundle.get("item_count", 0),
+            "planning_mode": mode, "planner": mode}
+
+@app.get("/intelligence/tasks")
+async def list_intelligence_tasks():
+    return {"items": await asyncio.to_thread(_task_manager().list, 50)}
+
+@app.get("/intelligence/tasks/{task_id}")
+async def get_intelligence_task(task_id: str):
+    task = await asyncio.to_thread(_task_manager().get, task_id)
+    if task is None:
+        raise HTTPException(status_code=404, detail="Task not found.")
+    return task
+
+@app.post("/intelligence/tasks/{task_id}/execute")
+async def execute_intelligence_task(task_id: str):
+    from intelligence.task_engine import execute_task, TaskError
+    from windows import integration as windows_integration
+    from windows.api import actions as windows_actions
+    from productivity.api import db as productivity_db
+    try:
+        result = await asyncio.to_thread(
+            execute_task, _task_manager(), task_id, store, windows_integration,
+            windows_actions, _knowledge(), getattr(assistant, "provider", None),
+            bool(settings.get("cloud_document_processing", False)), productivity_db
+        )
+        return result
+    except TaskError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+@app.post("/intelligence/tasks/{task_id}/cancel")
+async def cancel_intelligence_task(task_id: str):
+    return {"cancelled": await asyncio.to_thread(_task_manager().cancel, task_id)}
+
+@app.post("/intelligence/tasks/{task_id}/actions/{token}/confirm")
+async def confirm_intelligence_task_action(task_id: str, token: str):
+    from windows.api import actions as windows_actions
+    manager = _task_manager()
+    task = await asyncio.to_thread(manager.get, task_id)
+    if task is None:
+        raise HTTPException(status_code=404, detail="Task not found.")
+    target = next((step for step in task["steps"] if isinstance(step.get("result"), dict)
+                   and step["result"].get("id") == token and step["result"].get("requires_confirmation")), None)
+    if target is None:
+        raise HTTPException(status_code=404, detail="No pending action uses that confirmation token.")
+    try:
+        message = await asyncio.to_thread(windows_actions.confirm, token)
+    except ValueError as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
+    updated_result = {**target["result"], "confirmed": True, "message": message}
+    await asyncio.to_thread(manager.step_state, task_id, target["position"], "completed", result=updated_result)
+    refreshed = await asyncio.to_thread(manager.get, task_id)
+    if all(step["status"] == "completed" for step in refreshed["steps"]):
+        await asyncio.to_thread(manager.run_state, task_id, "completed")
+    return {"message": message}
+
+@app.post("/intelligence/tasks/{task_id}/steps/{position}/complete")
+async def complete_intelligence_task_step(task_id: str, position: int, body: dict[str, Any] | None = None):
+    manager = _task_manager()
+    task = await asyncio.to_thread(manager.get, task_id)
+    if task is None:
+        raise HTTPException(status_code=404, detail="Task not found.")
+    if position < 0 or position >= len(task["steps"]):
+        raise HTTPException(status_code=404, detail="Task step not found.")
+    await asyncio.to_thread(manager.step_state, task_id, position, "completed", result=body or {"completed_by_user": True})
+    updated = await asyncio.to_thread(manager.get, task_id)
+    if all(step["status"] == "completed" for step in updated["steps"]):
+        await asyncio.to_thread(manager.run_state, task_id, "completed")
+    return await asyncio.to_thread(manager.get, task_id)
 
 @app.get("/brain/memories")
 async def brain_memories(q: str = Query(default="", max_length=200), category: str | None = Query(default=None, max_length=30), limit: int = Query(default=200, ge=1, le=500)):
@@ -959,6 +1134,85 @@ async def delete_knowledge_document(document_id: int): return {"deleted": await 
 @app.get("/knowledge/search")
 async def search_knowledge(q: str = Query(min_length=1, max_length=300), limit: int = Query(default=5, ge=1, le=10)):
     return await asyncio.to_thread(_knowledge().search, q, limit)
+
+@app.get("/knowledge/semantic/status")
+async def semantic_knowledge_status():
+    from intelligence.semantic_knowledge import embedding_status
+    return embedding_status()
+
+@app.get("/knowledge/semantic/search")
+async def semantic_knowledge_search(q: str = Query(min_length=1, max_length=500), limit: int = Query(default=8, ge=1, le=12)):
+    from intelligence.semantic_knowledge import semantic_search
+    try:
+        return {"items": await asyncio.to_thread(semantic_search, _knowledge(), q, limit)}
+    except (ImportError, OSError) as exc:
+        raise HTTPException(status_code=503, detail="The optional local embedding model is not installed or cached. See optional-knowledge-requirements.txt.") from exc
+
+class KnowledgeQuestion(BaseModel):
+    question: str = Field(min_length=2, max_length=1000)
+
+@app.post("/knowledge/answer")
+async def answer_from_knowledge(body: KnowledgeQuestion):
+    from intelligence.semantic_knowledge import grounded_answer
+    if assistant is None:
+        raise HTTPException(status_code=503, detail="Configure an AI provider to ask questions about documents.")
+    try:
+        result = await asyncio.to_thread(grounded_answer, _knowledge(), body.question, assistant.provider)
+        return result
+    except (ImportError, OSError) as exc:
+        raise HTTPException(status_code=503, detail="The optional local embedding model is not installed or cached.") from exc
+    except RuntimeError as exc:
+        raise HTTPException(status_code=502, detail=str(exc)) from exc
+
+@app.get("/knowledge/ocr/status")
+async def knowledge_ocr_status():
+    from intelligence.semantic_knowledge import ocr_status
+    return ocr_status()
+
+@app.post("/knowledge/ocr")
+async def ocr_knowledge_document(file: UploadFile = File(...)):
+    from intelligence.semantic_knowledge import extract_ocr
+    name=Path(file.filename or "scan").name
+    data=await file.read(15*1024*1024+1)
+    if len(data)>15*1024*1024:
+        raise HTTPException(status_code=413, detail="OCR import exceeds the 15 MB limit.")
+    try:
+        segments=await asyncio.to_thread(extract_ocr,name,data)
+        extracted="\n\n".join(f"[{ref}]\n{text}" for text,ref in segments)
+        result=await asyncio.to_thread(_knowledge().add,Path(name).stem+".ocr.txt",extracted.encode("utf-8"))
+        return {**result,"ocr":True,"pages":len(segments)}
+    except ImportError as exc:
+        raise HTTPException(status_code=503, detail="OCR needs the optional Pillow, pytesseract and pypdfium2 packages plus the Tesseract engine.") from exc
+    except (ValueError, OSError) as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+class KnowledgeFolderRequest(BaseModel):
+    path: str = Field(min_length=3, max_length=1000)
+
+@app.get("/knowledge/sources")
+async def list_knowledge_sources():
+    _knowledge()
+    return {"items": await asyncio.to_thread(_knowledge_sources.list)}
+
+@app.post("/knowledge/sources")
+async def add_knowledge_source(body: KnowledgeFolderRequest):
+    _knowledge()
+    try:
+        source=await asyncio.to_thread(_knowledge_sources.add,body.path)
+        scan=await asyncio.to_thread(_knowledge_sources.scan,source["id"])
+        return {"source":source,"scan":scan}
+    except ValueError as exc:
+        raise HTTPException(status_code=422,detail=str(exc)) from exc
+
+@app.post("/knowledge/sources/{source_id}/scan")
+async def scan_knowledge_source(source_id: int):
+    _knowledge()
+    return await asyncio.to_thread(_knowledge_sources.scan,source_id)
+
+@app.delete("/knowledge/sources/{source_id}")
+async def delete_knowledge_source(source_id: int):
+    _knowledge()
+    return {"deleted":await asyncio.to_thread(_knowledge_sources.remove,source_id)}
 
 class ProviderSelection(BaseModel):
     primary: Literal["gemini", "groq"]

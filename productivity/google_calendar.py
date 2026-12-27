@@ -1,0 +1,127 @@
+"""Optional Google Calendar OAuth and bidirectional event synchronisation.
+
+Requires a user-supplied Google OAuth Desktop client JSON file. Tokens are stored
+under Arcana's per-user data directory and are never sent to Arcana's AI provider.
+"""
+from __future__ import annotations
+
+import json
+import os
+from datetime import datetime, timezone, timedelta
+from pathlib import Path
+from typing import Any
+
+import requests
+
+SCOPES=["https://www.googleapis.com/auth/calendar.events"]
+
+class GoogleCalendarError(RuntimeError):
+    pass
+
+class GoogleCalendar:
+    def __init__(self,data_dir:Path,store:Any):
+        self.data_dir=data_dir
+        self.store=store
+        self.client_file=Path(os.getenv("GOOGLE_OAUTH_CLIENT_FILE",str(data_dir/"google-oauth-client.json"))).expanduser()
+        self.token_file=data_dir/"google-calendar-token.json"
+
+    def status(self)->dict[str,Any]:
+        return {"configured":self.client_file.is_file(),"connected":self.token_file.is_file(),
+                "client_file":str(self.client_file),"message":"Add a Google OAuth Desktop client JSON file to connect." if not self.client_file.is_file() else "OAuth client is ready."}
+
+    def connect(self)->dict[str,Any]:
+        if not self.client_file.is_file():
+            raise GoogleCalendarError("Google OAuth Desktop client file is missing. Add google-oauth-client.json to Arcana's data folder.")
+        try:
+            from google_auth_oauthlib.flow import InstalledAppFlow
+            from google.oauth2.credentials import Credentials
+        except ImportError as exc:
+            raise GoogleCalendarError("Install the optional Google Calendar dependencies first.") from exc
+        flow=InstalledAppFlow.from_client_secrets_file(str(self.client_file),SCOPES)
+        credentials=flow.run_local_server(host="127.0.0.1",port=0,open_browser=True,access_type="offline",prompt="consent")
+        self.data_dir.mkdir(parents=True,exist_ok=True)
+        self.token_file.write_text(credentials.to_json(),encoding="utf-8")
+        self.store.write("UPDATE plugins SET enabled=1 WHERE id='calendar.google'")
+        return {"connected":True}
+
+    def _credentials(self):
+        if not self.token_file.is_file():
+            raise GoogleCalendarError("Google Calendar is not connected.")
+        try:
+            from google.oauth2.credentials import Credentials
+            from google.auth.transport.requests import Request
+            credentials=Credentials.from_authorized_user_file(str(self.token_file),SCOPES)
+            if credentials.expired and credentials.refresh_token:
+                credentials.refresh(Request())
+                self.token_file.write_text(credentials.to_json(),encoding="utf-8")
+            if not credentials.valid:
+                raise GoogleCalendarError("Google credentials expired. Reconnect the account.")
+            return credentials
+        except GoogleCalendarError:
+            raise
+        except Exception as exc:
+            raise GoogleCalendarError("Google credentials could not be refreshed. Reconnect the account.") from exc
+
+    def _request(self,method:str,url:str,**kwargs):
+        credentials=self._credentials()
+        headers=dict(kwargs.pop("headers",{}))
+        headers["Authorization"]="Bearer "+credentials.token
+        response=requests.request(method,url,headers=headers,timeout=20,**kwargs)
+        if response.status_code>=400:
+            raise GoogleCalendarError("Google Calendar API returned an error ("+str(response.status_code)+").")
+        return response.json() if response.content else {}
+
+    def sync(self)->dict[str,Any]:
+        now=datetime.now(timezone.utc).isoformat().replace("+00:00","Z")
+        remote=self._request("GET","https://www.googleapis.com/calendar/v3/calendars/primary/events",
+            params={"timeMin":now,"maxResults":250,"singleEvents":"true","orderBy":"startTime"})
+        imported=updated=uploaded=0
+        for event in remote.get("items",[]):
+            if event.get("status")=="cancelled": continue
+            start=event.get("start",{}).get("dateTime") or event.get("start",{}).get("date")
+            end=event.get("end",{}).get("dateTime") or event.get("end",{}).get("date")
+            if not start: continue
+            google_id=event.get("id","")
+            existing=self.store.one("SELECT id FROM events WHERE google_event_id=?",(google_id,))
+            values=(event.get("summary","Google Calendar event")[:180],event.get("description","")[:4000],
+                    start,end,int("date" in event.get("start",{})),google_id)
+            if existing:
+                self.store.write("UPDATE events SET title=?,details=?,start_at=?,end_at=?,all_day=?,source='google' WHERE google_event_id=?",values)
+                updated+=1
+            else:
+                from productivity.store import new_id,now_iso
+                self.store.write("INSERT INTO events(id,title,details,start_at,end_at,all_day,source,created_at,recurrence,google_event_id) VALUES(?,?,?,?,?,?, 'google',?,'none',?)",
+                    (new_id(),values[0],values[1],values[2],values[3],values[4],now_iso(),google_id))
+                imported+=1
+        local=self.store.rows("SELECT * FROM events WHERE source='local' ORDER BY start_at LIMIT 100")
+        for event in local:
+            start_value=event["start_at"]
+            try: start_dt=datetime.fromisoformat(start_value.replace("Z","+00:00"))
+            except ValueError: start_dt=datetime.now(timezone.utc)
+            end_value=event["end_at"]
+            if event["all_day"]:
+                end_date=end_value[:10] if end_value else (start_dt.date()+timedelta(days=1)).isoformat()
+                payload={"summary":event["title"],"description":event["details"],
+                         "start":{"date":start_value[:10]},"end":{"date":end_date}}
+            else:
+                if not end_value: end_value=(start_dt+timedelta(hours=1)).isoformat()
+                payload={"summary":event["title"],"description":event["details"],
+                         "start":{"dateTime":start_value},"end":{"dateTime":end_value}}
+            recurrence=event.get("recurrence","none")
+            if recurrence!="none":
+                payload["recurrence"]=["RRULE:FREQ="+{"daily":"DAILY","weekly":"WEEKLY","monthly":"MONTHLY"}[recurrence]]
+            if event.get("google_event_id"):
+                remote=self._request("PATCH","https://www.googleapis.com/calendar/v3/calendars/primary/events/"+event["google_event_id"],json=payload)
+            else:
+                remote=self._request("POST","https://www.googleapis.com/calendar/v3/calendars/primary/events",json=payload)
+            if remote.get("id"):
+                self.store.write("UPDATE events SET google_event_id=? WHERE id=?",(remote["id"],event["id"]))
+                uploaded+=1
+        return {"imported":imported,"updated":updated,"uploaded":uploaded,"remote_count":len(remote.get("items",[]))}
+
+    def disconnect(self):
+        try:
+            if self.token_file.exists(): self.token_file.unlink()
+        finally:
+            self.store.write("UPDATE plugins SET enabled=0 WHERE id='calendar.google'")
+        return {"connected":False}

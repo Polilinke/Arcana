@@ -10,6 +10,7 @@ import BrainPanel from "./BrainPanel";
 import SystemPanel from "./SystemPanel";
 import TasksPanel from "./TasksPanel";
 import ProductivityPanel from "./ProductivityPanel";
+import AdvancedPanel from "./AdvancedPanel";
 import { KONAMI, matchEgg } from "./eggs";
 import HudCanvas from "./hud/HudCanvas";
 import { PRESETS, PRESET_NAMES, TOKENS, effectiveColors, themeVariables, type ThemePreset, type TokenKey } from "./theme";
@@ -44,6 +45,7 @@ const TABS = [
   { id: "System", icon: Activity, label: "System" },
   { id: "Tasks", icon: ListTodo, label: "Tasks" },
   { id: "Productivity", icon: CalendarDays, label: "Productivity" },
+  { id: "Advanced", icon: Sparkles, label: "Advanced" },
   { id: "Music", icon: Music, label: "Music" },
   { id: "Voice", icon: AudioLines, label: "Voice" },
   { id: "Settings", icon: Settings2, label: "Settings" },
@@ -793,7 +795,7 @@ export default function App() {
     <main className={`app theme-${settings.theme_preset} ${settings.hud_enabled ? "hud-on" : ""} ${pulse ? "egg-pulse" : ""}`}
       style={themeVariables(settings.theme_preset, settings.theme_overrides) as React.CSSProperties}>
       <HudCanvas enabled={settings.hud_enabled} userLevel={micLevel} speaking={speakingRef}
-        listening={listening} statusNote={voiceError || micError || status}
+        listening={listening} thinking={busy} statusNote={voiceError || micError || status}
         palette={(() => { const c = effectiveColors(settings.theme_preset, settings.theme_overrides); return { hud: c.hud, hudBg: c.hudBg, bg: c.bg }; })()} />
       <aside className={`rail ${sidebarOpen ? "open" : ""}`} aria-label="Navigation">
         <div className="rail-brand">
@@ -1023,6 +1025,7 @@ export default function App() {
         {activeTab === "Brain" && <BrainPanel />}
         {activeTab === "System" && <SystemPanel />}
         {activeTab === "Productivity" && <ProductivityPanel />}
+        {activeTab === "Advanced" && <AdvancedPanel />}
         {activeTab === "Tasks" && <TasksPanel />}
         {activeTab === "Music" && <MusicPanel />}
         {activeTab === "Voice" && <section className="content-page">

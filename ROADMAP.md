@@ -177,3 +177,40 @@ Status key: ✅ done · 🔨 in progress · ⏳ planned · 💭 idea
 - [x] User-created text widgets and built-in widget visibility/title/order controls\n- [ ] Full drag-and-drop layout editing and richer data widgets
 - [x] Safe calculator, provider-backed translation, DuckDuckGo web search and AI result summaries
 - [ ] End-to-end UI and Windows hardware verification
+
+
+## Advanced assistant expansion
+
+Implemented in the current feature branch:
+
+- [x] Local semantic search across saved memories and document passages through an optional, cached SentenceTransformers model.
+- [x] Grounded multi-document Q&A with numbered source citations; lexical fallback works without embeddings.
+- [x] Optional scanned-image and PDF OCR import.
+- [x] Explicit local-folder registration and periodic knowledge-library refresh while Arcana is running.
+- [x] Local study-session tracking and 30-day learning/activity insights.
+- [x] Daily, weekly and monthly routine schedules.
+- [x] App-running, headphone-output, network-connected, low-battery and idle-time routine triggers (task-creation routines only).
+- [x] Productivity database tools exposed to the task engine.
+- [x] Google Calendar OAuth and explicit event synchronisation, pending user-supplied OAuth client credentials.
+- [x] Native toast reminder delivery when the optional notification package is installed.
+- [x] Opt-in Windows logon background worker scripts.
+- [x] Direct Wi-Fi and Bluetooth radio control through optional Windows Radio bindings, with confirmation.
+- [x] Drag-and-drop dashboard ordering, live system telemetry and user-configured weather widget.
+- [x] HUD listening, thinking, speaking and standby activity states.
+- [x] Audius spectrum visualisation when cross-origin audio analysis is allowed; expanded Media Session controls.
+- [x] Declarative external plugin package installation, manifest validation and explicit capability grants.
+- [x] Bounded webpage extraction and AI research reports with source URLs and inline citations.
+- [x] Local Markdown, text and CSV document creation/editing, including task-engine tools.
+
+Still intentionally incomplete or environment-dependent:
+
+- [ ] A fully executable third-party plugin runtime, sandbox, marketplace and generic plugin OAuth framework. Uploaded packages are manifests/assets only and are never executed.
+- [ ] Full Windows notification history reading and management; Arcana can display its own native toast notifications and open Windows notification settings.
+- [ ] Background scheduling bundled as a standalone installed service by default. The current opt-in worker requires Python/dependencies and a user-level Task Scheduler registration.
+- [ ] Direct radio controls on machines where the optional Windows Radio API is unavailable or denied by Windows.
+- [ ] Semantic embeddings in the default lightweight build; install/cache the optional model and rebuild the sidecar.
+- [ ] OCR in the default build; install Tesseract and optional dependencies, then rebuild the sidecar.
+- [ ] YouTube audio spectrum analysis; cross-origin iframe audio is intentionally not accessible to Web Audio.
+- [ ] A separate animated character/companion avatar beyond the existing animated HUD.
+- [ ] Richer document formats (DOCX, XLSX and PPTX) and OCR/layout preservation.
+- [ ] Full rendered-page extraction for JavaScript-heavy websites and broad multi-source web crawling.

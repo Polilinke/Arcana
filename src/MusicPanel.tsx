@@ -34,26 +34,51 @@ export default function MusicPanel() {
 
   const equalizer = useMemo(() => new Equalizer(), []);
   const audiusAudio = useRef<HTMLAudioElement | null>(null);
+  const youtubeFrameRef = useRef<HTMLIFrameElement | null>(null);
+  const audioContextRef = useRef<AudioContext | null>(null);
+  const analyserRef = useRef<AnalyserNode | null>(null);
+  const visualizerRef = useRef<HTMLCanvasElement | null>(null);
+  const [audiusPlaying,setAudiusPlaying] = useState(false);
   // Refs let the audio "ended" listener and the queue see the latest values without re-subscribing.
   const queueRef = useRef<Track[]>([]);
   const playNextRef = useRef<() => void>(() => undefined);
   queueRef.current = queue;
 
+  function youtubeCommand(command:string) {
+    youtubeFrameRef.current?.contentWindow?.postMessage(JSON.stringify({event:"command",func:command,args:[]}),"*");
+  }
+
   useEffect(() => {
-    if (!now || !("mediaSession" in navigator) || typeof MediaMetadata === "undefined") return;
-    navigator.mediaSession.metadata = new MediaMetadata({ title: now.title, artist: now.artist, album: "Arcana Music",
-      artwork: now.thumbnail ? [{ src: now.thumbnail, sizes: "96x96", type: "image/jpeg" }] : [] });
+    if (!("mediaSession" in navigator)) return;
+    if (typeof MediaMetadata !== "undefined") {
+      navigator.mediaSession.metadata = now
+        ? new MediaMetadata({title:now.title,artist:now.artist,album:"Arcana Music",artwork:now.thumbnail?[{src:now.thumbnail,sizes:"96x96",type:"image/jpeg"}]:[]})
+        : localName ? new MediaMetadata({title:localName,artist:"Local audio",album:"Arcana Music"}) : null;
+    }
     try {
       navigator.mediaSession.setActionHandler("nexttrack", () => playNextRef.current());
-      navigator.mediaSession.setActionHandler("pause", () => { audiusAudio.current?.pause(); setYoutubeId(null); });
-      navigator.mediaSession.setActionHandler("play", () => { if (now.source === "audius") void audiusAudio.current?.play(); });
+      navigator.mediaSession.setActionHandler("pause", () => {
+        audiusAudio.current?.pause();setAudiusPlaying(false);equalizer.pause();setLocalPlaying(false);
+        if(now?.source==="youtube")youtubeCommand("pauseVideo");
+      });
+      navigator.mediaSession.setActionHandler("play", () => {
+        if(now?.source==="audius")void audiusAudio.current?.play().then(()=>setAudiusPlaying(true));
+        else if(now?.source==="youtube")youtubeCommand("playVideo");
+        else if(localName)void equalizer.element.play().then(()=>setLocalPlaying(true)).catch(()=>undefined);
+      });
+      navigator.mediaSession.setActionHandler("seekto", (details) => {
+        if(details.seekTime===undefined)return;
+        if(now?.source==="audius"&&audiusAudio.current)audiusAudio.current.currentTime=details.seekTime;
+        else if(localName)equalizer.element.currentTime=details.seekTime;
+      });
     } catch { /* Media Session actions vary by WebView version. */ }
     return () => { try { navigator.mediaSession.metadata = null; } catch { /* optional API */ } };
-  }, [now]);
+  }, [now,localName,equalizer]);
 
   useEffect(() => {
     setGains([...equalizer.gains]);
     const audio = new Audio();
+    audio.crossOrigin = "anonymous";
     audiusAudio.current = audio;
     const onEnded = () => playNextRef.current();
     audio.addEventListener("ended", onEnded);
@@ -63,6 +88,9 @@ export default function MusicPanel() {
     return () => {
       audio.pause();
       audio.removeEventListener("ended", onEnded);
+      void audioContextRef.current?.close();
+      audioContextRef.current = null;
+      analyserRef.current = null;
       equalizer.element.removeEventListener("ended", onLocalEnd);
       // Pause only. A media element can join an audio graph once, so the equalizer is kept for remounts.
       equalizer.pause();
@@ -72,14 +100,15 @@ export default function MusicPanel() {
 
   async function loadLibrary() {
     try {
+      const plugins = await readJson(await fetch(`${API}/productivity/plugins`));
+      const musicPlugin = (plugins.items || []).find((item: any) => item.id === "music.arcana");
+      if (musicPlugin) setCapabilityEnabled(Boolean(musicPlugin.enabled));
+      if (musicPlugin && !musicPlugin.enabled) return;
       const data = await readJson(await fetch(`${API}/music/library`));
       setSaved(data.saved);
       setPlaylists(data.playlists);
       const recent = await readJson(await fetch(`${API}/music/history`));
       setHistory(recent.items || []);
-      const plugins = await readJson(await fetch(`${API}/productivity/plugins`));
-      const musicPlugin = (plugins.items || []).find((item: any) => item.id === "music.arcana");
-      if (musicPlugin) setCapabilityEnabled(Boolean(musicPlugin.enabled));
     } catch { /* the library is optional while the service starts */ }
   }
 
@@ -131,6 +160,7 @@ export default function MusicPanel() {
   }
 
   function stopAll() {
+    setAudiusPlaying(false);
     audiusAudio.current?.pause();
     equalizer.pause();
     setYoutubeId(null);
@@ -146,9 +176,67 @@ export default function MusicPanel() {
       return;
     }
     if (!track.stream_url || !audiusAudio.current) { setStatus("This track can't be played."); return; }
+    try {
+      const audio=audiusAudio.current;
+      const AudioContextClass=window.AudioContext;
+      if(!audioContextRef.current&&AudioContextClass){
+        const context=new AudioContextClass();
+        const sourceNode=context.createMediaElementSource(audio);
+        const analyser=context.createAnalyser();
+        analyser.fftSize=256;
+        analyser.smoothingTimeConstant=0.82;
+        sourceNode.connect(analyser);
+        analyser.connect(context.destination);
+        audioContextRef.current=context;
+        analyserRef.current=analyser;
+      }
+      void audioContextRef.current?.resume();
+    } catch {
+      setStatus("Spectrum analysis is unavailable for this audio stream; playback can still continue.");
+    }
     audiusAudio.current.src = track.stream_url;
-    audiusAudio.current.play().catch(() => setStatus("Playback was blocked. Try again."));
+    audiusAudio.current.play().then(()=>setAudiusPlaying(true)).catch(() => setStatus("Playback was blocked. Try again."));
   }
+
+  useEffect(() => {
+    if(!audiusPlaying||now?.source!=="audius")return;
+    const canvas=visualizerRef.current;
+    const analyser=analyserRef.current;
+    const context=canvas?.getContext("2d");
+    if(!canvas||!context||!analyser)return;
+    const values=new Uint8Array(analyser.frequencyBinCount);
+    let frame=0;
+    const draw=()=>{
+      const width=canvas.clientWidth,height=canvas.clientHeight;
+      const ratio=window.devicePixelRatio||1;
+      if(canvas.width!==Math.round(width*ratio)||canvas.height!==Math.round(height*ratio)){
+        canvas.width=Math.round(width*ratio);canvas.height=Math.round(height*ratio);
+      }
+      context.setTransform(ratio,0,0,ratio,0,0);
+      context.clearRect(0,0,width,height);
+      analyser.getByteFrequencyData(values);
+      const cx=width/2,cy=height/2,base=Math.min(width,height)*0.27;
+      const bars=64;
+      for(let i=0;i<bars;i++){
+        const index=Math.floor(i/bars*values.length);
+        const magnitude=values[index]/255;
+        const angle=i/bars*Math.PI*2-Math.PI/2;
+        const inner=base+4,outer=inner+8+magnitude*34;
+        context.beginPath();
+        context.moveTo(cx+Math.cos(angle)*inner,cy+Math.sin(angle)*inner);
+        context.lineTo(cx+Math.cos(angle)*outer,cy+Math.sin(angle)*outer);
+        context.strokeStyle=getComputedStyle(document.documentElement).getPropertyValue("--accent").trim()||"#b49aff";
+        context.lineWidth=3;
+        context.lineCap="round";
+        context.globalAlpha=0.35+magnitude*0.65;
+        context.stroke();
+      }
+      context.globalAlpha=1;
+      frame=requestAnimationFrame(draw);
+    };
+    frame=requestAnimationFrame(draw);
+    return ()=>cancelAnimationFrame(frame);
+  },[audiusPlaying,now]);
 
   async function findSimilar() {
     if (!now) return;
@@ -186,6 +274,7 @@ export default function MusicPanel() {
   function chooseFile(file: File | undefined) {
     if (!file) return;
     stopAll();
+    setNow(null);
     try {
       equalizer.loadFile(file);
       setLocalName(file.name);
@@ -345,6 +434,10 @@ export default function MusicPanel() {
         )}
       </div>
 
+      {now && now.source==="audius" && audiusPlaying && (
+        <div className="music-spectrum"><canvas ref={visualizerRef} aria-label="Live audio spectrum visualisation"/>{now.thumbnail&&<img src={now.thumbnail} alt="" />}</div>
+      )}
+
       {now && (
         <div className="now-bar">
           <div className="track-meta"><strong>{now.title}</strong><span className="muted">{now.artist}</span></div>
@@ -358,7 +451,7 @@ export default function MusicPanel() {
 
       {youtubeId && (
         <div className="music-embed">
-          <iframe title="YouTube player" src={`https://www.youtube-nocookie.com/embed/${youtubeId}?autoplay=1&rel=0`}
+          <iframe ref={youtubeFrameRef} title="YouTube player" src={`https://www.youtube-nocookie.com/embed/${youtubeId}?autoplay=1&rel=0&enablejsapi=1&origin=${encodeURIComponent(window.location.origin)}`}
             allow="autoplay; encrypted-media; picture-in-picture" allowFullScreen/>
           <p className="muted small">YouTube can't be equalised, and its player doesn't report when a track ends, so use Next to move on.</p>
         </div>
