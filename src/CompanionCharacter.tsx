@@ -54,7 +54,8 @@ export default function CompanionCharacter({
     (Object.entries(appearance) as [string, string][]).forEach(([slot, part]) => {
       if (part) player.setPart(slot as PartSlotKey, part);
     });
-  }, [appearance]);
+    player.tunePart("outfit", { color: accent });
+  }, [appearance, accent]);
 
   useEffect(() => {
     const player = playerRef.current;
@@ -92,10 +93,10 @@ export default function CompanionCharacter({
           onPlayerReady?.(player);
           if (player) {
             player.setEmotion(emotion, emotion === "neutral" ? 0 : intensity);
-            player.tunePart("outfit", { color: accent });
             (Object.entries(appearance) as [string, string][]).forEach(([slot, part]) => {
               if (part) player.setPart(slot as PartSlotKey, part);
             });
+            player.tunePart("outfit", { color: accent });
           }
         }}
         className="kugutu-companion-svg"
