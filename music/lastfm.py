@@ -37,6 +37,8 @@ def _protect(data: bytes) -> bytes:
         raise LastFmError("Secure Last.fm session storage is available in the Windows desktop app.")
     crypt32 = ctypes.WinDLL("crypt32", use_last_error=True)
     kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
+    kernel32.LocalFree.argtypes = [ctypes.c_void_p]
+    kernel32.LocalFree.restype = ctypes.c_void_p
     source, keepalive = _blob(data)
     target = _DATA_BLOB()
     crypt32.CryptProtectData.argtypes = [ctypes.POINTER(_DATA_BLOB), wintypes.LPCWSTR,
@@ -146,7 +148,7 @@ class LastFmClient:
         return {"configured": self.configured, "connected": bool(session),
                 "username": session["username"] if session else None,
                 "features": ["now_playing", "scrobbling"] if self.configured else [],
-                "note": "Last.fm free API access supports scrobbling and Now Playing. Reading listening history may require Pro access."}
+                "note": "Free API keys support scrobbling and Now Playing. New API key creation and history-reading methods require Last.fm Pro under the December 2026 policy."}
 
     def disconnect(self) -> None:
         try:
