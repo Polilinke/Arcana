@@ -1,5 +1,3 @@
-import React from "react";
-
 export type CoreState = "idle" | "listening" | "thinking" | "speaking";
 type Props = { state?: CoreState; compact?: boolean; label?: string };
 
