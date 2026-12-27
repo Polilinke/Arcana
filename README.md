@@ -356,3 +356,14 @@ python -m pip install -r optional-capabilities-requirements.txt
 ```
 
 For an installed Tauri build, install the optional packages in the same Python environment used to build the sidecar, then rebuild the sidecar so PyInstaller can collect them. Large model dependencies can make the sidecar substantially bigger. Tesseract itself is a separate Windows installation and must be on PATH.\n\nSome capabilities still require provider-side setup, optional packages, Windows hardware support, or a running background worker. They are not silently enabled.
+
+
+## Personalised music discovery, companion and live widgets
+
+Music recommendations now use a local-first hybrid ranker. It learns artist and track-theme affinity from recent listening and saved tracks, applies recency weighting, filters already-played items, diversifies artist results, and explains why a result was suggested. Candidate discovery uses the configured YouTube and Audius providers; one provider can fail without blocking the other. The default ranker is CPU-only and has no additional model dependency.
+
+For optional semantic ranking, install the optional SentenceTransformers dependency and set `ARCANA_RECOMMENDER_MODEL` to a model directory that is already cached locally. Arcana loads it in local-only mode and never downloads it automatically. A practical small starting point is `sentence-transformers/all-MiniLM-L6-v2`; its model files must be present before enabling it. If unavailable, the hybrid artist/theme ranker continues to work.
+
+The **Companion** workspace adds an animated character that follows live listening, thinking and speaking state. It is a visual interface over the existing assistant, not a separate autonomous agent. It respects the operating system's reduced-motion preference.
+
+The **Widgets** workspace provides configurable live data cards: current weather, air quality, five-day forecast, exchange rates and world clocks. Cards can be added and removed independently, configured with coordinates/currency/time zone, and refreshed on a per-widget interval. Weather and air quality use Open-Meteo; exchange rates use Frankfurter. These are allow-listed data sources, not arbitrary scripts or executable widgets.
