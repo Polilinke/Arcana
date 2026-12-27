@@ -36,3 +36,25 @@ def test_scrobble_does_not_send_without_a_connected_session(tmp_path, monkeypatc
     client.scrobble({"artist": "Artist", "title": "Track", "duration": 180}, 123456)
     client.update_now_playing({"artist": "Artist", "title": "Track", "duration": 180})
     assert calls == []
+
+
+def test_scrobble_uses_playback_start_timestamp_and_session(monkeypatch, tmp_path):
+    client = LastFmClient(tmp_path, api_key="api-key", shared_secret="secret")
+    monkeypatch.setattr(client, "_session", lambda: {"key": "session-key", "username": "listener"})
+    captured = {}
+    monkeypatch.setattr(client, "_request", lambda params, signed=False: captured.update(params=params, signed=signed))
+    client.scrobble({"artist": "Artist", "title": "Track", "duration": 180}, 123456)
+    assert captured["signed"] is True
+    assert captured["params"]["method"] == "track.scrobble"
+    assert captured["params"]["timestamp"] == 123456
+    assert captured["params"]["sk"] == "session-key"
+
+
+def test_now_playing_uses_signed_write_method(monkeypatch, tmp_path):
+    client = LastFmClient(tmp_path, api_key="api-key", shared_secret="secret")
+    monkeypatch.setattr(client, "_session", lambda: {"key": "session-key", "username": "listener"})
+    captured = {}
+    monkeypatch.setattr(client, "_request", lambda params, signed=False: captured.update(params=params, signed=signed))
+    client.update_now_playing({"artist": "Artist", "title": "Track", "duration": 180})
+    assert captured["signed"] is True
+    assert captured["params"]["method"] == "track.updateNowPlaying"
