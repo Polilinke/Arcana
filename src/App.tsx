@@ -97,8 +97,8 @@ export default function App() {
   // Microphone loudness and Arcana's speaking state feed the HUD without re-rendering the app.
   const micLevel = useRef(0);
   const speakingRef = useRef(false);
-  const voiceError = useVoiceState(speakingRef);
-  const micError = useMicLevel(listening && settings.hud_enabled, micLevel);
+  useVoiceState(speakingRef);
+  useMicLevel(listening && settings.hud_enabled, micLevel);
   const [draft, setDraft] = useState("");
   const [activeTab, setActiveTab] = useState("Chat");
   const [hoveredTab, setHoveredTab] = useState<number | null>(null);
