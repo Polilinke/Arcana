@@ -338,14 +338,21 @@ async def music_recommendations(limit: int = Query(default=24, ge=1, le=40)) -> 
         return {"items": [], "message": "Play or save a few tracks to build a personal taste profile.",
                 "model": "CPU hybrid recommender", "signals": 0}
     candidates: list[dict[str, Any]] = []
-    for query in queries:
-        for source in ("audius", "youtube"):
-            try:
-                found = await asyncio.to_thread(music.search, source, query)
-                candidates.extend(found[:15])
-            except Exception:
-                # One provider can be unavailable; keep recommendations from the other.
-                continue
+    # Audius discovery is free; YouTube search consumes 100 quota units per uncached query.
+    # Keep YouTube to one top-affinity query and let its 24-hour provider cache do the rest.
+    for query in queries[:3]:
+        try:
+            found = await asyncio.to_thread(music.search, "audius", query)
+            candidates.extend(found[:15])
+        except Exception:
+            continue
+    try:
+        if music.status().get("sources", {}).get("youtube") and queries:
+            found = await asyncio.to_thread(music.search, "youtube", queries[0])
+            candidates.extend(found[:15])
+    except Exception:
+        # YouTube can be unconfigured, quota-limited or temporarily unavailable.
+        pass
     unique = {}
     for track in candidates:
         unique[f"{track.get('source')}:{track.get('id')}"] = track
