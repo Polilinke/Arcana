@@ -1118,7 +1118,7 @@ export default function App() {
 
           <h2 className="group-title">Keys</h2>
           <div className="settings-card key-card">
-            {[["Gemini", "Powers chat, streamed replies and speech.", keys?.gemini], ["YouTube", "Powers YouTube search in the Music tab.", keys?.youtube]].map(([name, purpose, info]: any) => (
+            {[["Gemini", "Powers chat, streamed replies and speech.", keys?.gemini], ["Groq", "Optional AI provider or fallback.", keys?.groq], ["YouTube", "Powers YouTube search in the Music tab.", keys?.youtube], ["Last.fm", "Enables Last.fm account connection and scrobbling.", keys?.lastfm]].map(([name, purpose, info]: any) => (
               <div key={name} className="key-row">
                 <div><strong>{name}</strong><p>{purpose}</p></div>
                 <span className={`key-status ${info?.configured ? "ok" : "fail"}`}>
