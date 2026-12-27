@@ -37,7 +37,7 @@ class ProductivityStore:
         CREATE TABLE IF NOT EXISTS documents(id TEXT PRIMARY KEY,title TEXT NOT NULL,filename TEXT NOT NULL,format TEXT NOT NULL,content TEXT NOT NULL,created_at TEXT NOT NULL,updated_at TEXT NOT NULL);
         CREATE TABLE IF NOT EXISTS events(id TEXT PRIMARY KEY,title TEXT NOT NULL,details TEXT NOT NULL DEFAULT '',start_at TEXT NOT NULL,end_at TEXT,all_day INTEGER NOT NULL DEFAULT 0,source TEXT NOT NULL DEFAULT 'local',created_at TEXT NOT NULL,recurrence TEXT NOT NULL DEFAULT 'none',google_event_id TEXT);
         CREATE TABLE IF NOT EXISTS reminders(id TEXT PRIMARY KEY,title TEXT NOT NULL,due_at TEXT NOT NULL,details TEXT NOT NULL DEFAULT '',status TEXT NOT NULL DEFAULT 'pending',created_at TEXT NOT NULL,notified_at TEXT);
-        CREATE TABLE IF NOT EXISTS routines(id TEXT PRIMARY KEY,name TEXT NOT NULL,description TEXT NOT NULL DEFAULT '',steps TEXT NOT NULL,enabled INTEGER NOT NULL DEFAULT 1,created_at TEXT NOT NULL,updated_at TEXT NOT NULL);
+        CREATE TABLE IF NOT EXISTS routines(id TEXT PRIMARY KEY,name TEXT NOT NULL,description TEXT NOT NULL DEFAULT '',steps TEXT NOT NULL,enabled INTEGER NOT NULL DEFAULT 1,created_at TEXT NOT NULL,updated_at TEXT NOT NULL,conditions TEXT NOT NULL DEFAULT '[]');
         CREATE TABLE IF NOT EXISTS routine_runs(id TEXT PRIMARY KEY,routine_id TEXT NOT NULL,status TEXT NOT NULL,results TEXT NOT NULL DEFAULT '[]',created_at TEXT NOT NULL);
         CREATE TABLE IF NOT EXISTS study_sessions(id TEXT PRIMARY KEY,subject TEXT NOT NULL,planned_minutes INTEGER NOT NULL,actual_seconds INTEGER NOT NULL DEFAULT 0,started_at TEXT NOT NULL,ended_at TEXT,completed INTEGER NOT NULL DEFAULT 0);
         CREATE TABLE IF NOT EXISTS routine_schedules(id TEXT PRIMARY KEY,routine_id TEXT NOT NULL,run_at TEXT NOT NULL,status TEXT NOT NULL DEFAULT 'scheduled',created_at TEXT NOT NULL,recurrence TEXT NOT NULL DEFAULT 'none',anchor_day INTEGER NOT NULL DEFAULT 0);
@@ -53,6 +53,9 @@ class ProductivityStore:
         self.db.execute('CREATE UNIQUE INDEX IF NOT EXISTS idx_events_google_id ON events(google_event_id) WHERE google_event_id IS NOT NULL')
         if 'recurrence' not in event_columns:
             self.db.execute("ALTER TABLE events ADD COLUMN recurrence TEXT NOT NULL DEFAULT 'none'")
+        routine_columns={row['name'] for row in self.db.execute('PRAGMA table_info(routines)')}
+        if 'conditions' not in routine_columns:
+            self.db.execute("ALTER TABLE routines ADD COLUMN conditions TEXT NOT NULL DEFAULT '[]'")
         schedule_columns={row['name'] for row in self.db.execute('PRAGMA table_info(routine_schedules)')}
         if 'recurrence' not in schedule_columns:
             self.db.execute("ALTER TABLE routine_schedules ADD COLUMN recurrence TEXT NOT NULL DEFAULT 'none'")
