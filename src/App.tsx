@@ -248,9 +248,9 @@ export default function App() {
   // Shows Arcana's reply as it streams, then replaces the live text with the saved messages (which carry IDs).
   async function runTurn(body: Record<string, unknown>) {
     const spokenOrTyped = String(body.text || "").trim();
-    const createTaskMatch = spokenOrTyped.match(/^(?:create|add|plan)\\s+(?:a\\s+)?task(?:\\s+to)?\\s+(.+)$/i);
-    const latestTaskCommand = /^(?:run|start|resume|continue|cancel|stop|pause|undo)\\s+(?:my\\s+)?(?:latest|last|most recent)\\s+task$/i.test(spokenOrTyped);
-    const listTasksCommand = /^(?:(?:show|list)\\s+(?:my\\s+)?tasks|what\\s+(?:are|is)\\s+(?:my\\s+)?tasks|any\\s+pending\\s+tasks)$/i.test(spokenOrTyped);
+    const createTaskMatch = spokenOrTyped.match(/^(?:create|add|plan)\s+(?:a\s+)?task(?:\s+to)?\s+(.+)$/i);
+    const latestTaskCommand = /^(?:run|start|resume|continue|cancel|stop|pause|undo)\s+(?:my\s+)?(?:latest|last|most recent)\s+task$/i.test(spokenOrTyped);
+    const listTasksCommand = /^(?:(?:show|list)\s+(?:my\s+)?tasks|what\s+(?:are|is)\s+(?:my\s+)?tasks|any\s+pending\s+tasks)$/i.test(spokenOrTyped);
     if (createTaskMatch?.[1]?.trim()) {
       try {
         const task = await readJson(await fetch(`${API}/intelligence/tasks`, {
@@ -270,8 +270,8 @@ export default function App() {
         const tasks = data.items || [];
         if (listTasksCommand) {
           setActiveTab("Tasks");
-          const summary = tasks.slice(0, 6).map((task: any) => `• ${task.task} — ${task.status} (${task.steps.length} steps)`).join("\\n");
-          setMessages(current => [...current, { role: "arcana", text: tasks.length ? `Here are your recent plans:\\n${summary}\\nI've opened the Tasks workspace.` : "You don't have any saved plans yet. Say “create task to…” and I'll make one." }]);
+          const summary = tasks.slice(0, 6).map((task: any) => `• ${task.task} — ${task.status} (${task.steps.length} steps)`).join("\n");
+          setMessages(current => [...current, { role: "arcana", text: tasks.length ? `Here are your recent plans:\n${summary}\nI've opened the Tasks workspace.` : "You don't have any saved plans yet. Say “create task to…” and I'll make one." }]);
           return;
         }
         const action = spokenOrTyped.match(/^(run|start|resume|continue|cancel|stop|pause|undo)/i)?.[1]?.toLowerCase();
