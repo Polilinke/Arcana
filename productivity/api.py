@@ -260,7 +260,7 @@ def live_forecast(lat:float=Query(ge=-90,le=90),lon:float=Query(ge=-180,le=180))
 
 @router.get("/live/exchange")
 def live_exchange(base:Literal["INR","USD","EUR","GBP","JPY"]="INR"):
-    url="https://api.frankfurter.app/latest?"+urllib.parse.urlencode({"from":base,"to":"INR,USD,EUR,GBP,JPY"})
+    url="https://api.frankfurter.app/latest?"+urllib.parse.urlencode({"from":base,"to":",".join(currency for currency in ("INR","USD","EUR","GBP","JPY") if currency != base)})
     try:
         request=urllib.request.Request(url,headers={"User-Agent":"ArcanaDesktop/2.0"})
         with urllib.request.urlopen(request,timeout=8) as response:
