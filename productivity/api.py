@@ -8,6 +8,7 @@ from pathlib import Path
 from fastapi import APIRouter, HTTPException, Query, UploadFile, File
 from pydantic import BaseModel, Field
 from productivity.store import ProductivityStore, now_iso, new_id
+from productivity.automation import ConditionError, validate_conditions, evaluate_conditions
 
 router=APIRouter(prefix="/productivity",tags=["productivity"])
 db=ProductivityStore()
@@ -133,7 +134,7 @@ class NoteIn(BaseModel):
     title:str=Field(min_length=1,max_length=180); body:str=Field(default="",max_length=30000); tags:list[str]=Field(default_factory=list,max_length=20)
 class EventIn(BaseModel):
     title:str=Field(min_length=1,max_length=180); details:str=Field(default="",max_length=4000)
-    start_at:str=Field(min_length=10,max_length=64); end_at:str|None=None; all_day:bool=False; recurrence:Literal['none','daily','weekly','monthly']='none'
+    start_at:str=Field(min_length=10,max_length=64); end_at:str|None=None; all_day:bool=False; recurrence:Literal['none','daily','weekdays','weekly','monthly']='none'
 class ReminderIn(BaseModel):
     title:str=Field(min_length=1,max_length=180); due_at:str=Field(min_length=10,max_length=64); details:str=Field(default="",max_length=2000)
 class DocumentIn(BaseModel):
@@ -153,6 +154,7 @@ class StudySessionUpdate(BaseModel):
 class RoutineIn(BaseModel):
     name:str=Field(min_length=1,max_length=100); description:str=Field(default="",max_length=1000)
     steps:list[dict[str,Any]]=Field(min_length=1,max_length=12)
+    conditions:list[dict[str,Any]]=Field(default_factory=list,max_length=5)
 class SearchSummaryIn(BaseModel):
     query:str=Field(min_length=2,max_length=180)
     items:list[dict[str,str]]=Field(min_length=1,max_length=8)
@@ -543,19 +545,36 @@ def list_routines():
 def create_routine(body:RoutineIn):
     _require_enabled("routines.local")
     ident=new_id(); now=now_iso(); steps=validate_steps(body.steps)
-    db.write("INSERT INTO routines VALUES(?,?,?,?,?,?,?)",(ident,body.name.strip(),body.description,json.dumps(steps),1,now,now))
+    try: conditions=validate_conditions(body.conditions)
+    except ConditionError as exc: raise HTTPException(422,str(exc)) from exc
+    db.write("INSERT INTO routines(id,name,description,steps,enabled,created_at,updated_at,conditions) VALUES(?,?,?,?,1,?,?,?)",
+             (ident,body.name.strip(),body.description,json.dumps(steps),now,now,json.dumps(conditions)))
     return db.one("SELECT * FROM routines WHERE id=?",(ident,))
 @router.put("/routines/{ident}")
 def edit_routine(ident:str,body:RoutineIn):
     _require_enabled("routines.local")
     if not db.one("SELECT id FROM routines WHERE id=?",(ident,)): raise HTTPException(404,"Routine not found.")
-    db.write("UPDATE routines SET name=?,description=?,steps=?,updated_at=? WHERE id=?",(body.name.strip(),body.description,json.dumps(validate_steps(body.steps)),now_iso(),ident))
+    try: conditions=validate_conditions(body.conditions)
+    except ConditionError as exc: raise HTTPException(422,str(exc)) from exc
+    db.write("UPDATE routines SET name=?,description=?,steps=?,conditions=?,updated_at=? WHERE id=?",
+             (body.name.strip(),body.description,json.dumps(validate_steps(body.steps)),json.dumps(conditions),now_iso(),ident))
     return db.one("SELECT * FROM routines WHERE id=?",(ident,))
 @router.post("/routines/{ident}/run")
 def run_routine(ident:str):
     _require_enabled("routines.local")
     routine=db.one("SELECT * FROM routines WHERE id=? AND enabled=1",(ident,))
     if not routine: raise HTTPException(404,"Routine not found or disabled.")
+    conditions=json.loads(routine.get("conditions") or "[]")
+    now=datetime.now().astimezone()
+    met,reasons=evaluate_conditions(
+        conditions, now,
+        lambda: int(db.one("SELECT COUNT(*) AS count FROM todos WHERE status='open'")["count"]),
+        lambda: int(db.one("SELECT COUNT(*) AS count FROM reminders WHERE status='pending' AND due_at<=?",(now_iso(),))["count"]),
+    )
+    if not met:
+        run_id=new_id()
+        db.write("INSERT INTO routine_runs VALUES(?,?,?,?,?)",(run_id,ident,"skipped",json.dumps([{"reasons":reasons}]),now_iso()))
+        return {"run_id":run_id,"routine":routine["name"],"skipped":True,"reasons":reasons,"results":[]}
     results=[]
     for step in json.loads(routine["steps"]):
         action,args=step["action"],step["arguments"]
@@ -568,7 +587,7 @@ def run_routine(ident:str):
             results.append({"action":action,"arguments":args,"client_action":True})
     run_id=new_id()
     db.write("INSERT INTO routine_runs VALUES(?,?,?, ?,?)",(run_id,ident,"completed",json.dumps(results),now_iso()))
-    return {"run_id":run_id,"routine":routine["name"],"results":results}
+    return {"run_id":run_id,"routine":routine["name"],"skipped":False,"results":results}
 @router.post("/routines/{ident}/schedule")
 def schedule_routine(ident:str,body:ScheduleIn):
     _require_enabled("routines.local")
@@ -733,6 +752,10 @@ def _schedule_worker():
                         anchor_day=int(item.get("anchor_day") or previous.day)
                         def next_occurrence(value):
                             if item["recurrence"]=="daily": return value+timedelta(days=1)
+                            if item["recurrence"]=="weekdays":
+                                candidate=value+timedelta(days=1)
+                                while candidate.weekday()>=5: candidate+=timedelta(days=1)
+                                return candidate
                             if item["recurrence"]=="weekly": return value+timedelta(weeks=1)
                             month=value.month%12+1
                             year=value.year+(1 if value.month==12 else 0)
