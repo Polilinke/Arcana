@@ -722,3 +722,12 @@ select:focus,input:focus,textarea:focus{outline:none;border-color:var(--accent-b
 .credential-optional summary { cursor: pointer; color: var(--text); font-weight: 650; }
 .credential-message { padding: 10px 12px; border-radius: 10px; background: var(--surface-2); color: var(--text); font-size: 12px; }
 .credential-actions { display: flex; justify-content: flex-end; flex-wrap: wrap; gap: 10px; margin-top: 22px; }
+
+.routine-conditions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;padding:14px;margin:12px 0;border:1px solid var(--line);border-radius:12px;background:var(--surface-2)}
+.routine-conditions>strong{grid-column:1/-1;font-size:12px}
+.routine-conditions>label{display:grid;gap:6px;color:var(--text-muted);font-size:11px}
+.routine-conditions select[multiple]{min-height:88px}
+.routine-conditions input,.routine-conditions select{min-width:0;padding:7px;border:1px solid var(--line);border-radius:8px;background:var(--surface);color:var(--text)}
+.routine-conditions small{color:var(--text-muted);font-size:10px}
+.routine-conditions .inline-check{display:flex;align-items:center;gap:8px}
+@media(max-width:700px){.routine-conditions{grid-template-columns:1fr}}
