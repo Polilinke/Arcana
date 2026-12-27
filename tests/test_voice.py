@@ -92,6 +92,25 @@ class SpeechOutputTests(unittest.TestCase):
         self.make(FakeRunner()).speak_blocking("Hi", "George")
         self.assertEqual((self.workdir / "speak_text.ps1").read_text(encoding="utf-8"), SPEAK_SCRIPT)
 
+    def test_speaking_state_tracks_synthesis_start_and_completion_events(self):
+        def event_runner(command, timeout, cancel):
+            state_path = Path(command[command.index("-StatePath") + 1])
+            state_path.write_text("speaking", encoding="utf-8")
+            deadline = time.monotonic() + 2
+            while not self.state.snapshot()["speaking"] and time.monotonic() < deadline:
+                time.sleep(0.01)
+            self.assertTrue(self.state.snapshot()["speaking"])
+            self.assertEqual(self.state.snapshot()["speech_phase"], "speaking")
+            state_path.write_text("completed", encoding="utf-8")
+            deadline = time.monotonic() + 2
+            while self.state.snapshot()["speech_phase"] != "idle" and time.monotonic() < deadline:
+                time.sleep(0.01)
+            return 0, ""
+
+        self.assertEqual(self.make(event_runner).speak_blocking("Hello", "George"), "")
+        self.assertFalse(self.state.snapshot()["speaking"])
+        self.assertEqual(self.state.snapshot()["speech_phase"], "idle")
+
     def test_newer_reply_supersedes_the_current_one(self):
         runner = FakeRunner(delay=0.5)
         output = self.make(runner)
