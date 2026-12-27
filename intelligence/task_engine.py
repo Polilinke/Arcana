@@ -57,7 +57,38 @@ class TaskManager:
                     UNIQUE(task_id, position)
                 );
                 CREATE INDEX IF NOT EXISTS idx_task_steps_task ON task_steps(task_id, position);
+                CREATE TABLE IF NOT EXISTS task_events (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    task_id TEXT NOT NULL REFERENCES task_runs(id) ON DELETE CASCADE,
+                    event TEXT NOT NULL,
+                    detail TEXT NOT NULL DEFAULT '',
+                    created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+                );
+                CREATE INDEX IF NOT EXISTS idx_task_events_task ON task_events(task_id, id);
             """)
+            store.connection.commit()
+            interrupted = store.connection.execute(
+                "SELECT id FROM task_runs WHERE status='running'"
+            ).fetchall()
+            for row in interrupted:
+                running_steps = store.connection.execute(
+                    "SELECT position FROM task_steps WHERE task_id=? AND status='running'", (row["id"],)
+                ).fetchall()
+                for step in running_steps:
+                    store.connection.execute(
+                        "UPDATE task_steps SET status='needs_input',result_json=?,error=?,updated_at=CURRENT_TIMESTAMP WHERE task_id=? AND position=?",
+                        (json.dumps({"interrupted": True, "requires_user": True,
+                                     "message": "Arcana stopped before confirming this step finished. Review it before retrying to avoid repeating an action."}),
+                         "Execution was interrupted by an application restart.", row["id"], step["position"]),
+                    )
+                store.connection.execute(
+                    "UPDATE task_runs SET status='interrupted',error=?,updated_at=CURRENT_TIMESTAMP WHERE id=?",
+                    ("Arcana restarted while this task was running. Review the interrupted step before continuing.", row["id"]),
+                )
+                store.connection.execute(
+                    "INSERT INTO task_events(task_id,event,detail) VALUES(?,?,?)",
+                    (row["id"], "recovered", "Detected an interrupted run; pending action requires review."),
+                )
             store.connection.commit()
 
     def create(self, task: str, steps: list[dict[str, Any]], context: str = "") -> dict[str, Any]:
@@ -79,7 +110,24 @@ class TaskManager:
                     (task_id, position, step["tool"], step["title"], json.dumps(step["arguments"])),
                 )
             self.store.connection.commit()
+        self._event(task_id, "created", f"{len(validated)} steps planned")
         return self.get(task_id)
+
+    def _event(self, task_id: str, event: str, detail: str = "") -> None:
+        with self.lock:
+            self.store.connection.execute(
+                "INSERT INTO task_events(task_id,event,detail) VALUES(?,?,?)",
+                (task_id, event[:40], detail[:500]),
+            )
+            self.store.connection.commit()
+
+    def events(self, task_id: str, limit: int = 40) -> list[dict[str, Any]]:
+        with self.lock:
+            rows = self.store.connection.execute(
+                "SELECT event,detail,created_at FROM task_events WHERE task_id=? ORDER BY id DESC LIMIT ?",
+                (task_id, max(1, min(limit, 100))),
+            ).fetchall()
+        return [dict(row) for row in reversed(rows)]
 
     def get(self, task_id: str) -> dict[str, Any] | None:
         with self.lock:
@@ -93,6 +141,7 @@ class TaskManager:
         result = dict(row)
         result["plan"] = json.loads(result.pop("plan_json"))
         result.pop("memory_context", None)
+        result["events"] = self.events(task_id)
         result["steps"] = [
             {"position": s["position"], "tool": s["tool"], "title": s["title"],
              "arguments": json.loads(s["arguments_json"]), "status": s["status"],
@@ -121,6 +170,42 @@ class TaskManager:
                 (task_id,),
             )
             self.store.connection.commit()
+        self._event(task_id, "cancelled", "Task cancelled by user")
+        return True
+
+    def retry_interrupted_step(self, task_id: str, position: int) -> dict[str, Any] | None:
+        with self.lock:
+            row = self.store.connection.execute(
+                "SELECT s.status,s.result_json,r.status AS task_status FROM task_steps s JOIN task_runs r ON r.id=s.task_id WHERE s.task_id=? AND s.position=?",
+                (task_id, position),
+            ).fetchone()
+            if row is None or row["status"] != "needs_input" or row["task_status"] != "interrupted":
+                return None
+            result = json.loads(row["result_json"] or "{}")
+            if not result.get("interrupted"):
+                return None
+            self.store.connection.execute(
+                "UPDATE task_steps SET status='pending',result_json=NULL,error=NULL,updated_at=CURRENT_TIMESTAMP WHERE task_id=? AND position=?",
+                (task_id, position),
+            )
+            self.store.connection.execute(
+                "UPDATE task_runs SET status='planned',error=NULL,updated_at=CURRENT_TIMESTAMP WHERE id=?",
+                (task_id,),
+            )
+            self.store.connection.commit()
+        self._event(task_id, "retry_approved", f"User reviewed and approved retry of step {position + 1}")
+        return self.get(task_id)
+
+    def pause(self, task_id: str) -> bool:
+        with self.lock:
+            row = self.store.connection.execute("SELECT status FROM task_runs WHERE id=?", (task_id,)).fetchone()
+            if row is None or row["status"] != "running":
+                return False
+            self.store.connection.execute(
+                "UPDATE task_runs SET status='paused',updated_at=CURRENT_TIMESTAMP WHERE id=?", (task_id,)
+            )
+            self.store.connection.commit()
+        self._event(task_id, "paused", "Pause requested; current step will finish before execution stops")
         return True
 
     def step_state(self, task_id: str, position: int, status: str, result: Any = None, error: str | None = None) -> None:
@@ -145,6 +230,7 @@ class TaskManager:
                 "UPDATE task_runs SET updated_at=CURRENT_TIMESTAMP WHERE id=?", (task_id,)
             )
             self.store.connection.commit()
+        self._event(task_id, "step_" + status, f"Step {position + 1}: {error or 'state updated'}")
 
 
     def complete_manual_step(self, task_id: str, position: int) -> dict[str, Any] | None:
@@ -167,6 +253,7 @@ class TaskManager:
                 ("completed" if remaining == 0 else "needs_input", task_id),
             )
             self.store.connection.commit()
+        self._event(task_id, "manual_step_completed", f"Step {position + 1} completed by user")
         return self.get(task_id)
 
     def run_state(self, task_id: str, status: str, error: str | None = None) -> None:
@@ -176,6 +263,7 @@ class TaskManager:
                 (status, error[:1000] if error else None, task_id),
             )
             self.store.connection.commit()
+        self._event(task_id, "status_" + status, error or "")
 
 
 # A deliberately small registry. Tools are registered in code, never supplied
@@ -329,7 +417,7 @@ def execute_task(
     for step in task["steps"]:
 
         current = manager.get(task_id)
-        if current is None or current["status"] == "cancelled":
+        if current is None or current["status"] in {"cancelled", "paused"}:
             return manager.get(task_id) or task
         if step["status"] in {"completed", "needs_input"}:
             previous = step.get("result")
@@ -515,11 +603,17 @@ def execute_task(
                 raise TaskError("Tool is not registered.")
             waiting = isinstance(result, dict) and (result.get("requires_user") or result.get("requires_confirmation"))
             manager.step_state(task_id, position, "needs_input" if waiting else "completed", result=result)
+            latest = manager.get(task_id)
+            if latest is None or latest["status"] == "cancelled":
+                return latest or task
             if isinstance(result, list):
                 for item in result:
                     if isinstance(item, dict) and isinstance(item.get("path"), str): discovered_paths.add(item["path"])
                     if isinstance(item, dict) and isinstance(item.get("id"), str): discovered_app_ids.add(item["id"])
         except Exception as exc:
+            latest = manager.get(task_id)
+            if latest is not None and latest["status"] == "cancelled":
+                return latest
             manager.step_state(task_id, position, "failed", error=str(exc))
             manager.run_state(task_id, "failed", error=str(exc))
             return manager.get(task_id) or task
@@ -532,6 +626,44 @@ def execute_task(
     )
     manager.run_state(task_id, "needs_input" if needs_input else "completed")
     return manager.get(task_id) or task
+
+
+def undo_created_records(task: dict[str, Any], productivity: Any) -> dict[str, Any]:
+    """Undo only task-created local records that still exactly match their original values."""
+    if not task or task.get("status") != "completed":
+        raise TaskError("Only completed tasks can be undone.")
+    undone: list[str] = []
+    skipped: list[str] = []
+    for step in reversed(task.get("steps", [])):
+        tool = step.get("tool")
+        result = step.get("result") or {}
+        args = step.get("arguments") or {}
+        ident = result.get("id") if isinstance(result, dict) else None
+        if not ident:
+            continue
+        if tool == "productivity.create_todo":
+            row = productivity.one("SELECT title,details FROM todos WHERE id=?", (ident,))
+            if row and row["title"] == args.get("title") and row["details"] == "":
+                productivity.write("DELETE FROM todos WHERE id=?", (ident,))
+                undone.append("Removed task created by this plan")
+            elif row:
+                skipped.append("A to-do was changed after this plan created it")
+        elif tool == "productivity.create_note":
+            row = productivity.one("SELECT title,body FROM notes WHERE id=?", (ident,))
+            if row and row["title"] == args.get("title") and row["body"] == args.get("body"):
+                productivity.write("DELETE FROM notes WHERE id=?", (ident,))
+                undone.append("Removed note created by this plan")
+            elif row:
+                skipped.append("A note was changed after this plan created it")
+        elif tool == "productivity.create_reminder":
+            row = productivity.one("SELECT title,due_at,status FROM reminders WHERE id=?", (ident,))
+            if row and row["title"] == args.get("title") and row["status"] == "pending" and row["due_at"] == datetime.fromisoformat(args["due_at"].replace("Z", "+00:00")).isoformat():
+                productivity.write("DELETE FROM reminders WHERE id=?", (ident,))
+                undone.append("Removed reminder created by this plan")
+            elif row:
+                skipped.append("A reminder was changed after this plan created it")
+    return {"undone": undone, "skipped": skipped,
+            "message": "Undo finished. Only unchanged records created by this task were removed."}
 
 
 def ai_plan(task: str, context: str, provider: Any) -> list[dict[str, Any]]:

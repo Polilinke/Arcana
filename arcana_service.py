@@ -1252,6 +1252,10 @@ async def execute_intelligence_task(task_id: str):
     except TaskError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
 
+@app.post("/intelligence/tasks/{task_id}/pause")
+async def pause_intelligence_task(task_id: str):
+    return {"paused": await asyncio.to_thread(_task_manager().pause, task_id)}
+
 @app.post("/intelligence/tasks/{task_id}/cancel")
 async def cancel_intelligence_task(task_id: str):
     return {"cancelled": await asyncio.to_thread(_task_manager().cancel, task_id)}
@@ -1277,6 +1281,28 @@ async def confirm_intelligence_task_action(task_id: str, token: str):
     if all(step["status"] == "completed" for step in refreshed["steps"]):
         await asyncio.to_thread(manager.run_state, task_id, "completed")
     return {"message": message}
+
+@app.post("/intelligence/tasks/{task_id}/steps/{position}/retry")
+async def retry_interrupted_intelligence_task_step(task_id: str, position: int):
+    manager = _task_manager()
+    updated = await asyncio.to_thread(manager.retry_interrupted_step, task_id, position)
+    if updated is None:
+        raise HTTPException(status_code=409, detail="This step is not awaiting an approved recovery retry.")
+    return updated
+
+@app.post("/intelligence/tasks/{task_id}/undo")
+async def undo_intelligence_task(task_id: str):
+    from intelligence.task_engine import undo_created_records, TaskError
+    from productivity.api import db as productivity_db
+    task = await asyncio.to_thread(_task_manager().get, task_id)
+    if task is None:
+        raise HTTPException(status_code=404, detail="Task not found.")
+    try:
+        result = await asyncio.to_thread(undo_created_records, task, productivity_db)
+        await asyncio.to_thread(_task_manager()._event, task_id, "undo", result.get("message", "Undo requested"))
+        return result
+    except TaskError as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
 
 @app.post("/intelligence/tasks/{task_id}/steps/{position}/complete")
 async def complete_intelligence_task_step(task_id: str, position: int, body: dict[str, Any] | None = None):

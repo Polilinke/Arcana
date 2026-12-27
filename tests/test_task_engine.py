@@ -214,3 +214,109 @@ def test_large_document_result_is_saved_as_valid_json_without_early_truncation()
         assert len(restored["steps"][0]["result"]["content"]) == 20000
     finally:
         store.close()
+
+def test_task_activity_history_records_creation_and_progress():
+    store = make_store()
+    try:
+        manager = TaskManager(store)
+        task = manager.create("Check battery", [{"tool": "windows.system_status", "title": "Check battery", "arguments": {}}])
+        manager.run_state(task["id"], "running")
+        manager.step_state(task["id"], 0, "completed", result={"battery": 80})
+        events = manager.get(task["id"])["events"]
+        assert any(event["event"] == "created" for event in events)
+        assert any(event["event"] == "step_completed" for event in events)
+    finally:
+        store.close()
+
+
+def test_running_task_is_recovered_as_interrupted_without_auto_retry():
+    store = make_store()
+    try:
+        manager = TaskManager(store)
+        task = manager.create("Check battery", [{"tool": "windows.system_status", "title": "Check battery", "arguments": {}}])
+        manager.run_state(task["id"], "running")
+        manager.step_state(task["id"], 0, "running")
+        recovered = TaskManager(store).get(task["id"])
+        assert recovered["status"] == "interrupted"
+        assert recovered["steps"][0]["status"] == "needs_input"
+        assert recovered["steps"][0]["result"]["interrupted"] is True
+    finally:
+        store.close()
+
+
+def test_interrupted_step_requires_explicit_review_before_retry():
+    store = make_store()
+    try:
+        manager = TaskManager(store)
+        task = manager.create("Check battery", [{"tool": "windows.system_status", "title": "Check battery", "arguments": {}}])
+        manager.run_state(task["id"], "running")
+        manager.step_state(task["id"], 0, "running")
+        manager = TaskManager(store)
+        recovered = manager.get(task["id"])
+        retried = manager.retry_interrupted_step(task["id"], 0)
+        assert retried["status"] == "planned"
+        assert retried["steps"][0]["status"] == "pending"
+        assert manager.get(task["id"])["steps"][0]["result"] is None
+    finally:
+        store.close()
+
+
+def test_task_can_pause_between_steps():
+    store = make_store()
+    try:
+        manager = TaskManager(store)
+        task = manager.create("Check battery", [{"tool": "windows.system_status", "title": "Check battery", "arguments": {}}])
+        manager.run_state(task["id"], "running")
+        assert manager.pause(task["id"]) is True
+        assert manager.get(task["id"])["status"] == "paused"
+    finally:
+        store.close()
+
+
+def test_undo_removes_only_unchanged_task_created_todos():
+    from intelligence.task_engine import undo_created_records
+
+    class FakeProductivity:
+        def __init__(self):
+            self.todo = {"id": "todo-1", "title": "Revise biology", "details": ""}
+        def one(self, query, params):
+            if "FROM todos" in query and self.todo and self.todo["id"] == params[0]:
+                return self.todo
+            return None
+        def write(self, query, params):
+            if "DELETE FROM todos" in query and self.todo and self.todo["id"] == params[0]:
+                self.todo = None
+
+    task = {
+        "status": "completed",
+        "steps": [{
+            "tool": "productivity.create_todo",
+            "arguments": {"title": "Revise biology"},
+            "result": {"id": "todo-1", "created": True},
+        }],
+    }
+    db = FakeProductivity()
+    result = undo_created_records(task, db)
+    assert result["undone"] == ["Removed task created by this plan"]
+    assert db.todo is None
+
+
+def test_undo_skips_a_todo_that_was_edited_after_creation():
+    from intelligence.task_engine import undo_created_records
+
+    class FakeProductivity:
+        def __init__(self):
+            self.todo = {"id": "todo-1", "title": "Changed title", "details": ""}
+        def one(self, query, params):
+            return self.todo
+        def write(self, query, params):
+            raise AssertionError("Edited record must not be deleted")
+
+    task = {"status": "completed", "steps": [{
+        "tool": "productivity.create_todo",
+        "arguments": {"title": "Original title"},
+        "result": {"id": "todo-1", "created": True},
+    }]}
+    result = undo_created_records(task, FakeProductivity())
+    assert result["undone"] == []
+    assert result["skipped"] == ["A to-do was changed after this plan created it"]
