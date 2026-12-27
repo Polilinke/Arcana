@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Clock3, Heart, ListMusic, ListPlus, Music, Pause, Play, Plus, Search, SkipForward, Trash2, Upload, X } from "lucide-react";
+import { Clock3, Heart, ListMusic, ListPlus, Music, Pause, Play, Plus, Search, SkipForward, Sparkles, Trash2, Upload, X } from "lucide-react";
 import { API, errorText, readJson } from "./service";
 import { Equalizer, EQ_FREQUENCIES, EQ_MAX_DB, EQ_MIN_DB, EQ_PRESETS } from "./audio/equalizer";
 
