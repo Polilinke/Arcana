@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { Play, Plus, RefreshCw, X, ListTodo, ShieldCheck, UserCheck } from "lucide-react";
 import { API, errorText, readJson } from "./service";
+import ArcanaCore from "./ArcanaCore";
 
 type Step = {
   position: number; tool: string; title: string; arguments: Record<string, unknown>;
@@ -75,10 +76,16 @@ export default function TasksPanel() {
   }
 
   return <section className="content-page task-page">
-    <div className="page-title">
-      <div><span className="eyebrow">AUTOMATION WORKSPACE</span><h1>Tasks</h1>
-        <p>Turn a goal into a saved plan. Arcana only runs registered tools; Windows changes need confirmation.</p></div>
-      <button className="secondary-button" onClick={() => void refresh()}><RefreshCw size={15}/> Refresh</button>
+    <div className="task-hero">
+      <div className="task-hero-copy">
+        <span className="eyebrow">AUTOMATION WORKSPACE</span>
+        <h1>Tasks</h1>
+        <p>Turn a goal into a saved plan. Arcana only runs registered tools; Windows changes need confirmation.</p>
+        <button className="secondary-button" onClick={() => void refresh()}><RefreshCw size={15}/> Refresh</button>
+      </div>
+      <div className="task-hero-core" aria-hidden="true">
+        <ArcanaCore state={busy ? "thinking" : "idle"} label={busy ? "PLANNING TASK" : "TASK CONTROL"}/>
+      </div>
     </div>
     <div className="settings-card task-create">
       <label htmlFor="task-goal"><strong>What should Arcana do?</strong></label>
