@@ -26,10 +26,17 @@ from voice_state import VoiceState
 PROFILE_CULTURES = {"British Male": ("en-GB", "Male"), "Russian Male": ("ru-RU", "Male")}
 VOICE_NOT_FOUND_EXIT = 3
 VOICE_CACHE_SECONDS = 60.0
+SAPI_VISEME_MAP = {
+    0: "sil", 1: "aa", 2: "aa", 3: "O", 4: "E", 5: "RR",
+    6: "I", 7: "U", 8: "O", 9: "aa", 10: "O", 11: "aa",
+    12: "TH", 13: "RR", 14: "nn", 15: "SS", 16: "CH",
+    17: "TH", 18: "FF", 19: "DD", 20: "kk", 21: "PP",
+}
+
 MAX_UTTERANCE_CHARS = 4000
 SCRIPT_NAME = "speak_text.ps1"
 
-SPEAK_SCRIPT = r"""param([string]$TextPath, [string]$VoiceName, [int]$Rate, [int]$Volume, [string]$StatePath)
+SPEAK_SCRIPT = r"""param([string]$TextPath, [string]$VoiceName, [int]$Rate, [int]$Volume, [string]$StatePath, [string]$ProgressPath)
 $ErrorActionPreference = 'Stop'
 Add-Type -AssemblyName System.Speech
 $text = [System.IO.File]::ReadAllText($TextPath, [System.Text.Encoding]::UTF8)
@@ -41,6 +48,15 @@ try {
         try { $speaker.SelectVoice($VoiceName) } catch { exit 3 }
     }
     $speaker.add_SpeakStarted({ [System.IO.File]::WriteAllText($StatePath, 'speaking') })
+    $speaker.add_VisemeReached({
+        param($sender, $e)
+        $event = @{
+            viseme = [int]$e.Viseme
+            durationMs = [int]$e.Duration.TotalMilliseconds
+            audioPositionMs = [int]$e.AudioPosition.TotalMilliseconds
+        }
+        [System.IO.File]::WriteAllText($ProgressPath, ($event | ConvertTo-Json -Compress))
+    })
     $speaker.add_SpeakCompleted({ [System.IO.File]::WriteAllText($StatePath, 'completed') })
     $speaker.Speak($text)
 } finally {
@@ -236,11 +252,13 @@ class SpeechOutput:
         text_file = self._workdir / f"utterance-{uuid.uuid4().hex}.txt"
         text_file.write_text(item.text, encoding="utf-8")
         state_file = self._workdir / f"speech-state-{uuid.uuid4().hex}.txt"
+        progress_file = self._workdir / f"speech-viseme-{uuid.uuid4().hex}.json"
         monitor_stop = threading.Event()
 
         def monitor_synthesis() -> None:
             last_phase = ""
-            while not monitor_stop.wait(0.025):
+            last_progress = ""
+            while not monitor_stop.wait(0.02):
                 try:
                     phase = state_file.read_text(encoding="utf-8").strip()
                 except OSError:
@@ -251,6 +269,19 @@ class SpeechOutput:
                 elif phase == "completed" and last_phase != "completed":
                     self._state.set_speaking(False)
                     last_phase = phase
+                try:
+                    progress = progress_file.read_text(encoding="utf-8").strip()
+                except OSError:
+                    progress = ""
+                if progress and progress != last_progress:
+                    last_progress = progress
+                    try:
+                        event = json.loads(progress)
+                        viseme_id = int(event.get("viseme", 0))
+                        duration_ms = int(event.get("durationMs", 100))
+                        self._state.set_viseme(SAPI_VISEME_MAP.get(viseme_id, "sil"), duration_ms)
+                    except (TypeError, ValueError, json.JSONDecodeError):
+                        pass
 
         monitor = threading.Thread(target=monitor_synthesis, name="arcana-speech-state", daemon=True)
         monitor.start()
@@ -260,7 +291,7 @@ class SpeechOutput:
                 "-ExecutionPolicy", "Bypass", "-File", str(script),
                 "-TextPath", str(text_file), "-VoiceName", item.voice,
                 "-Rate", str(item.rate), "-Volume", str(item.volume),
-                "-StatePath", str(state_file),
+                "-StatePath", str(state_file), "-ProgressPath", str(progress_file),
             ]
             timeout = 30 + len(item.text) / 8
             code, stderr = self._runner(command, timeout, self._cancel)
@@ -268,6 +299,7 @@ class SpeechOutput:
             monitor_stop.set()
             monitor.join(timeout=0.2)
             state_file.unlink(missing_ok=True)
+            progress_file.unlink(missing_ok=True)
             text_file.unlink(missing_ok=True)
         if self._cancel.is_set():
             return ""  # replaced by a newer reply: not an error
