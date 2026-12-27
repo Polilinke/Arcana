@@ -170,7 +170,7 @@ export default function TasksPanel() {
           onChange={event => setTaskText(event.target.value)}
           onKeyDown={event => { if ((event.ctrlKey || event.metaKey) && event.key === "Enter") void create(); }}/>
         <div className="task-composer-foot">
-          <span>Ctrl + Enter to plan · Up to 12 validated steps</span>
+          <span>Voice: “create task to…” · “pause latest task” · Ctrl + Enter</span>
           <button className="primary-button" disabled={!taskText.trim() || busy} onClick={() => void create()}>
             {busy ? <Loader2 size={15} className="task-spin"/> : <Plus size={15}/>} Create plan
           </button>
