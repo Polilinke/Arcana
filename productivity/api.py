@@ -167,7 +167,7 @@ class TranslationIn(BaseModel):
     target_language:str=Field(min_length=2,max_length=60)
 class ScheduleIn(BaseModel):
     run_at:str=Field(min_length=10,max_length=64)
-    recurrence:Literal['none','daily','weekly','monthly']='none'
+    recurrence:Literal['none','daily','weekdays','weekly','monthly']='none'
 
 class TriggerIn(BaseModel):
     routine_id:str=Field(min_length=1,max_length=64)
