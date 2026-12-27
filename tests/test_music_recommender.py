@@ -36,3 +36,21 @@ def test_recommendation_queries_uses_saved_and_recent_artists():
     queries = recommendation_queries(history, saved)
     assert "Nova" in queries
     assert "Other" in queries
+
+
+
+def test_explicit_feedback_excludes_disliked_tracks_and_boosts_liked_artists():
+    history = [track("played", "Nova", "Quiet Skies")]
+    feedback = [
+        {**track("liked", "Other", "Soft Horizons"), "vote": 1},
+        {**track("disliked", "Nope", "Loud Noise"), "vote": -1},
+    ]
+    candidates = [
+        track("liked", "Other", "Soft Horizons"),
+        track("disliked", "Nope", "Loud Noise"),
+        track("new-other", "Other", "Another Horizon"),
+        track("new-nope", "Nope", "Another Noise"),
+    ]
+    result = rank_candidates(history, [], candidates, feedback=feedback)
+    assert all(item["id"] not in {"liked", "disliked"} for item in result)
+    assert result[0]["artist"] == "Other"
