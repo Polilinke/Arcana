@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type MutableRefObject } from "react";
+import { useEffect, useRef, useState, type CSSProperties, type MutableRefObject } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { API } from "./service";
 import CompanionCharacter, { type CompanionAppearance } from "./CompanionCharacter";
@@ -239,7 +239,7 @@ export default function CompanionPanel({ listening, thinking, micLevel, floating
           <div className="character-state-legend"><span><i className="legend-listening" />Listen</span><span><i className="legend-thinking" />Think</span><span><i className="legend-speaking" />Speak</span></div>
           <div className="companion-current-mood"><span>Current expression</span><strong>{emotion.replace("-", " ").toUpperCase()}</strong></div>
         </div>
-        <div className="character-panel-visual" style={{ "--companion-accent": preferences.accent } as React.CSSProperties}>
+        <div className="character-panel-visual" style={{ "--companion-accent": preferences.accent } as CSSProperties}>
           {character}
         </div>
       </div>
