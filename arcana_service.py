@@ -321,6 +321,41 @@ async def music_search(
         raise _music_error(exc) from exc
 
 
+@app.get("/music/recommendations")
+async def music_recommendations(limit: int = Query(default=24, ge=1, le=40)) -> dict[str, Any]:
+    """Generate personalised candidates from local listening history and saved tracks."""
+    _require_music_plugin()
+    if music is None:
+        raise HTTPException(status_code=503, detail="Arcana is still starting.")
+    from music.recommender import rank_candidates, recommendation_queries
+    library = _library()
+    history, saved = await asyncio.gather(
+        asyncio.to_thread(library.recent_plays),
+        asyncio.to_thread(library.saved_tracks),
+    )
+    queries = recommendation_queries(history, saved)
+    if not queries:
+        return {"items": [], "message": "Play or save a few tracks to build a personal taste profile.",
+                "model": "CPU hybrid recommender", "signals": 0}
+    candidates: list[dict[str, Any]] = []
+    for query in queries:
+        for source in ("audius", "youtube"):
+            try:
+                found = await asyncio.to_thread(music.search, source, query)
+                candidates.extend(found[:15])
+            except Exception:
+                # One provider can be unavailable; keep recommendations from the other.
+                continue
+    unique = {}
+    for track in candidates:
+        unique[f"{track.get('source')}:{track.get('id')}"] = track
+    ranked = rank_candidates(history, saved, list(unique.values()), limit)
+    semantic_enabled = bool(os.getenv("ARCANA_RECOMMENDER_MODEL", "").strip())
+    return {"items": ranked, "message": "" if ranked else "Not enough variety yet. Keep listening and saving tracks.",
+            "model": "Cached local semantic model + hybrid ranking" if semantic_enabled else "CPU hybrid ranking",
+            "signals": len(history) + len(saved), "providers": sorted({x.get("source") for x in ranked})}
+
+
 @app.get("/music/trending")
 async def music_trending(
     source: Literal["youtube", "audius"] = "youtube",
