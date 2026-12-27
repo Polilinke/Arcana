@@ -1,10 +1,10 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Clock3, Heart, ListMusic, ListPlus, Music, Pause, Play, Plus, Radio, Search, SkipForward, Sparkles, Trash2, Upload, X } from "lucide-react";
+import { Clock3, Download, Heart, ListMusic, ListPlus, Music, Pause, Play, Plus, Radio, Search, SkipForward, Sparkles, Trash2, Upload, X } from "lucide-react";
 import { API, errorText, readJson } from "./service";
 import { Equalizer, EQ_FREQUENCIES, EQ_MAX_DB, EQ_MIN_DB, EQ_PRESETS } from "./audio/equalizer";
 
 type Source = "youtube" | "audius";
-type Track = { id: string; title: string; artist: string; thumbnail: string; source: Source; stream_url?: string; permalink?: string; recommendation_reason?: string; recommendation_score?: number };
+type Track = { id: string; title: string; artist: string; thumbnail: string; source: Source; stream_url?: string; permalink?: string; is_downloadable?: boolean; download_url?: string; recommendation_reason?: string; recommendation_score?: number };
 type Playlist = { id: number; name: string; count: number };
 type Tab = "discover" | "queue" | "library" | "history";
 
@@ -499,6 +499,31 @@ export default function MusicPanel() {
     } catch (error) { setStatus(errorText(error)); }
   }
 
+  async function downloadTrack(track: Track) {
+    if (track.source !== "audius" || !track.is_downloadable || !track.download_url) {
+      setStatus("This track is not marked as downloadable by its creator.");
+      return;
+    }
+    try {
+      const response = await fetch(track.download_url);
+      if (!response.ok) throw new Error(`Audius download failed (${response.status}).`);
+      const blob = await response.blob();
+      if (!blob.size) throw new Error("Audius returned an empty download.");
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement("a");
+      const safeName = `${track.artist} - ${track.title}`.replace(/[<>:"/\\\\|?*]+/g, "_").slice(0, 150);
+      link.href = url;
+      link.download = safeName + ".mp3";
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      window.setTimeout(() => URL.revokeObjectURL(url), 30000);
+      setStatus("Download started for " + track.title + ".");
+    } catch (error) {
+      setStatus(errorText(error) + (track.permalink ? " Open the Audius track page to check its download options." : ""));
+    }
+  }
+
   // A plain render function (not a component), so rows keep their identity between renders.
   function renderTrack(track: Track, index: number) {
     const isSaved = savedKeys.has(keyOf(track));
@@ -514,6 +539,7 @@ export default function MusicPanel() {
         {isPlaying && <span className="eq-bars" aria-hidden="true"><i/><i/><i/></span>}
         <button className="icon-button" onClick={() => playTrack(track)} title="Play" aria-label={`Play ${track.title}`}><Play size={16}/></button>
         <button className="icon-button" onClick={() => addToQueue(track)} title="Add to queue" aria-label={`Add ${track.title} to queue`}><ListPlus size={16}/></button>
+        {track.source === "audius" && track.is_downloadable && track.download_url && <button className="icon-button" onClick={() => void downloadTrack(track)} title="Download (creator enabled)" aria-label={`Download ${track.title}`}><Download size={16}/></button>}
         <button className={`icon-button ${isSaved ? "saved" : ""}`} onClick={() => void toggleSaved(track)} title={isSaved ? "Remove from saved" : "Save track"}
           aria-label={isSaved ? "Remove from saved" : "Save track"} aria-pressed={isSaved}>
           <Heart size={16} fill={isSaved ? "currentColor" : "none"}/>
@@ -544,7 +570,6 @@ export default function MusicPanel() {
           <button className={source === "audius" ? "active" : ""} onClick={() => { stopAll(); setSource("audius"); }}>Audius</button>
         </div>
         <button className="secondary-button recommendation-button" onClick={() => void recommendFromHistory()} disabled={loading}><Sparkles size={14}/> For you</button>
-        <button className="secondary-button recommendation-button" onClick={() => void startRadio()} disabled={loading}><Radio size={14}/> Start radio</button>
         <button className="secondary-button recommendation-button" onClick={() => void startRadio()} disabled={loading}><Radio size={14}/> Start radio</button>
         <div className="segmented" role="tablist" aria-label="Music view">
           <button className={tab === "discover" ? "active" : ""} onClick={() => setTab("discover")}>Discover</button>
