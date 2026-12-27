@@ -97,7 +97,7 @@ export default function CompanionPanel({ listening, thinking, micLevel, floating
       finally { requestInFlight = false; }
     };
     void poll();
-    const timer = window.setInterval(() => { void poll(); }, 55);
+    const timer = window.setInterval(() => { void poll(); }, 30);
     return () => { stopped = true; window.clearInterval(timer); };
   }, []);
 
