@@ -400,6 +400,8 @@ class TrackIn(BaseModel):
     artist: str = Field(default="", max_length=200)
     thumbnail: str = Field(default="", max_length=500)
     stream_url: str = Field(default="", max_length=500)
+    is_downloadable: bool = False
+    download_url: str = Field(default="", max_length=500)
 
 
 class PlaylistIn(BaseModel):
