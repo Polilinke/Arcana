@@ -16,7 +16,7 @@ export default function SetupWizard({ open, onClose, onSaved }: Props) {
 
   useEffect(() => {
     if (!open) return;
-    void readJson(fetch(`${API}/setup/status`, { cache: "no-store" }).then(response => response))
+    void fetch(`${API}/setup/status`, { cache: "no-store" }).then(readJson)
       .then(setStatus).catch(error => setMessage(errorText(error)));
   }, [open]);
 
