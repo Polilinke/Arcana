@@ -603,11 +603,17 @@ def execute_task(
                 raise TaskError("Tool is not registered.")
             waiting = isinstance(result, dict) and (result.get("requires_user") or result.get("requires_confirmation"))
             manager.step_state(task_id, position, "needs_input" if waiting else "completed", result=result)
+            latest = manager.get(task_id)
+            if latest is None or latest["status"] == "cancelled":
+                return latest or task
             if isinstance(result, list):
                 for item in result:
                     if isinstance(item, dict) and isinstance(item.get("path"), str): discovered_paths.add(item["path"])
                     if isinstance(item, dict) and isinstance(item.get("id"), str): discovered_app_ids.add(item["id"])
         except Exception as exc:
+            latest = manager.get(task_id)
+            if latest is not None and latest["status"] == "cancelled":
+                return latest
             manager.step_state(task_id, position, "failed", error=str(exc))
             manager.run_state(task_id, "failed", error=str(exc))
             return manager.get(task_id) or task
