@@ -305,6 +305,12 @@ Planned capabilities:
 Privacy remains central: imports and indexing stay local; any future cloud analysis must be explicitly enabled and clearly disclose which document text will leave the computer. Phase 6 is a plan, not implemented functionality.
 
 
+## Conditional routines and local-file plugins
+
+Reusable routines can include up to five conditions: selected weekdays, a time window, a minimum number of open tasks, and whether a reminder is due. When a condition is not met, Arcana records a skipped run and its reason instead of executing the routine. Scheduled task-creation routines support one-off, daily, weekday-only, weekly and monthly schedules while Arcana's scheduler is running.
+
+The built-in **ICS Calendar Import** plugin imports user-selected `.ics` files into the local calendar. The **Markdown Task Lists** plugin reads checkbox tasks from Markdown files imported through the Tasks workspace. Both operate on local files and can be enabled or disabled independently. External plugin packages remain declarative manifests and static assets only; Arcana does not execute uploaded scripts or binaries.
+
 ## Productivity workspace and capability plugins
 
 Arcana now includes a separate local-first productivity database (`productivity.db`) and a modular capability registry. Built-in modules provide a private local calendar, to-do list, notes, reminders, reusable routines, and the existing Arcana Music capability. The Productivity workspace includes a configurable dashboard with visibility, titles, and ordering controls, plus safe arithmetic tools.
