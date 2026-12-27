@@ -57,6 +57,14 @@ class TaskManager:
                     UNIQUE(task_id, position)
                 );
                 CREATE INDEX IF NOT EXISTS idx_task_steps_task ON task_steps(task_id, position);
+                CREATE TABLE IF NOT EXISTS task_events (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    task_id TEXT NOT NULL REFERENCES task_runs(id) ON DELETE CASCADE,
+                    event TEXT NOT NULL,
+                    detail TEXT NOT NULL DEFAULT '',
+                    created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+                );
+                CREATE INDEX IF NOT EXISTS idx_task_events_task ON task_events(task_id, id);
             """)
             store.connection.commit()
 
@@ -79,7 +87,24 @@ class TaskManager:
                     (task_id, position, step["tool"], step["title"], json.dumps(step["arguments"])),
                 )
             self.store.connection.commit()
+        self._event(task_id, "created", f"{len(validated)} steps planned")
         return self.get(task_id)
+
+    def _event(self, task_id: str, event: str, detail: str = "") -> None:
+        with self.lock:
+            self.store.connection.execute(
+                "INSERT INTO task_events(task_id,event,detail) VALUES(?,?,?)",
+                (task_id, event[:40], detail[:500]),
+            )
+            self.store.connection.commit()
+
+    def events(self, task_id: str, limit: int = 40) -> list[dict[str, Any]]:
+        with self.lock:
+            rows = self.store.connection.execute(
+                "SELECT event,detail,created_at FROM task_events WHERE task_id=? ORDER BY id DESC LIMIT ?",
+                (task_id, max(1, min(limit, 100))),
+            ).fetchall()
+        return [dict(row) for row in reversed(rows)]
 
     def get(self, task_id: str) -> dict[str, Any] | None:
         with self.lock:
@@ -93,6 +118,7 @@ class TaskManager:
         result = dict(row)
         result["plan"] = json.loads(result.pop("plan_json"))
         result.pop("memory_context", None)
+        result["events"] = self.events(task_id)
         result["steps"] = [
             {"position": s["position"], "tool": s["tool"], "title": s["title"],
              "arguments": json.loads(s["arguments_json"]), "status": s["status"],
@@ -121,6 +147,7 @@ class TaskManager:
                 (task_id,),
             )
             self.store.connection.commit()
+        self._event(task_id, "cancelled", "Task cancelled by user")
         return True
 
     def step_state(self, task_id: str, position: int, status: str, result: Any = None, error: str | None = None) -> None:
@@ -145,6 +172,7 @@ class TaskManager:
                 "UPDATE task_runs SET updated_at=CURRENT_TIMESTAMP WHERE id=?", (task_id,)
             )
             self.store.connection.commit()
+        self._event(task_id, "step_" + status, f"Step {position + 1}: {error or 'state updated'}")
 
 
     def complete_manual_step(self, task_id: str, position: int) -> dict[str, Any] | None:
@@ -167,6 +195,7 @@ class TaskManager:
                 ("completed" if remaining == 0 else "needs_input", task_id),
             )
             self.store.connection.commit()
+        self._event(task_id, "manual_step_completed", f"Step {position + 1} completed by user")
         return self.get(task_id)
 
     def run_state(self, task_id: str, status: str, error: str | None = None) -> None:
@@ -176,6 +205,7 @@ class TaskManager:
                 (status, error[:1000] if error else None, task_id),
             )
             self.store.connection.commit()
+        self._event(task_id, "status_" + status, error or "")
 
 
 # A deliberately small registry. Tools are registered in code, never supplied
