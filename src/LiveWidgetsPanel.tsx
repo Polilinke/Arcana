@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import { Activity, CloudSun, Clock3, Plus, RefreshCw, Trash2, Wind } from "lucide-react";
+import { CloudSun, Plus, RefreshCw, Trash2 } from "lucide-react";
 import { API, errorText, readJson } from "./service";
 
 type Source="weather"|"air_quality"|"forecast"|"exchange"|"world_clock";
