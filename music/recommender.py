@@ -61,7 +61,8 @@ def _semantic_scores(history: list[dict[str, Any]], candidates: list[dict[str, A
 
 
 def rank_candidates(history: list[dict[str, Any]], saved: list[dict[str, Any]],
-                    candidates: list[dict[str, Any]], limit: int = 24) -> list[dict[str, Any]]:
+                    candidates: list[dict[str, Any]], limit: int = 24,
+                    feedback: list[dict[str, Any]] | None = None) -> list[dict[str, Any]]:
     """Rank unseen candidates and attach transparent reasons and component scores."""
     now = datetime.now(timezone.utc)
     artist_affinity: dict[str, float] = defaultdict(float)
@@ -83,7 +84,23 @@ def rank_candidates(history: list[dict[str, Any]], saved: list[dict[str, Any]],
         for token in _tokens(str(item.get("title", ""))):
             token_affinity[token] += 1.6
         seen.add(f"{item.get('source')}:{item.get('id')}")
-    semantic = _semantic_scores(profile + saved[:20], candidates)
+    disliked: dict[str, int] = defaultdict(int)
+    positive_profile: list[dict[str, Any]] = []
+    for item in feedback or []:
+        key = f"{item.get('source')}:{item.get('id')}"
+        artist = str(item.get("artist", "")).strip().casefold()
+        vote = int(item.get("vote", 0))
+        seen.add(key)
+        if vote < 0:
+            if artist:
+                disliked[artist] += 1
+        elif vote > 0:
+            positive_profile.append(item)
+            if artist:
+                artist_affinity[artist] += 3.0
+            for token in _tokens(str(item.get("title", ""))):
+                token_affinity[token] += 2.0
+    semantic = _semantic_scores(profile + saved[:20] + positive_profile[:20], candidates)
     max_artist = max(artist_affinity.values(), default=1.0)
     max_token = max(token_affinity.values(), default=1.0)
     ranked = []
@@ -98,6 +115,7 @@ def rank_candidates(history: list[dict[str, Any]], saved: list[dict[str, Any]],
                        max(1.0, len(tokens) * max_token)) if tokens else 0.0
         semantic_score = max(0.0, min(1.0, (semantic.get(key, 0.0) + 1.0) / 2.0)) if semantic else 0.0
         score = (0.50 * artist_score + 0.30 * token_score + 0.20 * semantic_score) if semantic else (0.62 * artist_score + 0.38 * token_score)
+        score -= min(0.35, 0.12 * disliked.get(artist, 0))
         if score <= 0:
             continue
         reasons = []
