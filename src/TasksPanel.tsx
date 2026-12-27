@@ -83,7 +83,6 @@ export default function TasksPanel() {
   }
 
   async function run(id: string) {
-    if (busy) return;
     setBusy(true); setMessage("Arcana is working through this plan. You can keep using other workspaces.");
     void fetch(`${API}/intelligence/tasks/${id}/execute`, { method: "POST" })
       .then(async response => {
