@@ -370,3 +370,7 @@ For optional semantic ranking, install the optional SentenceTransformers depende
 The **Companion** workspace adds an animated character that follows live listening, thinking and speaking state. It is a visual interface over the existing assistant, not a separate autonomous agent. It respects the operating system's reduced-motion preference.
 
 The **Widgets** workspace provides configurable live data cards: current weather, air quality, five-day forecast, exchange rates and world clocks. Cards can be added and removed independently, configured with coordinates/currency/time zone, and refreshed on a per-widget interval. Weather and air quality use Open-Meteo; exchange rates use Frankfurter. These are allow-listed data sources, not arbitrary scripts or executable widgets.
+
+### Explicit music preference feedback
+
+The Music workspace includes local thumbs-up and thumbs-down feedback. Feedback is stored in the local music library database, never sent to YouTube or Audius, and is used by the CPU-first recommender: liked artists and title themes receive more weight, while disliked tracks are excluded and their artist receives a modest penalty. Feedback can be changed by selecting the opposite rating. No account or external recommendation service is required.
