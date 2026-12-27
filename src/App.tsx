@@ -1048,7 +1048,7 @@ export default function App() {
         {activeTab === "System" && <SystemPanel />}
         {activeTab === "Productivity" && <ProductivityPanel />}
         {activeTab === "Advanced" && <AdvancedPanel />}
-        {activeTab === "Companion" && <CompanionPanel listening={listening || voiceSessionActive} thinking={busy} />}
+        {activeTab === "Companion" && <CompanionPanel listening={listening || voiceSessionActive} thinking={busy} micLevel={micLevel} />}
         {activeTab === "Widgets" && <LiveWidgetsPanel />}
         {activeTab === "Tasks" && <TasksPanel />}
         {activeTab === "Music" && <MusicPanel />}
