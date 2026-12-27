@@ -374,3 +374,10 @@ The **Widgets** workspace provides configurable live data cards: current weather
 ### Explicit music preference feedback
 
 The Music workspace includes local thumbs-up and thumbs-down feedback. Feedback is stored in the local music library database, never sent to YouTube or Audius, and is used by the CPU-first recommender: liked artists and title themes receive more weight, while disliked tracks are excluded and their artist receives a modest penalty. Feedback can be changed by selecting the opposite rating. No account or external recommendation service is required.
+
+
+### Last.fm integration
+
+Arcana supports optional Last.fm desktop authorisation using the official browser token flow. Configure `LASTFM_API_KEY` and `LASTFM_SHARED_SECRET` in the private `.env` file and restart the app, then connect from the Music workspace. Arcana never asks for or stores the user's Last.fm password. The resulting session key is encrypted with Windows DPAPI in the user's app-data directory and can be revoked by disconnecting.
+
+The integration updates Now Playing when Audius playback starts and submits an eligible scrobble after at least half the track or four minutes, whichever comes first (tracks shorter than 30 seconds are not scrobbled). It does not extract YouTube audio; YouTube embedded playback is not automatically scrobbled. The integration deliberately uses only Last.fm's currently available free-key write methods; it does not import listening history or use restricted read APIs.
