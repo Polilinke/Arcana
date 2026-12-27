@@ -693,3 +693,5 @@ select:focus,input:focus,textarea:focus{outline:none;border-color:var(--accent-b
 .live-widget-form input:focus,.live-widget-form select:focus{border-color:var(--accent-border)}
 .live-widget-disclaimer{display:flex;align-items:center;gap:6px;margin-top:14px}
 @media(max-width:800px){.live-widget-grid{grid-template-columns:1fr}.live-widget-card.wide{grid-column:auto}.live-widget-form{grid-template-columns:repeat(2,minmax(0,1fr))}.live-forecast{overflow-x:auto;grid-template-columns:repeat(5,minmax(75px,1fr))}}
+
+.recommendation-reason{display:block;margin-top:3px;color:var(--accent);font-size:9px;line-height:1.35}.recommendation-button{flex:none}
