@@ -97,8 +97,8 @@ export default function App() {
   // Microphone loudness and Arcana's speaking state feed the HUD without re-rendering the app.
   const micLevel = useRef(0);
   const speakingRef = useRef(false);
-  const voiceError = useVoiceState(speakingRef);
-  const micError = useMicLevel(listening && settings.hud_enabled, micLevel);
+  useVoiceState(speakingRef);
+  useMicLevel(listening && settings.hud_enabled, micLevel);
   const [draft, setDraft] = useState("");
   const [activeTab, setActiveTab] = useState("Chat");
   const [hoveredTab, setHoveredTab] = useState<number | null>(null);
@@ -807,8 +807,8 @@ export default function App() {
     <main className={`app theme-${settings.theme_preset} ${settings.hud_enabled ? "hud-on" : ""} ${pulse ? "egg-pulse" : ""}`}
       style={themeVariables(settings.theme_preset, settings.theme_overrides) as React.CSSProperties}>
       <SetupWizard open={setupOpen} onClose={() => setSetupOpen(false)} onSaved={() => { void loadKeys(); setStatus("Arcana ready"); }} />
-      <HudCanvas enabled={settings.hud_enabled} userLevel={micLevel} speaking={speakingRef}
-        listening={listening} thinking={busy} statusNote={voiceError || micError || status}
+      <HudCanvas enabled={settings.hud_enabled} quiet={activeTab !== "Chat"} userLevel={micLevel} speaking={speakingRef}
+        listening={listening} thinking={busy}
         palette={(() => { const c = effectiveColors(settings.theme_preset, settings.theme_overrides); return { hud: c.hud, hudBg: c.hudBg, bg: c.bg }; })()} />
       <aside className={`rail ${sidebarOpen ? "open" : ""}`} aria-label="Navigation">
         <div className="rail-brand">
