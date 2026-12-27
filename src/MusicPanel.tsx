@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
+import { invoke } from "@tauri-apps/api/core";
 import { Clock3, Download, ExternalLink, Heart, Link2, ListMusic, ListPlus, Music, Pause, Play, Plus, Radio, Search, SkipForward, Sparkles, ThumbsDown, ThumbsUp, Trash2, Unlink, Upload, X } from "lucide-react";
 import { API, errorText, readJson } from "./service";
 import { Equalizer, EQ_FREQUENCIES, EQ_MAX_DB, EQ_MIN_DB, EQ_PRESETS } from "./audio/equalizer";
@@ -140,6 +141,12 @@ export default function MusicPanel() {
       setLastFmAuthUrl(data.url);
       setStatus("Open Last.fm, approve Arcana, then return here and finish connecting.");
     } catch (error) { setStatus(errorText(error)); }
+  }
+
+  async function openLastFmAuth() {
+    if (!lastFmAuthUrl) return;
+    try { await invoke("open_lastfm_auth", { url: lastFmAuthUrl }); }
+    catch { window.open(lastFmAuthUrl, "_blank", "noopener,noreferrer"); }
   }
 
   async function finishLastFmAuth() {
@@ -629,7 +636,7 @@ export default function MusicPanel() {
         {lastFm.connected && <p className="muted small">Arcana updates Now Playing and scrobbles eligible Audius tracks after the listening threshold. YouTube embeds are not automatically scrobbled.</p>}
         {!lastFm.connected && lastFm.configured && !lastFmToken && <button className="secondary-button" onClick={() => void beginLastFmAuth()}><Link2 size={14}/> Connect Last.fm</button>}
         {lastFmAuthUrl && <div className="playlist-create">
-          <a className="secondary-button" href={lastFmAuthUrl} target="_blank" rel="noopener noreferrer"><ExternalLink size={14}/> Authorise Arcana on Last.fm</a>
+          <button className="secondary-button" onClick={() => void openLastFmAuth()}><ExternalLink size={14}/> Authorise Arcana on Last.fm</button>
           <button className="primary-button" onClick={() => void finishLastFmAuth()}>I've authorised — finish</button>
         </div>}
         {lastFm.connected && <button className="text-button" onClick={() => void disconnectLastFm()}><Unlink size={13}/> Disconnect</button>}
