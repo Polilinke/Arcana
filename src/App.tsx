@@ -249,7 +249,7 @@ export default function App() {
   async function runTurn(body: Record<string, unknown>) {
     const spokenOrTyped = String(body.text || "").trim();
     const createTaskMatch = spokenOrTyped.match(/^(?:create|add|plan)\\s+(?:a\\s+)?task(?:\\s+to)?\\s+(.+)$/i);
-    const latestTaskCommand = /^(?:run|start|resume|continue|cancel|stop)\\s+(?:my\\s+)?(?:latest|last|most recent)\\s+task$/i.test(spokenOrTyped);
+    const latestTaskCommand = /^(?:run|start|resume|continue|cancel|stop|pause|undo)\\s+(?:my\\s+)?(?:latest|last|most recent)\\s+task$/i.test(spokenOrTyped);
     const listTasksCommand = /^(?:(?:show|list)\\s+(?:my\\s+)?tasks|what\\s+(?:are|is)\\s+(?:my\\s+)?tasks|any\\s+pending\\s+tasks)$/i.test(spokenOrTyped);
     if (createTaskMatch?.[1]?.trim()) {
       try {
@@ -274,10 +274,14 @@ export default function App() {
           setMessages(current => [...current, { role: "arcana", text: tasks.length ? `Here are your recent plans:\\n${summary}\\nI've opened the Tasks workspace.` : "You don't have any saved plans yet. Say “create task to…” and I'll make one." }]);
           return;
         }
-        const action = spokenOrTyped.match(/^(run|start|resume|continue|cancel|stop)/i)?.[1]?.toLowerCase();
-        const target = action === "cancel" || action === "stop"
-          ? tasks.find((task: any) => !["completed", "cancelled"].includes(task.status))
-          : tasks.find((task: any) => ["planned", "failed", "paused", "interrupted"].includes(task.status));
+        const action = spokenOrTyped.match(/^(run|start|resume|continue|cancel|stop|pause|undo)/i)?.[1]?.toLowerCase();
+        const target = action === "undo"
+          ? tasks.find((task: any) => task.status === "completed")
+          : action === "pause"
+            ? tasks.find((task: any) => task.status === "running")
+            : action === "cancel" || action === "stop"
+              ? tasks.find((task: any) => !["completed", "cancelled"].includes(task.status))
+              : tasks.find((task: any) => ["planned", "failed", "paused", "interrupted"].includes(task.status));
         if (!target) {
           setMessages(current => [...current, { role: "arcana", text: "I couldn't find a recent task in a state that supports that action. Open Tasks to review your plans." }]);
           setActiveTab("Tasks");
@@ -287,6 +291,12 @@ export default function App() {
         if (action === "cancel" || action === "stop") {
           await readJson(await fetch(`${API}/intelligence/tasks/${target.id}/cancel`, { method: "POST" }));
           setMessages(current => [...current, { role: "arcana", text: `I've cancelled “${target.task}”.` }]);
+        } else if (action === "pause") {
+          await readJson(await fetch(`${API}/intelligence/tasks/${target.id}/pause`, { method: "POST" }));
+          setMessages(current => [...current, { role: "arcana", text: `I've requested a pause for “${target.task}”. It will stop after its current step.` }]);
+        } else if (action === "undo") {
+          const result = await readJson(await fetch(`${API}/intelligence/tasks/${target.id}/undo`, { method: "POST" }));
+          setMessages(current => [...current, { role: "arcana", text: result.message }]);
         } else {
           setMessages(current => [...current, { role: "arcana", text: `Starting “${target.task}”. I'll show its progress in Tasks.` }]);
           void fetch(`${API}/intelligence/tasks/${target.id}/execute`, { method: "POST" })
