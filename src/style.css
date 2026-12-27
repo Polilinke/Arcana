@@ -734,7 +734,6 @@ select:focus,input:focus,textarea:focus{outline:none;border-color:var(--accent-b
 
 
 /* ARCANA 2027 — cinematic command interface */
-@import url('https://fonts.googleapis.com/css2?family=DM+Mono:wght@400;500&family=Manrope:wght@400;500;600;700;800&display=swap');
 :root{font-family:Manrope,"Segoe UI",sans-serif}
 body{min-width:0;min-height:0}
 .app{--font-ui:Manrope,"Segoe UI",sans-serif;position:relative;background:#030a13;color:#e9f5ff}
