@@ -196,6 +196,18 @@ class TaskManager:
         self._event(task_id, "retry_approved", f"User reviewed and approved retry of step {position + 1}")
         return self.get(task_id)
 
+    def pause(self, task_id: str) -> bool:
+        with self.lock:
+            row = self.store.connection.execute("SELECT status FROM task_runs WHERE id=?", (task_id,)).fetchone()
+            if row is None or row["status"] != "running":
+                return False
+            self.store.connection.execute(
+                "UPDATE task_runs SET status='paused',updated_at=CURRENT_TIMESTAMP WHERE id=?", (task_id,)
+            )
+            self.store.connection.commit()
+        self._event(task_id, "paused", "Pause requested; current step will finish before execution stops")
+        return True
+
     def step_state(self, task_id: str, position: int, status: str, result: Any = None, error: str | None = None) -> None:
         encoded_result = json.dumps(result, ensure_ascii=False) if result is not None else None
         if encoded_result is not None and len(encoded_result) > 120_000:
@@ -405,7 +417,7 @@ def execute_task(
     for step in task["steps"]:
 
         current = manager.get(task_id)
-        if current is None or current["status"] == "cancelled":
+        if current is None or current["status"] in {"cancelled", "paused"}:
             return manager.get(task_id) or task
         if step["status"] in {"completed", "needs_input"}:
             previous = step.get("result")
