@@ -234,3 +234,43 @@ Still intentionally incomplete or environment-dependent:
 
 
 - [x] Persist explicit positive/negative track feedback locally and incorporate it into recommendation ranking.
+
+
+## December 2026 — Priority development sequence
+
+### Priority 1: Standalone animated companion
+- [x] Replace the reactor-only companion workspace with a distinct full-body animated character.
+- [x] Give the character separate head, face, body, limbs, lighting and environmental motion.
+- [x] React to live listening, thinking and speech states with different expressions and gestures.
+- [x] React visually to microphone amplitude while listening.
+- [x] Respect system and in-app reduced-motion preferences.
+- [ ] Add companion appearance, scale and docked/floating customisation.
+- [ ] Add richer interaction gestures, user-triggered reactions and companion settings.
+- [ ] Validate the companion visually and on low-memory Windows hardware.
+
+### Priority 2: Autonomous intelligence completion
+- [ ] Multi-step task planning with cross-workspace tool selection.
+- [ ] Durable execution across restarts, resumable workflows and per-step recovery.
+- [ ] Action history, cancellation, rollback and undo where supported.
+- [ ] Voice-driven confirmations and task follow-ups.
+- [ ] Safe file creation with previews and overwrite protection.
+- [ ] Integrate music, calendar, notes and reminders into task workflows.
+
+### Priority 3: Secure extensibility
+- [ ] Executable third-party plugin runtime with a strict sandbox.
+- [ ] Capability permissions, lifecycle management and audit logs.
+- [ ] Generic OAuth flow and secure credential storage for plugins.
+- [ ] Plugin discovery, installation, updates and removal experience.
+
+### Priority 4: Windows integration
+- [ ] Reliable background scheduling bundled with the desktop installation.
+- [ ] Expand notification support within Windows platform restrictions.
+- [ ] Improve hardware API fallback and device compatibility.
+- [ ] Validate Windows integration and installer behaviour on physical devices.
+
+### Priority 5: Knowledge, research and media
+- [ ] Rich DOCX, XLSX and PPTX extraction with layout and table preservation.
+- [ ] Stronger JavaScript-rendered page extraction and multi-source research.
+- [ ] Cross-document comparison and contradiction detection improvements.
+- [ ] Music recommendation evaluation and low-memory performance tuning.
+- [ ] Embed live widgets into the main dashboard with complete resize/layout controls.
