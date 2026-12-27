@@ -98,7 +98,7 @@ class LastFmClient:
         if signed:
             payload["api_sig"] = self._signature(payload)
         try:
-            response = httpx.post(API_URL, data=payload, timeout=15.0, follow_redirects=True)
+            response = httpx.post(API_URL, data=payload, headers={"User-Agent": "Arcana/0.1 (Windows desktop music client)"}, timeout=15.0, follow_redirects=True)
             response.raise_for_status()
             data = response.json()
         except (httpx.HTTPError, ValueError) as exc:
