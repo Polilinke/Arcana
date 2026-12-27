@@ -248,13 +248,13 @@ export default function MusicPanel() {
   }
 
   async function recommendFromHistory() {
-    const counts = new Map<string, number>();
-    history.forEach(track => { if (track.artist) counts.set(track.artist, (counts.get(track.artist) || 0) + 1); });
-    const artist = [...counts.entries()].sort((a,b)=>b[1]-a[1])[0]?.[0];
-    if (!artist) { setStatus("Play a few tracks first so Arcana can build recommendations."); return; }
-    setQuery(artist); setTab("discover"); setLoading(true);
-    try { const data = await readJson(await fetch(`${API}/music/search?source=${source}&q=${encodeURIComponent(artist)}`)); setTracks(data.items || []); setHeading(`Because you listen to ${artist}`); }
-    catch (error) { setStatus(errorText(error)); }
+    setTab("discover"); setLoading(true); setStatus("");
+    try {
+      const data = await readJson(await fetch(`${API}/music/recommendations?limit=30`));
+      setTracks(data.items || []);
+      setHeading("Picked for you");
+      setStatus(data.message || `Personalised using ${data.signals || 0} listening and saved-track signals · ${data.model || "hybrid model"}.`);
+    } catch (error) { setStatus(errorText(error)); }
     finally { setLoading(false); }
   }
 
