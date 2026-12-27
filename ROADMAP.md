@@ -249,12 +249,21 @@ Still intentionally incomplete or environment-dependent:
 - [ ] Validate the companion visually and on low-memory Windows hardware.
 
 ### Priority 2: Autonomous intelligence completion
-- [ ] Multi-step task planning with cross-workspace tool selection.
-- [ ] Durable execution across restarts, resumable workflows and per-step recovery.
-- [ ] Action history, cancellation, rollback and undo where supported.
-- [ ] Voice-driven confirmations and task follow-ups.
-- [ ] Safe file creation with previews and overwrite protection.
-- [ ] Integrate music, calendar, notes and reminders into task workflows.
+- [x] Multi-step plans validated against a strict registered-tool and argument schema.
+- [x] Memory-aware planning with deterministic local fallback and configured-provider planning.
+- [x] Persist plans, ordered steps, results, errors and task activity history in SQLite.
+- [x] Run tasks off the UI thread; keep progress visible while navigating between workspaces.
+- [x] Pause between steps, cancel pending work and resume paused plans.
+- [x] Detect interrupted runs after service restart; require explicit review before retrying an in-flight step.
+- [x] Voice/chat commands to create, list, run, resume, pause, cancel and undo the latest task.
+- [x] Safe undo for unchanged local to-dos, notes and reminders created by a completed task.
+- [ ] Independent background worker that continues when the desktop app/service is closed.
+- [ ] General undo/rollback for Windows actions, edited documents and every registered tool.
+- [ ] Safe file creation with previews, explicit destination selection and overwrite protection.
+- [ ] Integrate music tools into multi-step workflows.
+- [ ] Physical Windows testing for long-running jobs, restart recovery and low-memory machines.
+
+**Recovery boundary:** Arcana never blindly replays a step that was in progress when the service stopped. It marks that step for review; the user must explicitly approve a retry. Active work currently continues while the Arcana service remains running, not as a detached Windows service.
 
 ### Priority 3: Secure extensibility
 - [ ] Executable third-party plugin runtime with a strict sandbox.
