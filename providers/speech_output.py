@@ -29,7 +29,7 @@ VOICE_CACHE_SECONDS = 60.0
 MAX_UTTERANCE_CHARS = 4000
 SCRIPT_NAME = "speak_text.ps1"
 
-SPEAK_SCRIPT = r"""param([string]$TextPath, [string]$VoiceName, [int]$Rate, [int]$Volume)
+SPEAK_SCRIPT = r"""param([string]$TextPath, [string]$VoiceName, [int]$Rate, [int]$Volume, [string]$StatePath)
 $ErrorActionPreference = 'Stop'
 Add-Type -AssemblyName System.Speech
 $text = [System.IO.File]::ReadAllText($TextPath, [System.Text.Encoding]::UTF8)
@@ -40,6 +40,8 @@ try {
     if ($VoiceName -ne '') {
         try { $speaker.SelectVoice($VoiceName) } catch { exit 3 }
     }
+    $speaker.add_SpeakStarted({ [System.IO.File]::WriteAllText($StatePath, 'speaking') })
+    $speaker.add_SpeakCompleted({ [System.IO.File]::WriteAllText($StatePath, 'completed') })
     $speaker.Speak($text)
 } finally {
     $speaker.Dispose()
@@ -215,7 +217,7 @@ class SpeechOutput:
                 item = self._pending.popleft()
                 self._busy = True
                 self._cancel.clear()
-            self._state.set_speaking(True)
+            self._state.set_speech_phase("starting")
             try:
                 item.error = self._play(item)
             except FileNotFoundError:
@@ -233,16 +235,39 @@ class SpeechOutput:
         self._workdir.mkdir(parents=True, exist_ok=True)
         text_file = self._workdir / f"utterance-{uuid.uuid4().hex}.txt"
         text_file.write_text(item.text, encoding="utf-8")
+        state_file = self._workdir / f"speech-state-{uuid.uuid4().hex}.txt"
+        monitor_stop = threading.Event()
+
+        def monitor_synthesis() -> None:
+            last_phase = ""
+            while not monitor_stop.wait(0.025):
+                try:
+                    phase = state_file.read_text(encoding="utf-8").strip()
+                except OSError:
+                    phase = ""
+                if phase == "speaking" and last_phase != "speaking":
+                    self._state.set_speaking(True)
+                    last_phase = phase
+                elif phase == "completed" and last_phase != "completed":
+                    self._state.set_speaking(False)
+                    last_phase = phase
+
+        monitor = threading.Thread(target=monitor_synthesis, name="arcana-speech-state", daemon=True)
+        monitor.start()
         try:
             command = [
                 self._powershell, "-NoLogo", "-NoProfile", "-NonInteractive",
                 "-ExecutionPolicy", "Bypass", "-File", str(script),
                 "-TextPath", str(text_file), "-VoiceName", item.voice,
                 "-Rate", str(item.rate), "-Volume", str(item.volume),
+                "-StatePath", str(state_file),
             ]
             timeout = 30 + len(item.text) / 8
             code, stderr = self._runner(command, timeout, self._cancel)
         finally:
+            monitor_stop.set()
+            monitor.join(timeout=0.2)
+            state_file.unlink(missing_ok=True)
             text_file.unlink(missing_ok=True)
         if self._cancel.is_set():
             return ""  # replaced by a newer reply: not an error
