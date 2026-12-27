@@ -83,7 +83,7 @@ export default function ProductivityPanel(){
  },[tab]);
  useEffect(()=>{if(tab!=="Reminders")return;let stopped=false;const check=async()=>{try{const data=await request("/productivity/reminders");if(stopped||typeof Notification==="undefined"||Notification.permission!=="granted")return;for(const item of data.due||[]){if(!notified.current.has(item.id)){notified.current.add(item.id);new Notification("Arcana reminder",{body:item.title});void request("/productivity/reminders/"+item.id+"/notified",send("POST")).catch(()=>undefined);}}}catch{/* service may be starting */}};void check();const timer=window.setInterval(()=>void check(),30000);return()=>{stopped=true;window.clearInterval(timer);};},[tab]);
  const visibleWidgets=useMemo(()=>widgets.filter(w=>w.visible),[widgets]);
- async function act(fn:()=>Promise<any>,success:string){setBusy(true);setMessage("");try{await fn();setMessage(success);await refresh();}catch(e){setMessage(errorText(e));}finally{setBusy(false);}}
+ async function act(fn:()=>Promise<any>,success:string){setBusy(true);setMessage("");try{const result=await fn();setMessage(result?.skipped?`Routine skipped: ${(result.reasons||[]).join(" ")}`:success);await refresh();}catch(e){setMessage(errorText(e));}finally{setBusy(false);}}
  async function importLocalFile(file:File|undefined,endpoint:string,kind:string){
   if(!file)return;
   setBusy(true);setMessage("");
@@ -112,7 +112,22 @@ export default function ProductivityPanel(){
     setTitle("");setDetails("");setRoutineWeekdays([]);setRoutineStart("");setRoutineEnd("");setRoutineMinTasks(0);setRoutineNeedsReminder(false);
   },"Routine saved.");
 }
- async function runRoutine(id:string){await act(async()=>{const result=await request("/productivity/routines/"+id+"/run",send("POST"));for(const action of result.results||[]){if(action.action==="open_workspace")window.dispatchEvent(new CustomEvent("arcana:workspace",{detail:action.arguments.workspace}));if(action.action==="show_notification")setMessage(action.arguments.message||"Routine complete.");if(action.action==="start_study_timer"){const minutes=Math.max(1,Number(action.arguments.minutes||25));if(studySessionId)await finishStudySession(false);const session=await request("/productivity/study-sessions",send("POST",{subject:studySubject,planned_minutes:minutes}));setStudyPlannedSeconds(minutes*60);setStudySeconds(minutes*60);setStudySessionId(session.id);}} },"Routine executed.");}
+ async function runRoutine(id:string){
+  await act(async()=>{
+    const result=await request("/productivity/routines/"+id+"/run",send("POST"));
+    for(const action of result.results||[]){
+      if(action.action==="open_workspace")window.dispatchEvent(new CustomEvent("arcana:workspace",{detail:action.arguments.workspace}));
+      if(action.action==="show_notification")setMessage(action.arguments.message||"Routine complete.");
+      if(action.action==="start_study_timer"){
+        const minutes=Math.max(1,Number(action.arguments.minutes||25));
+        if(studySessionId)await finishStudySession(false);
+        const session=await request("/productivity/study-sessions",send("POST",{subject:studySubject,planned_minutes:minutes}));
+        setStudyPlannedSeconds(minutes*60);setStudySeconds(minutes*60);setStudySessionId(session.id);
+      }
+    }
+    return result;
+  },"Routine executed.");
+}
  async function saveWidgets(next:any[]){setWidgets(next);try{await request("/productivity/widgets",send("PUT",next.map(w=>({id:w.id,visible:!!w.visible,position:w.position,title:w.title}))));setMessage("Dashboard layout saved.");}catch(e){setMessage(errorText(e));}}
  async function calculate(){try{setCalcResult(await request("/productivity/calculate?expression="+encodeURIComponent(calc)));}catch(e){setCalcResult({error:errorText(e)});}}
  async function translate(){setBusy(true);try{const data=await request("/productivity/translate",send("POST",{text:translateText,target_language:language}));setTranslation(data.translation);setMessage("Translation complete. Text was sent to your configured AI provider.");}catch(e){setMessage(errorText(e));}finally{setBusy(false);}}
