@@ -93,6 +93,14 @@ class MusicLibrary:
                     download_url TEXT NOT NULL DEFAULT '',
                     position INTEGER NOT NULL
                 );
+                CREATE TABLE IF NOT EXISTS track_feedback (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    source TEXT NOT NULL, track_id TEXT NOT NULL,
+                    title TEXT NOT NULL, artist TEXT NOT NULL,
+                    vote INTEGER NOT NULL CHECK(vote IN (-1, 1)),
+                    updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                    UNIQUE(source, track_id)
+                );
                 """
             )
             # Additive migrations keep existing user libraries intact.
@@ -104,7 +112,7 @@ class MusicLibrary:
                     self._connection.execute(f"ALTER TABLE {table} ADD COLUMN download_url TEXT NOT NULL DEFAULT ''")
             self._connection.commit()
 
-    def close(self) -> None
+    def close(self) -> None:
         self._connection.close()
 
     @staticmethod
@@ -169,6 +177,28 @@ class MusicLibrary:
         return [{"id": row["track_id"], "source": row["source"], "title": row["title"],
                  "artist": row["artist"], "thumbnail": row["thumbnail"],
                  "played_at": row["played_at"]} for row in rows]
+
+    def set_feedback(self, track: dict[str, Any], vote: int) -> None:
+        if vote not in (-1, 1):
+            raise LibraryError("Feedback must be a thumbs-up or thumbs-down.")
+        t = clean_track(track)
+        with self._lock:
+            self._connection.execute(
+                """INSERT INTO track_feedback(source, track_id, title, artist, vote, updated_at)
+                   VALUES (?, ?, ?, ?, ?, CURRENT_TIMESTAMP)
+                   ON CONFLICT(source, track_id) DO UPDATE SET
+                   title=excluded.title, artist=excluded.artist, vote=excluded.vote,
+                   updated_at=CURRENT_TIMESTAMP""",
+                (t["source"], t["track_id"], t["title"], t["artist"], vote),
+            )
+            self._connection.commit()
+
+    def feedback(self) -> list[dict[str, Any]]:
+        with self._lock:
+            rows = self._connection.execute(
+                "SELECT source, track_id AS id, title, artist, vote, updated_at FROM track_feedback ORDER BY updated_at DESC"
+            ).fetchall()
+        return [dict(row) for row in rows]
 
     def playlists(self) -> list[dict[str, Any]]:
         with self._lock:
