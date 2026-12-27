@@ -12,6 +12,7 @@ import TasksPanel from "./TasksPanel";
 import ProductivityPanel from "./ProductivityPanel";
 import AdvancedPanel from "./AdvancedPanel";
 import CompanionPanel from "./CompanionPanel";
+import LiveWidgetsPanel from "./LiveWidgetsPanel";
 import { KONAMI, matchEgg } from "./eggs";
 import HudCanvas from "./hud/HudCanvas";
 import { PRESETS, PRESET_NAMES, TOKENS, effectiveColors, themeVariables, type ThemePreset, type TokenKey } from "./theme";
@@ -48,6 +49,7 @@ const TABS = [
   { id: "Productivity", icon: CalendarDays, label: "Productivity" },
   { id: "Advanced", icon: Sparkles, label: "Advanced" },
   { id: "Companion", icon: Bot, label: "Companion" },
+  { id: "Widgets", icon: Activity, label: "Widgets" },
   { id: "Music", icon: Music, label: "Music" },
   { id: "Voice", icon: AudioLines, label: "Voice" },
   { id: "Settings", icon: Settings2, label: "Settings" },
@@ -1029,6 +1031,7 @@ export default function App() {
         {activeTab === "Productivity" && <ProductivityPanel />}
         {activeTab === "Advanced" && <AdvancedPanel />}
         {activeTab === "Companion" && <CompanionPanel listening={listening || voiceSessionActive} thinking={busy} />}
+        {activeTab === "Widgets" && <LiveWidgetsPanel />}
         {activeTab === "Tasks" && <TasksPanel />}
         {activeTab === "Music" && <MusicPanel />}
         {activeTab === "Voice" && <section className="content-page">
