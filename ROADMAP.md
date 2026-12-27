@@ -214,3 +214,20 @@ Still intentionally incomplete or environment-dependent:
 - [ ] A separate animated character/companion avatar beyond the existing animated HUD.
 - [ ] Richer document formats (DOCX, XLSX and PPTX) and OCR/layout preservation.
 - [ ] Full rendered-page extraction for JavaScript-heavy websites and broad multi-source web crawling.
+
+
+## Phase 7 — Personalisation, companion and dynamic widgets
+
+- [x] CPU-first hybrid music recommender using listening history, saved tracks, recency, content affinity, novelty filtering and artist diversification.
+- [x] Explainable recommendation reasons and cross-provider candidate discovery with graceful provider fallback.
+- [x] Optional cached SentenceTransformers semantic reranking; local-only loading with no automatic model download.
+- [x] Separate animated companion workspace with listening/thinking/speaking states and reduced-motion support.
+- [x] Live data API sources for current weather, air quality, five-day forecast and exchange rates.
+- [x] Configurable live widget studio with persistent definitions, independent refresh intervals, size options, coordinates, currency and time-zone settings.
+- [ ] Add explicit positive/negative track feedback and learn preference weights from user corrections.
+- [ ] Add offline evaluation metrics and a small opt-in recommendation quality report.
+- [ ] Validate semantic model memory use and inference latency on low-memory Intel CPU hardware.
+- [ ] Add companion customisation (appearance, scale, docked/floating mode) and richer interaction animations.
+- [ ] Embed selected live widgets into the main Productivity dashboard and add full drag/drop resize layout.
+- [ ] Add more safe, documented data providers with caching, rate limits, stale-data indicators and per-widget permissions.
+- [ ] Run frontend build, Python unit tests and Windows installer workflow; test live provider behaviour on a physical Windows machine.
