@@ -70,17 +70,17 @@ function highlightMatches(text: string, query: string) {
 
 function inferCompanionMood(text: string): { emotion: string; gesture?: string } {
   const value = text.toLowerCase();
-  if (/\\b(hello|hi there|good morning|good afternoon|welcome back)\\b/.test(value)) return { emotion: "happy", gesture: "wave" };
-  if (/\\b(thank you|thanks|grateful|appreciate)\\b/.test(value)) return { emotion: "grateful", gesture: "thank-you" };
-  if (/\\b(congratulations|well done|excellent work|you nailed|that's correct|great job)\\b/.test(value)) return { emotion: "proud", gesture: "cheer" };
-  if (/\\b(exciting|amazing|fantastic|wonderful|brilliant|awesome)\\b/.test(value)) return { emotion: "excited", gesture: "bounce" };
-  if (/\\b(sorry|apolog|that sounds difficult|that's frustrating|i understand)\\b/.test(value)) return { emotion: "empathetic" };
-  if (/\\b(careful|caution|risk|warning|important to note|be aware)\\b/.test(value)) return { emotion: "concerned" };
-  if (/\\b(i'm not sure|uncertain|hard to tell|it depends|perhaps|possibly)\\b/.test(value)) return { emotion: "skeptical", gesture: "shrug" };
-  if (/\\b(interesting|curious|wonder why|let's explore|investigate)\\b/.test(value)) return { emotion: "curious" };
-  if (/\\b(incorrect|not quite|that's not right|mistake|correction)\\b/.test(value)) return { emotion: "focused", gesture: "nod" };
-  if (/\\b(haha|funny|that's amusing|joke)\\b/.test(value)) return { emotion: "amused" };
-  if (/\\b(you can do it|keep going|you've got this|don't give up)\\b/.test(value)) return { emotion: "playful", gesture: "bounce" };
+  if (/\b(hello|hi there|good morning|good afternoon|welcome back)\b/.test(value)) return { emotion: "happy", gesture: "wave" };
+  if (/\b(thank you|thanks|grateful|appreciate)\b/.test(value)) return { emotion: "grateful", gesture: "thank-you" };
+  if (/\b(congratulations|well done|excellent work|you nailed|that's correct|great job)\b/.test(value)) return { emotion: "proud", gesture: "cheer" };
+  if (/\b(exciting|amazing|fantastic|wonderful|brilliant|awesome)\b/.test(value)) return { emotion: "excited", gesture: "bounce" };
+  if (/\b(sorry|apolog|that sounds difficult|that's frustrating|i understand)\b/.test(value)) return { emotion: "empathetic" };
+  if (/\b(careful|caution|risk|warning|important to note|be aware)\b/.test(value)) return { emotion: "concerned" };
+  if (/\b(i'm not sure|uncertain|hard to tell|it depends|perhaps|possibly)\b/.test(value)) return { emotion: "skeptical", gesture: "shrug" };
+  if (/\b(interesting|curious|wonder why|let's explore|investigate)\b/.test(value)) return { emotion: "curious" };
+  if (/\b(incorrect|not quite|that's not right|mistake|correction)\b/.test(value)) return { emotion: "focused", gesture: "nod" };
+  if (/\b(haha|funny|that's amusing|joke)\b/.test(value)) return { emotion: "amused" };
+  if (/\b(you can do it|keep going|you've got this|don't give up)\b/.test(value)) return { emotion: "playful", gesture: "bounce" };
   if (text.includes("?")) return { emotion: "curious" };
   return { emotion: "calm" };
 }
