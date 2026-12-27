@@ -24,16 +24,9 @@ python -m pip install -r requirements-tauri.txt
 npm install
 ```
 
-Create your private `.env` file by copying `.env.example`. Add at least one chat provider key:
+On first launch, Arcana opens an in-app setup screen. Enter at least one Gemini or Groq API key; YouTube and Last.fm credentials are optional. Credentials entered in the app are encrypted with Windows DPAPI for the current Windows user and stored in Arcana's per-user application-data folder. They are never written to `.env`, displayed in full, or committed to Git. You can update them later in **Settings → Manage API keys**.
 
-```text
-GEMINI_API_KEY=your_gemini_key
-GROQ_API_KEY=your_groq_key
-```
-
-Gemini is tried first when both are configured. Groq is used if Gemini fails before streaming any answer text. If only Groq is configured, Arcana uses Groq directly. Model names can be overridden with `GEMINI_MODEL` and `GROQ_MODEL`.
-
-Never commit `.env` or share its contents. If a key was ever committed to a repository, revoke/rotate it in the provider dashboard.
+Gemini is tried first when both AI providers are configured. Groq can be selected as the primary provider or enabled as a fallback. Model names can still be overridden with `GEMINI_MODEL` and `GROQ_MODEL` in a developer environment.
 
 Launch Arcana:
 
@@ -55,9 +48,9 @@ The sidecar build creates `src-tauri/binaries/arcana-service-x86_64-pc-windows-m
 
 ## API key and local data
 
-During development, Arcana reads `GEMINI_API_KEY` from the repository's `.env` file or the process environment. In an installed build, place a `.env` file containing that key in Arcana's per-user application-data directory; the service reads it on startup. Restart Arcana after changing the key.
+The desktop app stores API credentials in an encrypted `credentials.bin` file inside Arcana's per-user application-data directory. Windows DPAPI ties decryption to the current Windows user account. Credentials are loaded into the service process at startup and are never written to an environment file. Developer environment variables and an optional local `.env` remain supported for development only; the first-run setup screen is the normal user workflow.
 
-Tauri stores the local database and settings in its application-data directory rather than the installation folder. Conversation history is kept in `jarvis.db`; preferences are stored in `arcana_settings.json`.
+Tauri stores the local database, encrypted credentials and settings in its application-data directory rather than the installation folder. Conversation history is kept in `jarvis.db`; preferences are stored in `arcana_settings.json`.
 
 ## Current Tauri service endpoints
 
@@ -378,6 +371,6 @@ The Music workspace includes local thumbs-up and thumbs-down feedback. Feedback 
 
 ### Last.fm integration
 
-Arcana supports optional Last.fm desktop authorisation using the official browser token flow. Configure `LASTFM_API_KEY` and `LASTFM_SHARED_SECRET` in the private `.env` file and restart the app, then connect from the Music workspace. Arcana never asks for or stores the user's Last.fm password. The resulting session key is encrypted with Windows DPAPI in the user's app-data directory and can be revoked by disconnecting.
+Arcana supports optional Last.fm desktop authorisation using the official browser token flow. Enter the Last.fm API key and shared secret in **Settings → Manage API keys**, then connect from the Music workspace. Arcana never asks for or stores the user's Last.fm password. The resulting session key is encrypted with Windows DPAPI in the user's app-data directory and can be revoked by disconnecting.
 
 The integration updates Now Playing when Audius playback starts and submits an eligible scrobble after at least half the track or four minutes, whichever comes first (tracks shorter than 30 seconds are not scrobbled). It does not extract YouTube audio; YouTube embedded playback is not automatically scrobbled. The integration deliberately uses only Last.fm's currently available free-key write methods; it does not import listening history or use restricted read APIs. Last.fm's December 2026 API policy change means creating a new API key and using history-reading methods requires Pro access; existing keys retain scrobbling and Now Playing access.
