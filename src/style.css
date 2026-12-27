@@ -861,3 +861,144 @@ input,textarea,select{background-color:rgba(3,15,26,.86)!important;color:#e8f6ff
 .rail-nav::-webkit-scrollbar{display:none}
 .rail-foot{padding-top:10px;border-top:1px solid rgba(91,190,255,.1)}
 @media(max-height:760px){.rail-item{height:40px}.rail-indicator{height:40px}.rail-nav{gap:3px}}
+
+
+/* Unified JARVIS workspace language: shared surfaces, controls and motion across every module. */
+.workspace .content-page,
+.workspace .productivity-page,
+.workspace .brain-page,
+.workspace .companion-page,
+.workspace .live-widgets-page,
+.workspace .appearance-page {
+  --workspace-edge: color-mix(in srgb, var(--hud) 22%, var(--line) 5%);
+  position: relative;
+}
+.workspace .content-page::before,
+.workspace .productivity-page::before,
+.workspace .brain-page::before,
+.workspace .companion-page::before,
+.workspace .live-widgets-page::before,
+.workspace .appearance-page::before {
+  content: "";
+  position: fixed;
+  top: 78px;
+  right: 0;
+  width: min(46vw, 620px);
+  height: 360px;
+  pointer-events: none;
+  z-index: 0;
+  opacity: .22;
+  background: radial-gradient(ellipse at 70% 0%, color-mix(in srgb, var(--hud) 16%, transparent), transparent 68%);
+}
+.workspace .content-page > *,
+.workspace .productivity-page > *,
+.workspace .brain-page > *,
+.workspace .companion-page > *,
+.workspace .live-widgets-page > *,
+.workspace .appearance-page > * { position: relative; z-index: 1; }
+.workspace .content-page :is(.settings-card,.memory-card,.conversation-card,.key-card,.action-card,.integration-control-card,.task-section,.advanced-card,.plugin-card,.live-widget-card,.credential-card,.appearance-card,.equalizer-card,.voice-card,.voice-check,.voice-toggle,.live-transcript,.preset-card),
+.workspace .productivity-page :is(.settings-card,.productivity-card,.productivity-widget,.task-card,.routine-card,.plugin-card,.tool-card) {
+  border: 1px solid var(--workspace-edge);
+  border-radius: 16px;
+  background: linear-gradient(145deg, color-mix(in srgb, var(--surface-2) 90%, transparent), color-mix(in srgb, var(--surface) 88%, transparent));
+  box-shadow: inset 0 1px 0 color-mix(in srgb, var(--hud) 5%, transparent), 0 14px 34px rgba(0,0,0,.13);
+  backdrop-filter: blur(16px);
+  transition: border-color .2s ease, background .2s ease, box-shadow .2s ease, transform .2s ease;
+}
+.workspace .content-page :is(.settings-card,.memory-card,.conversation-card,.key-card,.action-card,.integration-control-card,.task-section,.advanced-card,.plugin-card,.live-widget-card,.credential-card,.appearance-card,.equalizer-card,.voice-card,.voice-check,.voice-toggle,.live-transcript,.preset-card):hover,
+.workspace .productivity-page :is(.settings-card,.productivity-card,.productivity-widget,.task-card,.routine-card,.plugin-card,.tool-card):hover {
+  border-color: color-mix(in srgb, var(--hud) 38%, var(--line) 8%);
+  box-shadow: inset 0 1px 0 color-mix(in srgb, var(--hud) 8%, transparent), 0 16px 38px rgba(0,0,0,.19), 0 0 24px color-mix(in srgb, var(--hud) 5%, transparent);
+}
+.workspace .content-page :is(input:not([type="checkbox"]):not([type="radio"]):not([type="range"]),textarea,select),
+.workspace .productivity-page :is(input:not([type="checkbox"]):not([type="radio"]):not([type="range"]),textarea,select) {
+  border: 1px solid color-mix(in srgb, var(--hud) 20%, var(--line) 5%);
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--surface) 88%, transparent);
+  color: var(--text);
+  outline: none;
+  transition: border-color .18s ease, box-shadow .18s ease, background .18s ease;
+}
+.workspace .content-page :is(input,textarea,select):focus,
+.workspace .productivity-page :is(input,textarea,select):focus {
+  border-color: color-mix(in srgb, var(--hud) 62%, transparent);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--hud) 10%, transparent), 0 0 22px color-mix(in srgb, var(--hud) 8%, transparent);
+}
+.workspace .content-page :is(.primary-button,.secondary-button,.text-button,.delete-button,.tag-pill,.brain-tabs button,.productivity-tabs button,.tab-button,.music-tab) {
+  transition: transform .18s ease, border-color .18s ease, background .18s ease, box-shadow .18s ease;
+}
+.workspace .content-page :is(.primary-button,.secondary-button):hover,
+.workspace .content-page :is(.brain-tabs button,.productivity-tabs button,.tab-button,.music-tab):hover {
+  transform: translateY(-1px);
+  border-color: color-mix(in srgb, var(--hud) 42%, transparent);
+  box-shadow: 0 5px 18px color-mix(in srgb, var(--hud) 8%, transparent);
+}
+.workspace .content-page .page-title h1 {
+  text-shadow: 0 0 28px color-mix(in srgb, var(--hud) 12%, transparent);
+}
+.workspace .content-page .eyebrow {
+  font-family: var(--font-mono);
+  text-shadow: 0 0 14px color-mix(in srgb, var(--accent) 25%, transparent);
+}
+.workspace .content-page :is(.brain-tabs,.productivity-tabs,.music-tabs,.advanced-tabs) {
+  border-bottom: 1px solid color-mix(in srgb, var(--hud) 14%, transparent);
+}
+.workspace .content-page :is(.empty-state,.empty-panel,.empty-results) {
+  border: 1px dashed color-mix(in srgb, var(--hud) 22%, transparent);
+  border-radius: 14px;
+  background: color-mix(in srgb, var(--surface) 52%, transparent);
+}
+.workspace .content-page button:focus-visible,
+.workspace .content-page input:focus-visible,
+.workspace .content-page select:focus-visible,
+.workspace .content-page textarea:focus-visible {
+  outline: 2px solid color-mix(in srgb, var(--hud) 75%, white 10%);
+  outline-offset: 2px;
+}
+
+/* Companion reacts to live microphone amplitude and actual Windows speech events. */
+.companion-command-stage { --mic-level: 0; }
+.companion-command-stage::after {
+  content: "";
+  position: absolute;
+  inset: 18% 20%;
+  border: 1px solid color-mix(in srgb, var(--hud) 28%, transparent);
+  border-radius: 50%;
+  transform: scale(var(--mic-scale, 1));
+  opacity: var(--mic-opacity, .18);
+  box-shadow: 0 0 32px color-mix(in srgb, var(--hud) 22%, transparent), inset 0 0 28px color-mix(in srgb, var(--hud) 7%, transparent);
+  pointer-events: none;
+  transition: opacity .08s linear, transform .08s linear;
+}
+.companion-waveform {
+  position: absolute;
+  bottom: 67px;
+  left: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  height: 34px;
+  transform: translateX(-50%);
+  opacity: .78;
+  pointer-events: none;
+}
+.companion-waveform i {
+  width: 3px;
+  height: 7px;
+  border-radius: 5px;
+  background: var(--hud);
+  box-shadow: 0 0 9px color-mix(in srgb, var(--hud) 58%, transparent);
+  transform-origin: center;
+  animation: companion-wave 720ms ease-in-out infinite alternate;
+  animation-delay: calc(var(--bar-index) * -31ms);
+}
+.companion-speaking .companion-waveform i { animation-duration: 240ms; }
+.companion-thinking .companion-waveform i { animation-duration: 1050ms; opacity: .58; }
+.companion-listening .companion-waveform { opacity: calc(.38 + var(--mic-level) * .62); }
+.companion-speaking .core-face-mouth { animation: mouth-talk .16s ease-in-out infinite alternate; }
+@keyframes companion-wave { from { transform: scaleY(.42); } to { transform: scaleY(1.08); } }
+@media (prefers-reduced-motion: reduce) {
+  .companion-waveform i { animation: none !important; height: 5px; }
+  .companion-command-stage::after { transition: none; }
+}
