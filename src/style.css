@@ -697,3 +697,28 @@ select:focus,input:focus,textarea:focus{outline:none;border-color:var(--accent-b
 .recommendation-reason{display:block;margin-top:3px;color:var(--accent);font-size:9px;line-height:1.35}.recommendation-button{flex:none}
 
 .live-widget-form-actions{display:flex;align-items:center;gap:9px;flex-wrap:wrap}
+
+
+/* First-run credential setup */
+.credential-backdrop {
+  position: fixed; inset: 0; z-index: 1000; display: grid; place-items: center;
+  padding: 24px; background: rgba(2, 7, 15, .78); backdrop-filter: blur(18px);
+}
+.credential-card {
+  width: min(560px, 100%); max-height: min(88vh, 820px); overflow: auto;
+  padding: 26px; border: 1px solid var(--line); border-radius: 22px;
+  background: var(--surface); box-shadow: 0 28px 90px rgba(0,0,0,.48);
+}
+.credential-heading { display: flex; align-items: flex-start; gap: 14px; margin-bottom: 22px; }
+.credential-heading h2 { margin: 0 0 7px; font-size: 21px; }
+.credential-heading p { margin: 0; color: var(--textMuted); font-size: 13px; line-height: 1.55; }
+.credential-icon { display: grid; place-items: center; flex: 0 0 40px; height: 40px; border-radius: 13px; color: var(--accent); background: var(--surface2); }
+.credential-heading .icon-button { margin-left: auto; }
+.credential-field { display: grid; gap: 7px; margin: 15px 0; color: var(--text); font-size: 13px; font-weight: 650; }
+.credential-field span, .credential-field small { color: var(--textMuted); font-size: 11px; font-weight: 400; }
+.credential-field input { width: 100%; box-sizing: border-box; padding: 11px 12px; border: 1px solid var(--line); border-radius: 10px; color: var(--text); background: var(--surface2); outline: none; }
+.credential-field input:focus { border-color: var(--accent); }
+.credential-optional { margin-top: 14px; padding: 12px 14px; border: 1px solid var(--line); border-radius: 12px; color: var(--textMuted); font-size: 12px; }
+.credential-optional summary { cursor: pointer; color: var(--text); font-weight: 650; }
+.credential-message { padding: 10px 12px; border-radius: 10px; background: var(--surface2); color: var(--text); font-size: 12px; }
+.credential-actions { display: flex; justify-content: flex-end; flex-wrap: wrap; gap: 10px; margin-top: 22px; }
