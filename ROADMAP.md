@@ -238,17 +238,7 @@ Still intentionally incomplete or environment-dependent:
 
 ## December 2026 — Priority development sequence
 
-### Priority 1: Standalone animated companion
-- [x] Replace the reactor-only companion workspace with a distinct full-body animated character.
-- [x] Give the character separate head, face, body, limbs, lighting and environmental motion.
-- [x] React to live listening, thinking and speech states with different expressions and gestures.
-- [x] React visually to microphone amplitude while listening.
-- [x] Respect system and in-app reduced-motion preferences.
-- [ ] Add companion appearance, scale and docked/floating customisation.
-- [ ] Add richer interaction gestures, user-triggered reactions and companion settings.
-- [ ] Validate the companion visually and on low-memory Windows hardware.
-
-### Priority 2: Autonomous intelligence completion
+### Priority 1: Autonomous intelligence completion
 - [x] Multi-step plans validated against a strict registered-tool and argument schema.
 - [x] Memory-aware planning with deterministic local fallback and configured-provider planning.
 - [x] Persist plans, ordered steps, results, errors and task activity history in SQLite.
@@ -264,6 +254,18 @@ Still intentionally incomplete or environment-dependent:
 - [ ] Physical Windows testing for long-running jobs, restart recovery and low-memory machines.
 
 **Recovery boundary:** Arcana never blindly replays a step that was in progress when the service stopped. It marks that step for review; the user must explicitly approve a retry. Active work currently continues while the Arcana service remains running, not as a detached Windows service.
+
+### Priority 2: Expressive standalone companion
+- [x] Separate full-body character rendered through the MIT-licensed Kugutu 2D animation runtime.
+- [x] 20 expression states, including curious, confused, concerned, proud, excited, playful, focused, sleepy, empathetic, relieved, amused, determined, skeptical, grateful and calm.
+- [x] Gesture library with greeting, nodding, cheering, shrugging, bouncing and acknowledgement.
+- [x] Automatic response-mood selection plus manual expression and gesture controls.
+- [x] Native Windows System.Speech viseme events drive timed mouth shapes during spoken replies.
+- [x] Customisable hair, eyes, outfit, glasses, accessories, accent glow and character scale.
+- [x] Separate frameless, always-on-top, resizable and draggable desktop companion window.
+- [ ] Remember the floating window's last desktop position between launches.
+- [ ] Validate viseme quality across British and Russian voices and visually test on Windows hardware.
+- [ ] Add more character packs and a richer visual character editor.
 
 ### Priority 3: Secure extensibility
 - [ ] Executable third-party plugin runtime with a strict sandbox.
