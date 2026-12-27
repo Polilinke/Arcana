@@ -10,6 +10,8 @@ DB_PATH = DATA_DIR / "productivity.db"
 
 BUILTIN_PLUGINS = [
     {"id":"calendar.local","name":"Local Calendar","category":"calendar","description":"Private events stored on this device.","enabled":True,"provider":"local"},
+    {"id":"calendar.ics","name":"ICS Calendar Import","category":"calendar","description":"Import user-selected .ics calendar files into the local calendar.","enabled":True,"provider":"local"},
+    {"id":"tasks.markdown","name":"Markdown Task Lists","category":"productivity","description":"Read checklist tasks from Markdown files imported into Arcana's local imports folder.","enabled":True,"provider":"local"},
     {"id":"tasks.local","name":"Tasks & To-dos","category":"productivity","description":"Prioritised tasks, due dates and completion tracking.","enabled":True,"provider":"local"},
     {"id":"notes.local","name":"Notes","category":"productivity","description":"Quick notes with tags and search.","enabled":True,"provider":"local"},
     {"id":"documents.local","name":"Documents","category":"productivity","description":"Create and edit Markdown, text and CSV documents in your Arcana Documents folder.","enabled":True,"provider":"local"},
