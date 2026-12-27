@@ -85,7 +85,7 @@ def validate(name: str, value: str) -> str:
     value = (value or "").strip()
     if not value:
         return ""
-    if len(value) < 10 or len(value) > 400 or any(ch.isspace() or ch == "\\\\" for ch in value):
+    if len(value) < 10 or len(value) > 400 or any(ch.isspace() or ch == "\\" for ch in value):
         raise KeyError_("Enter a valid key without spaces, backslashes or line breaks.")
     return value
 
