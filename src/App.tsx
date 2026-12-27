@@ -13,6 +13,7 @@ import ProductivityPanel from "./ProductivityPanel";
 import AdvancedPanel from "./AdvancedPanel";
 import CompanionPanel from "./CompanionPanel";
 import LiveWidgetsPanel from "./LiveWidgetsPanel";
+import SetupWizard from "./SetupWizard";
 import { KONAMI, matchEgg } from "./eggs";
 import HudCanvas from "./hud/HudCanvas";
 import { PRESETS, PRESET_NAMES, TOKENS, effectiveColors, themeVariables, type ThemePreset, type TokenKey } from "./theme";
@@ -78,6 +79,7 @@ export default function App() {
   const [tagList, setTagList] = useState<{ tag: string; count: number }[]>([]);
   const [liveText, setLiveText] = useState("");
   const [keys, setKeys] = useState<any>(null);
+  const [setupOpen, setSetupOpen] = useState(false);
   const composerRef = useRef<HTMLTextAreaElement | null>(null);
   const [pulse, setPulse] = useState(false);
   const [reportInfo, setReportInfo] = useState<{ count: number; size_bytes: number } | null>(null);
@@ -170,6 +172,11 @@ export default function App() {
           }
           if (voicesResponse.ok) setVoiceInfo(await voicesResponse.json());
           setStatus(health.ready ? "Arcana ready" : health.message);
+          const setupResponse = await fetch(`${API}/setup/status`, { cache: "no-store" });
+          if (setupResponse.ok) {
+            const setup = await setupResponse.json();
+            if (setup.needs_setup) setSetupOpen(true);
+          }
 
           // Open the most recent empty chat if there is one; only create a new chat when none is empty.
           const list = await loadConversations();
@@ -798,6 +805,7 @@ export default function App() {
   return (
     <main className={`app theme-${settings.theme_preset} ${settings.hud_enabled ? "hud-on" : ""} ${pulse ? "egg-pulse" : ""}`}
       style={themeVariables(settings.theme_preset, settings.theme_overrides) as React.CSSProperties}>
+      <SetupWizard open={setupOpen} onClose={() => setSetupOpen(false)} onSaved={() => { void loadKeys(); setStatus("Arcana ready"); }} />
       <HudCanvas enabled={settings.hud_enabled} userLevel={micLevel} speaking={speakingRef}
         listening={listening} thinking={busy} statusNote={voiceError || micError || status}
         palette={(() => { const c = effectiveColors(settings.theme_preset, settings.theme_overrides); return { hud: c.hud, hudBg: c.hudBg, bg: c.bg }; })()} />
@@ -1118,8 +1126,11 @@ export default function App() {
                 </span>
               </div>
             ))}
-            <p className="muted small">Keys are read from the .env file in the Arcana folder. Arcana never shows a full key. To change one, edit .env and restart Arcana.</p>
-            <div className="inline-actions"><button className="secondary-button" onClick={() => void loadKeys()}>Check again</button></div>
+            <p className="muted small">Credentials are encrypted for your Windows account and stored locally. Arcana never writes keys entered here to .env or displays them in full.</p>
+            <div className="inline-actions">
+              <button className="secondary-button" onClick={() => void loadKeys()}>Check again</button>
+              <button className="primary-button" onClick={() => setSetupOpen(true)}><KeyRound size={15}/> Manage API keys</button>
+            </div>
           </div>
 
           <h2 className="group-title">Shortcuts</h2>
