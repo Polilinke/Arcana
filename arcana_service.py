@@ -700,12 +700,23 @@ async def health() -> dict[str, Any]:
 
 
 def _gemini_setup_message() -> str:
-    """Say exactly what is wrong with the key, so the fix is obvious."""
+    """Explain legacy .env diagnostics while directing desktop users to secure setup."""
     found = env_report.get("found", [])
     if not found:
         places = "\n".join(f"  {path}" for path in env_report.get("checked", [])[:3])
-        return "No AI provider is configured. Enter a Gemini or Groq API key in Arcana setup to get started."
-    return "No AI provider is configured. Enter a Gemini or Groq API key in Arcana setup to get started."
+        location_hint = (
+            f"\nChecked these locations:\n{places}" if places else ""
+        )
+        return (
+            "No .env file was found. Create one using the exact filename .env "
+            "(not .env.txt) if you are configuring the developer environment."
+            f"{location_hint}\n"
+            "For the Windows desktop app, enter a Gemini or Groq API key in Arcana setup."
+        )
+    return (
+        "GEMINI_API_KEY is empty or missing in the detected .env file. "
+        "For the Windows desktop app, enter a Gemini or Groq API key in Arcana setup."
+    )
 
 
 @app.get("/conversations")
