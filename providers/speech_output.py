@@ -55,7 +55,7 @@ try {
             durationMs = [int]$e.Duration.TotalMilliseconds
             audioPositionMs = [int]$e.AudioPosition.TotalMilliseconds
         }
-        [System.IO.File]::WriteAllText($ProgressPath, ($event | ConvertTo-Json -Compress))
+        [System.IO.File]::AppendAllText($ProgressPath, (($event | ConvertTo-Json -Compress) + [Environment]::NewLine), [System.Text.Encoding]::UTF8)
     })
     $speaker.add_SpeakCompleted({ [System.IO.File]::WriteAllText($StatePath, 'completed') })
     $speaker.Speak($text)
@@ -257,7 +257,8 @@ class SpeechOutput:
 
         def monitor_synthesis() -> None:
             last_phase = ""
-            last_progress = ""
+            progress_offset = 0
+            pending_progress = ""
             while not monitor_stop.wait(0.02):
                 try:
                     phase = state_file.read_text(encoding="utf-8").strip()
@@ -270,18 +271,24 @@ class SpeechOutput:
                     self._state.set_speaking(False)
                     last_phase = phase
                 try:
-                    progress = progress_file.read_text(encoding="utf-8").strip()
+                    progress_content = progress_file.read_text(encoding="utf-8")
+                    new_progress = progress_content[progress_offset:]
+                    progress_offset = len(progress_content)
                 except OSError:
-                    progress = ""
-                if progress and progress != last_progress:
-                    last_progress = progress
-                    try:
-                        event = json.loads(progress)
-                        viseme_id = int(event.get("viseme", 0))
-                        duration_ms = int(event.get("durationMs", 100))
-                        self._state.set_viseme(SAPI_VISEME_MAP.get(viseme_id, "sil"), duration_ms)
-                    except (TypeError, ValueError, json.JSONDecodeError):
-                        pass
+                    new_progress = ""
+                if new_progress:
+                    pending_progress += new_progress
+                    while "\\n" in pending_progress:
+                        progress_line, pending_progress = pending_progress.split("\\n", 1)
+                        if not progress_line.strip():
+                            continue
+                        try:
+                            event = json.loads(progress_line)
+                            viseme_id = int(event.get("viseme", 0))
+                            duration_ms = int(event.get("durationMs", 100))
+                            self._state.set_viseme(SAPI_VISEME_MAP.get(viseme_id, "sil"), duration_ms)
+                        except (TypeError, ValueError, json.JSONDecodeError):
+                            pass
 
         monitor = threading.Thread(target=monitor_synthesis, name="arcana-speech-state", daemon=True)
         monitor.start()
