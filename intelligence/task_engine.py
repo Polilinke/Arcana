@@ -67,6 +67,29 @@ class TaskManager:
                 CREATE INDEX IF NOT EXISTS idx_task_events_task ON task_events(task_id, id);
             """)
             store.connection.commit()
+            interrupted = store.connection.execute(
+                "SELECT id FROM task_runs WHERE status='running'"
+            ).fetchall()
+            for row in interrupted:
+                running_steps = store.connection.execute(
+                    "SELECT position FROM task_steps WHERE task_id=? AND status='running'", (row["id"],)
+                ).fetchall()
+                for step in running_steps:
+                    store.connection.execute(
+                        "UPDATE task_steps SET status='needs_input',result_json=?,error=?,updated_at=CURRENT_TIMESTAMP WHERE task_id=? AND position=?",
+                        (json.dumps({"interrupted": True, "requires_user": True,
+                                     "message": "Arcana stopped before confirming this step finished. Review it before retrying to avoid repeating an action."}),
+                         "Execution was interrupted by an application restart.", row["id"], step["position"]),
+                    )
+                store.connection.execute(
+                    "UPDATE task_runs SET status='interrupted',error=?,updated_at=CURRENT_TIMESTAMP WHERE id=?",
+                    ("Arcana restarted while this task was running. Review the interrupted step before continuing.", row["id"]),
+                )
+                store.connection.execute(
+                    "INSERT INTO task_events(task_id,event,detail) VALUES(?,?,?)",
+                    (row["id"], "recovered", "Detected an interrupted run; pending action requires review."),
+                )
+            store.connection.commit()
 
     def create(self, task: str, steps: list[dict[str, Any]], context: str = "") -> dict[str, Any]:
         clean = " ".join(str(task).split())
@@ -149,6 +172,29 @@ class TaskManager:
             self.store.connection.commit()
         self._event(task_id, "cancelled", "Task cancelled by user")
         return True
+
+    def retry_interrupted_step(self, task_id: str, position: int) -> dict[str, Any] | None:
+        with self.lock:
+            row = self.store.connection.execute(
+                "SELECT s.status,s.result_json,r.status AS task_status FROM task_steps s JOIN task_runs r ON r.id=s.task_id WHERE s.task_id=? AND s.position=?",
+                (task_id, position),
+            ).fetchone()
+            if row is None or row["status"] != "needs_input" or row["task_status"] != "interrupted":
+                return None
+            result = json.loads(row["result_json"] or "{}")
+            if not result.get("interrupted"):
+                return None
+            self.store.connection.execute(
+                "UPDATE task_steps SET status='pending',result_json=NULL,error=NULL,updated_at=CURRENT_TIMESTAMP WHERE task_id=? AND position=?",
+                (task_id, position),
+            )
+            self.store.connection.execute(
+                "UPDATE task_runs SET status='planned',error=NULL,updated_at=CURRENT_TIMESTAMP WHERE id=?",
+                (task_id,),
+            )
+            self.store.connection.commit()
+        self._event(task_id, "retry_approved", f"User reviewed and approved retry of step {position + 1}")
+        return self.get(task_id)
 
     def step_state(self, task_id: str, position: int, status: str, result: Any = None, error: str | None = None) -> None:
         encoded_result = json.dumps(result, ensure_ascii=False) if result is not None else None
