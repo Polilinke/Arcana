@@ -176,6 +176,15 @@ class CustomWidgetIn(BaseModel):
     content:str=Field(min_length=1,max_length=1000)
 class WidgetIn(BaseModel):
     id:str=Field(min_length=1,max_length=40); visible:bool; position:int=Field(ge=0,le=30); title:str=Field(min_length=1,max_length=80)
+class DynamicWidgetIn(BaseModel):
+    title:str=Field(min_length=1,max_length=80)
+    source:Literal["weather","air_quality","forecast","exchange","world_clock"]
+    lat:float=Field(default=12.9716,ge=-90,le=90)
+    lon:float=Field(default=77.5946,ge=-180,le=180)
+    base:Literal["INR","USD","EUR","GBP","JPY"]="INR"
+    timezone:str=Field(default="Asia/Kolkata",min_length=3,max_length=64)
+    interval_seconds:int=Field(default=300,ge=60,le=3600)
+    size:Literal["small","wide"]="small"
 class ExternalPluginGrant(BaseModel):
     enabled:bool
     permissions:list[str]=Field(default_factory=list,max_length=8)
@@ -187,6 +196,78 @@ def overview():
       "reminders":db.rows("SELECT * FROM reminders WHERE status='pending' ORDER BY due_at LIMIT 8"),
       "notes":db.rows("SELECT id,title,updated_at,tags FROM notes ORDER BY updated_at DESC LIMIT 6"),
       "widgets":db.rows("SELECT * FROM dashboard_widgets ORDER BY position"),"plugins":db.rows("SELECT * FROM plugins ORDER BY category,name")}
+
+@router.get("/widgets/dynamic")
+def list_dynamic_widgets():
+    rows=db.rows("SELECT * FROM dashboard_widgets WHERE kind='dynamic' ORDER BY position")
+    result=[]
+    for row in rows:
+        try: config=json.loads(row.get("config") or "{}")
+        except (ValueError,TypeError): config={}
+        result.append({**row,**config})
+    return {"items":result}
+
+@router.post("/widgets/dynamic")
+def create_dynamic_widget(body:DynamicWidgetIn):
+    if db.one("SELECT COUNT(*) AS count FROM dashboard_widgets WHERE kind='dynamic'")["count"]>=20:
+        raise HTTPException(409,"You can create up to 20 live widgets.")
+    ident="live-"+new_id()[:12]
+    position=db.one("SELECT COALESCE(MAX(position),-1)+1 AS p FROM dashboard_widgets")["p"]
+    config=body.model_dump(exclude={"title"})
+    db.write("INSERT INTO dashboard_widgets(id,kind,title,position,visible,config) VALUES(?,?,?,?,1,?)",
+             (ident,"dynamic",body.title.strip(),position,json.dumps(config)))
+    return {"id":ident,"kind":"dynamic","title":body.title.strip(),"position":position,"visible":True,**config}
+
+@router.put("/widgets/dynamic/{ident}")
+def update_dynamic_widget(ident:str,body:DynamicWidgetIn):
+    row=db.one("SELECT id FROM dashboard_widgets WHERE id=? AND kind='dynamic'",(ident,))
+    if not row: raise HTTPException(404,"Live widget not found.")
+    config=body.model_dump(exclude={"title"})
+    db.write("UPDATE dashboard_widgets SET title=?,config=? WHERE id=?",(body.title.strip(),json.dumps(config),ident))
+    return {"id":ident,"kind":"dynamic","title":body.title.strip(),**config}
+
+@router.delete("/widgets/dynamic/{ident}")
+def delete_dynamic_widget(ident:str):
+    db.write("DELETE FROM dashboard_widgets WHERE id=? AND kind='dynamic'",(ident,))
+    return {"deleted":True}
+
+@router.get("/live/air-quality")
+def live_air_quality(lat:float=Query(ge=-90,le=90),lon:float=Query(ge=-180,le=180)):
+    url="https://air-quality-api.open-meteo.com/v1/air-quality?"+urllib.parse.urlencode({
+        "latitude":lat,"longitude":lon,"current":"pm2_5,pm10,us_aqi,european_aqi","timezone":"auto"
+    })
+    try:
+        request=urllib.request.Request(url,headers={"User-Agent":"ArcanaDesktop/2.0"})
+        with urllib.request.urlopen(request,timeout=8) as response:
+            data=json.loads(response.read(200000).decode("utf-8"))
+        return {"current":data.get("current",{}),"units":data.get("current_units",{}),"provider":"Open-Meteo"}
+    except Exception as exc:
+        raise HTTPException(502,"Air-quality data is temporarily unavailable.") from exc
+
+@router.get("/live/forecast")
+def live_forecast(lat:float=Query(ge=-90,le=90),lon:float=Query(ge=-180,le=180)):
+    url="https://api.open-meteo.com/v1/forecast?"+urllib.parse.urlencode({
+        "latitude":lat,"longitude":lon,"daily":"weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max",
+        "forecast_days":5,"timezone":"auto"
+    })
+    try:
+        request=urllib.request.Request(url,headers={"User-Agent":"ArcanaDesktop/2.0"})
+        with urllib.request.urlopen(request,timeout=8) as response:
+            data=json.loads(response.read(300000).decode("utf-8"))
+        return {"daily":data.get("daily",{}),"units":data.get("daily_units",{}),"timezone":data.get("timezone"),"provider":"Open-Meteo"}
+    except Exception as exc:
+        raise HTTPException(502,"Forecast data is temporarily unavailable.") from exc
+
+@router.get("/live/exchange")
+def live_exchange(base:Literal["INR","USD","EUR","GBP","JPY"]="INR"):
+    url="https://api.frankfurter.app/latest?"+urllib.parse.urlencode({"from":base,"to":"INR,USD,EUR,GBP,JPY"})
+    try:
+        request=urllib.request.Request(url,headers={"User-Agent":"ArcanaDesktop/2.0"})
+        with urllib.request.urlopen(request,timeout=8) as response:
+            data=json.loads(response.read(100000).decode("utf-8"))
+        return {"base":data.get("base",base),"date":data.get("date"),"rates":data.get("rates",{}),"provider":"Frankfurter"}
+    except Exception as exc:
+        raise HTTPException(502,"Exchange-rate data is temporarily unavailable.") from exc
 
 @router.get("/plugins")
 def plugins(): return {"items":db.rows("SELECT * FROM plugins ORDER BY category,name")}
