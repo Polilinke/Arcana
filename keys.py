@@ -100,7 +100,7 @@ def read_keys(path: Path) -> dict[str, str]:
         if not isinstance(payload, dict):
             raise ValueError("Invalid credential payload.")
         return {name: validate(name, value) for name, value in payload.items()
-                if name in KEY_NAMES and isinstance(value, str) and value}
+                if name in KEY_NAMES and isinstance(value, str)}
     except (OSError, UnicodeError, ValueError, json.JSONDecodeError) as exc:
         raise SecureStoreError("Saved API credentials could not be read. Re-enter them in setup.") from exc
 
@@ -109,7 +109,7 @@ def write_keys(path: Path, values: dict[str, str]) -> None:
     cleaned = {}
     for name, value in values.items():
         cleaned[name] = validate(name, value)
-    payload = {name: value for name, value in cleaned.items() if value}
+    payload = cleaned
     encrypted = _protect(json.dumps(payload, separators=(",", ":")).encode("utf-8"))
     path = Path(path)
     path.parent.mkdir(parents=True, exist_ok=True)
