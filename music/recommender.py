@@ -9,9 +9,13 @@ from __future__ import annotations
 import math
 import os
 import re
+import threading
 from collections import defaultdict
 from datetime import datetime, timezone
 from typing import Any
+
+_MODEL_CACHE: dict[str, Any] = {}
+_MODEL_LOCK = threading.Lock()
 
 
 def _tokens(value: str) -> set[str]:
@@ -37,7 +41,12 @@ def _semantic_scores(history: list[dict[str, Any]], candidates: list[dict[str, A
     try:
         from sentence_transformers import SentenceTransformer
         import numpy as np
-        model = SentenceTransformer(model_path, local_files_only=True)
+        with _MODEL_LOCK:
+            model = _MODEL_CACHE.get(model_path)
+            if model is None:
+                model = SentenceTransformer(model_path, local_files_only=True)
+                _MODEL_CACHE.clear()
+                _MODEL_CACHE[model_path] = model
         profile = [f"{x.get('artist', '')} — {x.get('title', '')}" for x in history[:40]]
         items = [f"{x.get('artist', '')} — {x.get('title', '')}" for x in candidates]
         if not profile or not items:
