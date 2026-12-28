@@ -77,17 +77,24 @@ function highlightMatches(text: string, query: string) {
 
 function inferCompanionMood(text: string): { emotion: string; gesture?: string } {
   const value = text.toLowerCase();
-  if (/\b(hello|hi there|good morning|good afternoon|welcome back)\b/.test(value)) return { emotion: "happy", gesture: "wave" };
-  if (/\b(thank you|thanks|grateful|appreciate)\b/.test(value)) return { emotion: "grateful", gesture: "thank-you" };
-  if (/\b(congratulations|well done|excellent work|you nailed|that's correct|great job)\b/.test(value)) return { emotion: "proud", gesture: "cheer" };
-  if (/\b(exciting|amazing|fantastic|wonderful|brilliant|awesome)\b/.test(value)) return { emotion: "excited", gesture: "bounce" };
-  if (/\b(sorry|apolog|that sounds difficult|that's frustrating|i understand)\b/.test(value)) return { emotion: "empathetic" };
-  if (/\b(careful|caution|risk|warning|important to note|be aware)\b/.test(value)) return { emotion: "concerned" };
-  if (/\b(i'm not sure|uncertain|hard to tell|it depends|perhaps|possibly)\b/.test(value)) return { emotion: "skeptical", gesture: "shrug" };
-  if (/\b(interesting|curious|wonder why|let's explore|investigate)\b/.test(value)) return { emotion: "curious" };
-  if (/\b(incorrect|not quite|that's not right|mistake|correction)\b/.test(value)) return { emotion: "focused", gesture: "nod" };
-  if (/\b(haha|funny|that's amusing|joke)\b/.test(value)) return { emotion: "amused" };
-  if (/\b(you can do it|keep going|you've got this|don't give up)\b/.test(value)) return { emotion: "playful", gesture: "bounce" };
+  const has = (...terms: string[]) => terms.some(term => value.includes(term));
+  if (has("welcome back", "good morning", "good afternoon", "good evening", "hello there", "hi there")) return { emotion: "happy", gesture: "wave" };
+  if (has("thank you", "thanks for", "i appreciate", "grateful")) return { emotion: "grateful", gesture: "thank-you" };
+  if (has("congratulations", "well done", "excellent work", "you nailed", "great job", "proud of")) return { emotion: "proud", gesture: "cheer" };
+  if (has("that's exciting", "how exciting", "fantastic", "wonderful news", "brilliant", "absolutely amazing")) return { emotion: "excited", gesture: "bounce" };
+  if (has("i'm sorry", "that sounds difficult", "that's frustrating", "i understand how", "you're not alone")) return { emotion: "empathetic" };
+  if (has("be careful", "important safety", "potential risk", "warning:", "please take care")) return { emotion: "concerned", gesture: "nod" };
+  if (has("not entirely certain", "there isn't enough evidence", "hard to determine", "it depends", "could be either")) return { emotion: "skeptical", gesture: "shrug" };
+  if (has("let's investigate", "let's explore", "interesting question", "here's why", "what makes this interesting")) return { emotion: "curious", gesture: "point" };
+  if (has("not quite", "that's incorrect", "the correction is", "the mistake is", "actually, the")) return { emotion: "focused", gesture: "nod" };
+  if (has("surprisingly", "unexpectedly", "believe it or not", "what a surprise")) return { emotion: "surprised" };
+  if (has("that is funny", "that's hilarious", "made me laugh", "a little amusing")) return { emotion: "amused" };
+  if (has("you can do this", "keep going", "you've got this", "one step at a time")) return { emotion: "playful", gesture: "bounce" };
+  if (has("confusing", "easy to mix up", "two different ideas", "this is ambiguous")) return { emotion: "confused" };
+  if (has("frustrating", "annoying", "understand the frustration")) return { emotion: "empathetic" };
+  if (has("good news", "fortunately", "the issue is resolved", "you're all set")) return { emotion: "relieved" };
+  if (has("step by step", "the key idea", "focus on", "the main point")) return { emotion: "focused" };
+  if (has("you have a choice", "your decision", "you can choose")) return { emotion: "calm" };
   if (text.includes("?")) return { emotion: "curious" };
   return { emotion: "calm" };
 }
@@ -123,6 +130,14 @@ export default function App() {
   const speakingRef = useRef(false);
   useVoiceState(speakingRef);
   useMicLevel(listening && settings.hud_enabled, micLevel);
+
+  useEffect(() => {
+    void fetch(`${API}/companion/state`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ thinking: busy, listening }),
+    }).catch(() => undefined);
+  }, [busy, listening]);
   const [draft, setDraft] = useState("");
   const [activeTab, setActiveTab] = useState("Chat");
   const [hoveredTab, setHoveredTab] = useState<number | null>(null);
