@@ -51,7 +51,7 @@ export default function TasksPanel() {
 
   useEffect(() => {
     void refresh();
-    void readJson(fetch(`${API}/projects`)).then(data => setProjects(data.items || [])).catch(() => {});
+    void fetch(`${API}/projects`).then(readJson).then(data => setProjects(data.items || [])).catch(() => {});
     const handler = () => { void refresh(); };
     window.addEventListener("arcana:tasks:refresh", handler);
     return () => window.removeEventListener("arcana:tasks:refresh", handler);
