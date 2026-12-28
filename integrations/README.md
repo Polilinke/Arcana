@@ -25,7 +25,7 @@ The Integrations workspace reports whether each service is publicly available, c
 4. Place its downloaded JSON in Arcana's data folder as google-oauth-client.json, or set GOOGLE_OAUTH_CLIENT_FILE.
 5. Select Connect account on a Google integration in Arcana.
 
-Arcana requests the scopes declared in productivity/google_calendar.py. Adding scopes means the account must authorise again. Google may require app verification for some sensitive or restricted scopes before general public distribution. The current adapter reads Gmail, Drive, Docs and Sheets data; it can send Gmail messages and create Google Tasks; Calendar sync is already present. Google API quotas and enabled APIs still apply.
+Arcana requests the scopes declared in productivity/google_calendar.py. Adding scopes means the account must authorise again. Google may require app verification for some sensitive or restricted scopes before general public distribution. The current adapter reads Gmail, Drive, Docs and Sheets data; it can send Gmail messages, create Google Docs, update bounded Sheets ranges and create Google Tasks; Calendar sync is already present. Google API quotas and enabled APIs still apply.
 
 ### Microsoft personal account
 
