@@ -13,6 +13,7 @@ from contextlib import contextmanager
 from datetime import datetime, timezone
 from pathlib import Path
 from uuid import uuid4
+from urllib.parse import urlparse
 
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel, Field
@@ -29,6 +30,10 @@ def _db():
     db = _connect()
     try:
         yield db
+        db.commit()
+    except Exception:
+        db.rollback()
+        raise
     finally:
         db.close()
 
@@ -125,7 +130,7 @@ def get_project(project_id: str) -> dict:
 
 @router.patch("/{project_id}")
 def update_project(project_id: str, payload: ProjectUpdate) -> dict:
-    changes = payload.model_dump(exclude_unset=True)
+    changes = {key: value for key, value in payload.model_dump(exclude_unset=True).items() if value is not None}
     if not changes:
         return get_project(project_id)
     if "name" in changes:
