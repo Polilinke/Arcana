@@ -13,7 +13,15 @@ from typing import Any
 
 import requests
 
-SCOPES=["https://www.googleapis.com/auth/calendar.events"]
+SCOPES=[
+    "https://www.googleapis.com/auth/gmail.readonly",
+    "https://www.googleapis.com/auth/calendar.events",
+    "https://www.googleapis.com/auth/drive.readonly",
+    "https://www.googleapis.com/auth/documents.readonly",
+    "https://www.googleapis.com/auth/spreadsheets.readonly",
+    "https://www.googleapis.com/auth/tasks",
+    "https://www.googleapis.com/auth/youtube.readonly",
+]
 
 class GoogleCalendarError(RuntimeError):
     pass
@@ -118,6 +126,51 @@ class GoogleCalendar:
                 self.store.write("UPDATE events SET google_event_id=? WHERE id=?",(remote["id"],event["id"]))
                 uploaded+=1
         return {"imported":imported,"updated":updated,"uploaded":uploaded,"remote_count":len(remote.get("items",[]))}
+
+
+
+    def gmail_search(self, query: str = "in:inbox", limit: int = 20) -> dict[str, Any]:
+        return self._request("GET", "https://gmail.googleapis.com/gmail/v1/users/me/messages",
+                             params={"q": query[:500], "maxResults": max(1, min(limit, 50))})
+
+    def gmail_message(self, message_id: str) -> dict[str, Any]:
+        if not message_id or len(message_id) > 200: raise GoogleCalendarError("Invalid Gmail message ID.")
+        return self._request("GET", "https://gmail.googleapis.com/gmail/v1/users/me/messages/" + message_id,
+                             params={"format": "metadata", "metadataHeaders": ["Subject", "From", "Date"]})
+
+    def drive_search(self, query: str = "", limit: int = 30) -> dict[str, Any]:
+        filters = ["trashed = false"]
+        if query.strip():
+            escaped = query.replace("\\", "\\\\").replace("'", "\\'")
+            filters.append("name contains '" + escaped[:120] + "'")
+        return self._request("GET", "https://www.googleapis.com/drive/v3/files",
+            params={"q": " and ".join(filters), "pageSize": max(1, min(limit, 100)),
+                    "orderBy": "modifiedTime desc", "fields": "files(id,name,mimeType,modifiedTime,webViewLink)"})
+
+    def docs_get(self, document_id: str) -> dict[str, Any]:
+        if not document_id or len(document_id) > 200: raise GoogleCalendarError("Invalid Google Docs document ID.")
+        return self._request("GET", "https://docs.googleapis.com/v1/documents/" + document_id)
+
+    def sheets_get(self, spreadsheet_id: str, range_name: str = "A1:Z50") -> dict[str, Any]:
+        if not spreadsheet_id or len(spreadsheet_id) > 200: raise GoogleCalendarError("Invalid Google Sheets ID.")
+        return self._request("GET", "https://sheets.googleapis.com/v4/spreadsheets/" + spreadsheet_id +
+                             "/values/" + __import__("urllib.parse", fromlist=["quote"]).quote(range_name, safe="!:"))
+
+    def tasks_list(self, limit: int = 50) -> dict[str, Any]:
+        lists = self._request("GET", "https://tasks.googleapis.com/tasks/v1/users/@me/lists",
+                              params={"maxResults": 100})
+        result = []
+        for task_list in lists.get("items", [])[:10]:
+            tasks = self._request("GET", "https://tasks.googleapis.com/tasks/v1/lists/" + task_list["id"] + "/tasks",
+                                  params={"maxResults": max(1, min(limit, 100)), "showCompleted": True})
+            result.append({"list": task_list, "tasks": tasks.get("items", [])})
+        return {"items": result}
+
+    def youtube_search(self, query: str, limit: int = 10) -> dict[str, Any]:
+        if not query.strip(): raise GoogleCalendarError("Enter a YouTube search query.")
+        return self._request("GET", "https://www.googleapis.com/youtube/v3/search",
+                             params={"part": "snippet", "q": query[:200], "type": "video",
+                                     "maxResults": max(1, min(limit, 25))})
 
     def disconnect(self):
         try:
