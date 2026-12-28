@@ -285,7 +285,9 @@ async def startup() -> None:
         pass
 
 async def shutdown() -> None:
-    _stop_task_worker()
+    worker_stopped = _stop_task_worker()
+    if not worker_stopped:
+        return
     global _knowledge_library, _knowledge_sources, _knowledge_watcher_started, _knowledge_watcher_stop, _knowledge_watcher_thread, _brain_intelligence, _task_manager_instance, music_library, store, assistant, voice_session
     if voice_session is not None:
         voice_session.stop()
@@ -1228,11 +1230,17 @@ def _start_task_worker() -> None:
     _task_worker_instance = TaskWorker(_task_manager(), _execute_queued_task)
     _task_worker_instance.start()
 
-def _stop_task_worker() -> None:
+def _stop_task_worker() -> bool:
     global _task_worker_instance
-    if _task_worker_instance is not None:
-        _task_worker_instance.stop(timeout=5)
-        _task_worker_instance = None
+    if _task_worker_instance is None:
+        return True
+    _task_worker_instance.stop(timeout=30)
+    if _task_worker_instance.running:
+        # Do not close shared databases underneath a still-running tool call.
+        # The worker is daemonised and the process will terminate after shutdown.
+        return False
+    _task_worker_instance = None
+    return True
 
 def _task_manager():
     global _task_manager_instance
