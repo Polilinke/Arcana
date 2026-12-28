@@ -7,7 +7,8 @@ const request=async(path:string,init?:RequestInit)=>readJson(await fetch(API+pat
 export default function ExternalPluginCredentials(){
  const [plugins,setPlugins]=useState<any[]>([]);
  const [keys,setKeys]=useState<Record<string,string>>({});
- const [busy,setBusy]=useState<string|null>(null);\n const [installing,setInstalling]=useState(false);
+ const [busy,setBusy]=useState<string|null>(null);
+ const [installing,setInstalling]=useState(false);
  const [message,setMessage]=useState("");
  async function refresh(){
   try{const data=await request("/productivity/plugins/external");setPlugins(data.items||[]);}
