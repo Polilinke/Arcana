@@ -305,9 +305,10 @@ Still intentionally incomplete or environment-dependent:
 - [x] Dedicated browser shell with address/search field and navigation controls
 - [x] HTTP/HTTPS-only navigation validation in the native layer
 - [x] Open the browser from Arcana's main workspace
-- [ ] Multiple independent tabs and tab lifecycle
-- [ ] Bookmarks, browsing history and downloads manager
-- [ ] Privacy controls and clear-browsing-data UI
+- [x] Multiple independent tabs and tab lifecycle
+- [x] Bookmarks and locally stored browsing history
+- [x] Native download manager with file reveal
+- [x] Private tabs and clear-history/site-data controls
 - [ ] AI page understanding, research and confirmation-gated browser actions
 - [ ] Validate navigation, redirects, downloads, resizing and profile persistence on Windows hardware
 

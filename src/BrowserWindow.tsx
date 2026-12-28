@@ -119,8 +119,10 @@ export default function BrowserWindow() {
       const remaining = await invoke<BrowserTab[]>("close_browser_tab", { tabId: id });
       setTabs(remaining);
       const selected = remaining.find(tab => tab.active) || remaining[0];
-      if (selected) { setActiveTabId(selected.id); setDraft(selected.url); }
-      else { setActiveTabId(""); await createTab(false); }
+      if (selected) {
+        setActiveTabId(selected.id); setDraft(selected.url);
+        if (panel) await invoke("set_browser_tab_visibility", { tabId: selected.id, visible: false });
+      } else { setActiveTabId(""); await createTab(false); }
     });
   }
   function navigate(value = draft) {
@@ -156,7 +158,18 @@ export default function BrowserWindow() {
     await run(async () => { await invoke("clear_browser_history"); await refreshHistory(); setConfirmAction(null); setNotice("Browsing history cleared."); });
   }
   async function clearSiteData() {
-    await run(async () => { await invoke("clear_browser_site_data"); await refreshTabs(); setConfirmAction(null); setNotice("Cookies, cache and site storage cleared. Open tabs were restored."); });
+    await run(async () => {
+      await invoke("clear_browser_site_data");
+      const restored = await invoke<BrowserTab[]>("list_browser_tabs");
+      setTabs(restored);
+      const selected = restored.find(tab => tab.active) || restored[0];
+      if (selected) {
+        setActiveTabId(selected.id); setDraft(selected.url);
+        await invoke("set_browser_tab_visibility", { tabId: selected.id, visible: false });
+      }
+      setConfirmAction(null);
+      setNotice("Cookies, cache and site storage cleared. Open tabs were restored.");
+    });
   }
   async function clearDownloads() {
     await run(async () => { await invoke("clear_browser_download_list"); await refreshDownloads(); setConfirmAction(null); setNotice("Download list cleared. Downloaded files were not deleted."); });

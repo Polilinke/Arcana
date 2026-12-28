@@ -258,10 +258,6 @@ async fn create_browser_tab_inner(app: &AppHandle, tab_id: String, target: Url, 
     let window = app.get_window("browser").ok_or_else(|| "Arcana Browser is not open.".to_string())?;
     let state = app.try_state::<BrowserState>().ok_or_else(|| "Browser storage is unavailable.".to_string())?;
     let existing_tabs = state.tabs.lock().map_err(|_| "Browser tabs are unavailable.".to_string())?.clone();
-    for existing in &existing_tabs {
-        if let Some(webview) = app.get_webview(&tab_label(&existing.id)?) { let _ = webview.hide(); }
-    }
-    if let Ok(mut tabs) = state.tabs.lock() { for tab in tabs.iter_mut() { tab.active = false; } }
     let tab_for_navigation = tab_id.clone();
     let navigation_app = app.clone();
     let title_app = app.clone();
@@ -333,9 +329,16 @@ async fn create_browser_tab_inner(app: &AppHandle, tab_id: String, target: Url, 
         private_mode,
         active: true,
     };
+    for existing in &existing_tabs {
+        if let Some(previous) = app.get_webview(&tab_label(&existing.id)?) { let _ = previous.hide(); }
+    }
     let _ = webview.show();
     let _ = webview.set_focus();
-    state.tabs.lock().map_err(|_| "Browser tabs are unavailable.".to_string())?.push(tab.clone());
+    {
+        let mut tabs = state.tabs.lock().map_err(|_| "Browser tabs are unavailable.".to_string())?;
+        for existing in tabs.iter_mut() { existing.active = false; }
+        tabs.push(tab.clone());
+    }
     emit_browser_tabs(app);
     Ok(tab)
 }
