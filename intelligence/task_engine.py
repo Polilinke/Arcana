@@ -403,6 +403,50 @@ def deterministic_plan(task: str, context: str = "") -> list[dict[str, Any]]:
             steps.append({"tool": "knowledge.read_document", "title": "Read the matching knowledge-library document", "arguments": {"query": query}})
     elif knowledge_intent:
         steps.append({"tool": "knowledge.search", "title": "Search relevant passages in the local knowledge library", "arguments": {"query": task[:200]}})
+    integration_patterns = [
+        (r"(?:search|look up) wikipedia for (.+)", "integrations.wikipedia_search", "query"),
+        (r"(?:search|look up) github for (.+)", "integrations.github_search", "query"),
+        (r"(?:search|look up) musicbrainz for (.+)", "integrations.musicbrainz_search", "query"),
+        (r"(?:search|look up) youtube for (.+)", "integrations.google_youtube_search", "query"),
+        (r"(?:search|find) (?:my )?gmail for (.+)", "integrations.google_gmail_search", "query"),
+        (r"(?:search|find) (?:my )?(?:google )?drive for (.+)", "integrations.google_drive_search", "query"),
+        (r"(?:search|find) notion for (.+)", "integrations.notion_search", "query"),
+    ]
+    integration_added = False
+    for pattern, tool, argument in integration_patterns:
+        match = re.fullmatch(pattern, value)
+        if match:
+            steps.append({"tool": tool, "title": "Search the requested official integration", "arguments": {argument: match.group(1)[:200]}})
+            integration_added = True
+            break
+    if not integration_added:
+        if any(phrase in value for phrase in ("check my gmail", "show my gmail", "latest gmail", "latest emails")):
+            steps.append({"tool":"integrations.google_gmail_search","title":"Read recent Gmail messages","arguments":{"query":"in:inbox"}})
+            integration_added = True
+        elif any(phrase in value for phrase in ("show my google tasks","list my google tasks","check google tasks")):
+            steps.append({"tool":"integrations.google_tasks_list","title":"Read Google Tasks","arguments":{}})
+            integration_added = True
+        elif any(phrase in value for phrase in ("check outlook","show my outlook emails","latest outlook emails")):
+            steps.append({"tool":"integrations.microsoft_mail_list","title":"Read recent Outlook messages","arguments":{}})
+            integration_added = True
+        elif any(phrase in value for phrase in ("show onedrive files","list onedrive files","check onedrive")):
+            steps.append({"tool":"integrations.microsoft_drive_list","title":"List OneDrive files","arguments":{}})
+            integration_added = True
+        elif any(phrase in value for phrase in ("show microsoft to do","list microsoft to do","check microsoft to do")):
+            steps.append({"tool":"integrations.microsoft_todo_lists","title":"Read Microsoft To Do lists","arguments":{}})
+            integration_added = True
+        elif "discord bot" in value and any(word in value for word in ("status","check","connected")):
+            steps.append({"tool":"integrations.discord_bot_status","title":"Check the connected Discord bot","arguments":{}})
+            integration_added = True
+        elif "last.fm" in value and "status" in value:
+            steps.append({"tool":"integrations.lastfm_status","title":"Check Last.fm connection","arguments":{}})
+            integration_added = True
+        elif "gemini" in value and "status" in value:
+            steps.append({"tool":"integrations.gemini_status","title":"Check Gemini configuration","arguments":{}})
+            integration_added = True
+        elif "groq" in value and "status" in value:
+            steps.append({"tool":"integrations.groq_status","title":"Check Groq configuration","arguments":{}})
+            integration_added = True
     unsupported = any(word in value for word in ("write a file", "save the summary", "send an email", "send a message", "browse the web", "search the web", "create a document"))
     if unsupported:
         steps.append({"tool": "task.manual_step", "title": "Complete the part Arcana cannot yet automate",
