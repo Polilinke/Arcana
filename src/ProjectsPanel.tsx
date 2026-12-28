@@ -11,6 +11,7 @@ export default function ProjectsPanel() {
   const [selected,setSelected]=useState<string>("");
   const [name,setName]=useState("");
   const [description,setDescription]=useState("");
+  const [newDescription,setNewDescription]=useState("");
   const [instructions,setInstructions]=useState("");
   const [resourceType,setResourceType]=useState("document");
   const [resourceId,setResourceId]=useState("");
@@ -21,13 +22,13 @@ export default function ProjectsPanel() {
   const active=items.find(item=>item.id===selected)||null;
   async function request(path:string,init?:RequestInit){return readJson(await fetch(API+path,{...init,headers:{"content-type":"application/json",...(init?.headers||{})}}));}
   async function refresh(chooseFirst=true){
-    try{const data=await request("/projects");const next:Project[]=data.items||[];setItems(next);if(chooseFirst&&next.length&&!selected)setSelected(next[0].id);if(selected&&!next.some(x=>x.id===selected))setSelected(next[0]?.id||"");}
+    try{const data=await request("/projects");const next:Project[]=data.items||[];setItems(next);if(chooseFirst&&next.length&&!selected){setSelected(next[0].id);setDescription(next[0].description);setInstructions(next[0].instructions);}if(selected&&!next.some(x=>x.id===selected)){const fallback=next[0];setSelected(fallback?.id||"");setDescription(fallback?.description||"");setInstructions(fallback?.instructions||"");}}
     catch(e){setMessage(errorText(e));}
   }
   useEffect(()=>{void refresh();},[]);
   async function create(){
     if(!name.trim()||busy)return;setBusy(true);setMessage("");
-    try{const p=await request("/projects",{method:"POST",body:JSON.stringify({name,description,instructions})});setName("");setDescription("");setInstructions("");setSelected(p.id);setContext(null);await refresh(false);setMessage("Project workspace created.");}
+    try{const p=await request("/projects",{method:"POST",body:JSON.stringify({name,description:newDescription,instructions})});setName("");setNewDescription("");setDescription(p.description);setInstructions(p.instructions);setSelected(p.id);setContext(null);await refresh(false);setMessage("Project workspace created.");}
     catch(e){setMessage(errorText(e));}finally{setBusy(false);}
   }
   async function save(){
@@ -59,7 +60,7 @@ export default function ProjectsPanel() {
         {!items.length&&<p className="muted small">No projects yet. Create one to establish a dedicated context boundary.</p>}
         <div className="project-create">
           <input value={name} maxLength={100} onChange={e=>setName(e.target.value)} placeholder="New project name"/>
-          <textarea value={description} maxLength={1200} onChange={e=>setDescription(e.target.value)} rows={2} placeholder="What is this project about?"/>
+          <textarea value={newDescription} maxLength={1200} onChange={e=>setNewDescription(e.target.value)} rows={2} placeholder="What is this project about?"/>
           <button className="primary-button" disabled={busy||!name.trim()} onClick={()=>void create()}><Plus size={15}/> Create project</button>
         </div>
       </aside>
