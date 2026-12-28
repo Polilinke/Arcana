@@ -55,3 +55,34 @@ def test_windows_tts_script_emits_viseme_timing_events():
     assert "add_VisemeReached" in SPEAK_SCRIPT
     assert "$e.AudioPosition.TotalMilliseconds" in SPEAK_SCRIPT
     assert "$e.Duration.TotalMilliseconds" in SPEAK_SCRIPT
+
+
+
+def test_companion_state_waits_for_changes_and_includes_thinking():
+    state = VoiceState()
+    initial = state.snapshot()
+    assert initial["thinking"] is False
+    assert state.wait_for_update(initial["version"], timeout=0.01) is None
+
+    state.set_thinking(True)
+    update = state.wait_for_update(initial["version"], timeout=0.01)
+    assert update is not None
+    version, snapshot = update
+    assert version > initial["version"]
+    assert snapshot["thinking"] is True
+
+
+def test_companion_gesture_catalog_matches_character_pack_gestures():
+    from voice_state import COMPANION_GESTURES
+
+    assert {
+        "wave", "wave-left", "raise-hand", "raise-hand-left", "point",
+        "point-left", "cheer", "shrug", "ok", "ok-left", "ng",
+        "thank-you", "nod", "shake", "bounce",
+    } <= COMPANION_GESTURES
+
+
+def test_companion_intensity_rejects_non_finite_values():
+    state = VoiceState()
+    state.set_emotion("happy", float("nan"))
+    assert state.snapshot()["emotion_intensity"] == 0.9
