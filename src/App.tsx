@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import {
   Activity, AudioLines, Bot, CalendarDays, Check, ChevronDown, Clock3, Copy, Mic, MicOff, MessageCircle, ListTodo, FolderOpen, LayoutDashboard,
   Palette, Pencil, Plus, RotateCcw, Search, Send, Settings2, Sparkles, Trash2, Volume2, VolumeX, Waves, X, Music, KeyRound, Globe
@@ -14,8 +14,8 @@ import AdvancedPanel from "./AdvancedPanel";
 import CompanionPanel from "./CompanionPanel";
 import LiveWidgetsPanel from "./LiveWidgetsPanel";
 import BrowserPanel from "./BrowserPanel";
-import ProjectsPanel from "./ProjectsPanel";
-import ModulesPanel from "./ModulesPanel";
+const ProjectsPanel = lazy(() => import("./ProjectsPanel"));
+const ModulesPanel = lazy(() => import("./ModulesPanel"));
 import SetupWizard from "./SetupWizard";
 import { KONAMI, matchEgg } from "./eggs";
 import HudCanvas from "./hud/HudCanvas";
@@ -1139,8 +1139,8 @@ export default function App() {
           </div>
         </section>}
 
-        {activeTab === "Projects" && <ProjectsPanel />}
-        {activeTab === "Modules" && <ModulesPanel />}
+        {activeTab === "Projects" && <Suspense fallback={<div className="content-page"><p className="muted">Loading project workspaces…</p></div>}><ProjectsPanel /></Suspense>}
+        {activeTab === "Modules" && <Suspense fallback={<div className="content-page"><p className="muted">Loading modules…</p></div>}><ModulesPanel /></Suspense>}
         {activeTab === "Brain" && <BrainPanel />}
         {activeTab === "System" && <SystemPanel />}
         {activeTab === "Productivity" && <ProductivityPanel />}
