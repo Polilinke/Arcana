@@ -313,3 +313,191 @@ Still intentionally incomplete or environment-dependent:
 - [ ] Validate navigation, redirects, downloads, resizing and profile persistence on Windows hardware
 
 First browser milestone now includes independent tabs, bookmarks, local browsing history, a native download manager, private tabs, clear-history/site-data controls, and deny-by-default website permissions. AI page understanding and autonomous website actions remain deliberately deferred.
+
+## Full product expansion — approved December 2026
+
+This is the complete product backlog requested for Arcana. Items below are planned unless explicitly marked otherwise. They must be delivered in small, testable pull requests; listing an item here does not mean it is implemented. Preserve the CPU-first design, the existing first-party integration direction, and the rule that external actions require explicit permissions and appropriate confirmation.
+
+### A. Arcana Browser — complete browser experience
+
+#### Browser foundations and usability
+- [ ] Tab groups with names, colours and collapse/expand.
+- [ ] Vertical tabs as an optional layout.
+- [ ] Restore previous sessions and windows after restart.
+- [ ] Pinned tabs and duplicate-tab support.
+- [ ] Search open tabs by title or URL.
+- [ ] Split view for two independent pages.
+- [ ] Reader mode for supported article pages.
+- [ ] Find-in-page.
+- [ ] Custom search-engine configuration.
+- [ ] Configurable home/new-tab page.
+- [ ] Browser keyboard shortcuts and shortcut customisation.
+- [ ] Per-tab loading, error, audio and security indicators.
+- [ ] Improved navigation, redirect and popup handling.
+- [ ] Clear separation between browser-shell UI and website content.
+
+#### Downloads
+- [ ] Download progress, speed, remaining time and clear status.
+- [ ] Pause, resume and cancel where WebView2 exposes reliable support.
+- [ ] Retry failed downloads where supported.
+- [ ] Download destination preferences.
+- [ ] Duplicate filename handling and safe file validation.
+- [ ] Download history filters and search.
+- [ ] Clear manager metadata separately from deleting actual files.
+
+#### Privacy and security
+- [ ] Per-site permission controls and remembered allow/deny decisions.
+- [ ] Site information and certificate/security details where exposed by WebView2.
+- [ ] Tracker protection using a maintained, updateable blocklist with clear allow-list controls.
+- [ ] Third-party cookie controls where supported by the WebView2 runtime.
+- [ ] Clear selected data types and time ranges.
+- [ ] Private-session cleanup and clear explanation of its limits.
+- [ ] Safe external-protocol handling with confirmation.
+- [ ] Safe download warnings and executable-file caution.
+- [ ] Browser data export/import and backup.
+- [ ] Documented limitations for extensions, password storage and sync; do not claim unsupported Chromium features.
+
+#### Browser intelligence and research
+- [ ] Ask-this-page assistant grounded in the currently visible page.
+- [ ] Page summaries with source URL and relevant section references.
+- [ ] Explain selected text and answer questions about it.
+- [ ] Multi-tab research across explicitly selected tabs.
+- [ ] Source comparison, claim extraction and contradiction flags.
+- [ ] Research collections with saved pages, notes and citations.
+- [ ] Research reports with source links and evidence excerpts.
+- [ ] Natural-language page and tab discovery.
+- [ ] Form-filling assistance that previews changes and requires user approval before submission.
+- [ ] Confirmation-gated website actions using a restricted browser action registry.
+- [ ] Browser AI privacy controls: explain what page content is sent to a configured cloud provider; local processing where feasible; no silent upload.
+- [ ] Robust handling for JavaScript-heavy pages, inaccessible content, cross-origin restrictions and paywalls without bypassing access controls.
+
+### B. Autonomous intelligence and execution
+- [ ] Independent Windows background worker that can continue approved tasks after the main window closes.
+- [ ] Installer-managed worker lifecycle, startup configuration and clean shutdown.
+- [ ] Persistent scheduled and event-triggered tasks with missed-run handling.
+- [ ] Task dependency graphs and conditional branches.
+- [ ] Dynamic replanning after recoverable failures.
+- [ ] Explicit retry policy, backoff and bounded execution limits.
+- [ ] Execution journal recording intent, tool, inputs, outputs, timestamps, status and side effects.
+- [ ] User-visible task timeline and searchable execution history.
+- [ ] Cancellation propagation to active tools and browser operations.
+- [ ] Per-step undo/rollback where the operation supports a reliable inverse.
+- [ ] Preview and confirmation for destructive or external changes.
+- [ ] Safe file creation with explicit destination, preview, overwrite protection and undo where possible.
+- [ ] Integrate music, browser, productivity and official service actions into one validated tool registry.
+- [ ] Voice-driven task creation, progress queries, clarification and confirmation.
+- [ ] Recovery after crash/restart without blindly replaying uncertain in-flight actions.
+- [ ] Resource-aware concurrency, queueing and CPU/RAM limits.
+- [ ] Task policies for offline-only, selective-cloud and cloud-allowed operation.
+
+### C. Windows integration and Universal Command Centre
+- [ ] Global configurable hotkey to summon Arcana.
+- [ ] Universal command palette for natural-language commands and quick actions.
+- [ ] Search installed apps, files, folders, settings and Arcana workspaces from one place.
+- [ ] Open, focus, minimise, maximise and restore approved windows.
+- [ ] File operations with previews, explicit paths and confirmation for destructive changes.
+- [ ] Clipboard helper with explicit session permissions and sensitive-content safeguards.
+- [ ] On-screen text helper using supported accessibility/UI automation APIs.
+- [ ] Media controls and system audio device selection where supported.
+- [ ] Display and power controls with safe bounds and confirmation as appropriate.
+- [ ] Startup-app and process inspection; no silent termination of user processes.
+- [ ] Device and resource monitoring with configurable alerts.
+- [ ] Windows notification delivery, snooze and dismissal for Arcana-owned notifications.
+- [ ] Respect Windows restrictions on reading or managing notifications from other apps.
+- [ ] Robust API fallbacks and clear unsupported-device reporting.
+- [ ] Physical Windows hardware validation for each supported action.
+
+### D. Memory, knowledge and project workspaces
+- [ ] Unified memory search, edit, tagging, grouping and deletion controls.
+- [ ] Memory provenance: show why a memory exists and which source supports it.
+- [ ] Project workspaces linking relevant conversations, files, notes, tasks, browser research and integrations.
+- [ ] Project-specific context boundaries and user-controlled sharing between projects.
+- [ ] Knowledge graph connecting projects, documents, topics and user-approved entities.
+- [ ] Hybrid lexical, embedding and reranked retrieval with a lightweight fallback.
+- [ ] Cross-document summaries, comparisons and contradiction detection with citations.
+- [ ] Rich DOCX, XLSX and PPTX extraction with table and layout preservation.
+- [ ] OCR and scanned-document support with clear optional dependency handling.
+- [ ] Incremental indexing, version detection and reliable deletion of derived data.
+- [ ] Automatic project brief and handover summaries.
+- [ ] Context-aware recommendations with explainable reasons and user correction controls.
+- [ ] Local-first operation and explicit cloud-processing controls.
+
+### E. First-party integrations — complete the 19-service foundation
+- [ ] Complete real-account OAuth/API setup and diagnostics for all supported providers.
+- [ ] Verify Google OAuth scopes and Microsoft device-code sign-in on physical Windows.
+- [ ] Add planner write actions for supported services with previews, permissions and confirmation.
+- [ ] Gmail: draft, send and organise actions with explicit approval before sending.
+- [ ] Calendar: create, edit, cancel and sync events with conflict handling.
+- [ ] Drive/OneDrive: search and manage supported files with permission checks.
+- [ ] Docs/Sheets: create and edit supported documents with previews.
+- [ ] Tasks/To Do: create, update and complete tasks.
+- [ ] GitHub: repository search, issue and pull-request workflows with confirmation for writes.
+- [ ] Notion: search and create/update supported pages with confirmation.
+- [ ] Discord: restricted bot actions and channel permissions.
+- [ ] MusicBrainz/Last.fm/ListenBrainz: richer listening history and recommendation context.
+- [ ] Provider rate-limit handling, quota visibility, retries and stale-data indicators.
+- [ ] Credential revocation, reconnect flows and encrypted local storage diagnostics.
+- [ ] End-to-end tests using real accounts where available.
+- [ ] No external ZIP plugin runtime or arbitrary third-party plugin installation; maintain Arcana-owned official integrations.
+
+### F. Companion and voice experience
+- [ ] Persist companion window position, size and display choice.
+- [ ] Smooth transitions between expression and gesture states.
+- [ ] Context-aware expressions for listening, thinking, speaking, working, success, failure and waiting.
+- [ ] Improve viseme timing and validate installed Windows voices, including British and Russian voice availability.
+- [ ] Listening feedback and interruption states.
+- [ ] Eye direction and subtle idle animation, with reduced-motion controls.
+- [ ] More character packs and user-importable supported assets with provenance/licence checks.
+- [ ] Visual character editor for supported appearance properties.
+- [ ] Companion docking, floating, scale and position preferences.
+- [ ] Voice profiles with per-profile voice, speed and volume.
+- [ ] Live transcript, echo cancellation and microphone feedback suppression.
+- [ ] Wake-word accuracy and noise testing on supported hardware.
+- [ ] All companion animation and speech features must remain lightweight and optional.
+
+### G. Productivity, notes, files and research modules
+- [ ] Arcana Notes workspace: fast notes, folders, tags, backlinks and full-text search.
+- [ ] Arcana Planner workspace: calendar, tasks, routines, deadlines and scheduling.
+- [ ] Arcana Files workspace: natural-language file search, previews, safe organisation and document understanding.
+- [ ] Arcana Research workspace: multi-source research, source library, citations and report export.
+- [ ] Arcana Monitor workspace: CPU, RAM, disk, battery, process and application diagnostics.
+- [ ] Integrate each module with shared memory, permissions, task engine and project workspaces.
+- [ ] Decide module boundaries from measured performance and usability; avoid spawning separate heavyweight apps without a clear benefit.
+
+### H. Themes, dashboard and interaction design
+- [ ] Theme import/export.
+- [ ] Per-preset font selection and message-bubble tokens.
+- [ ] Full drag-and-drop dashboard layout with resizing and responsive persistence.
+- [ ] Embed selected live widgets into the main dashboard.
+- [ ] Widget permissions, refresh limits, caching and stale-data indicators.
+- [ ] Consistent liquid-glass/JARVIS visual language across workspaces without sacrificing readability.
+- [ ] Smooth, restrained transitions and reduced-motion support.
+- [ ] Accessibility, keyboard navigation and high-contrast support.
+- [ ] Unified settings for accounts, API keys, privacy, permissions, data export and diagnostics.
+
+### I. Reliability, privacy and performance
+- [ ] Central permission broker and auditable approval records for all tools.
+- [ ] Threat model and security review for browser content, integrations, local files and background tasks.
+- [ ] Crash recovery, safe database migrations and backups.
+- [ ] Local diagnostic report with user-controlled export.
+- [ ] Automated frontend, Python, Rust and Windows build/test gates.
+- [ ] Physical Windows test matrix for WebView2, speech, audio, permissions and device APIs.
+- [ ] Memory and CPU budgets for idle, voice, companion, browser and task execution.
+- [ ] Lazy-load optional models and dependencies; never download large models silently.
+- [ ] Graceful operation on low-memory Intel CPU-only systems.
+- [ ] Network timeouts, bounded responses, caching and provider rate-limit handling.
+- [ ] Data export, deletion and account-disconnect verification.
+- [ ] Installer, updater, signing and rollback/recovery validation.
+
+### Delivery sequence
+1. Finish Browser milestone 1 and verify native WebView2 behaviour on Windows.
+2. Complete autonomous execution durability, execution journal, approvals and safe rollback.
+3. Build Browser AI and Research on the shared planner/tool/permission architecture.
+4. Deliver Universal Command Centre and deeper Windows actions.
+5. Complete confirmed write actions and real-account tests for first-party integrations.
+6. Build project workspaces and advanced memory/knowledge retrieval.
+7. Finish companion persistence, emotion transitions and voice validation.
+8. Deliver Notes, Planner, Files, Research and Monitor modules.
+9. Complete dashboard/theme polish, security review, performance budgets and installer validation.
+
+**Definition of done:** A feature is not complete merely because its UI exists. It needs validated inputs, permission boundaries, useful failure handling, automated tests where practical, and Windows hardware verification wherever platform APIs are involved.
