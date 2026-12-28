@@ -20,7 +20,6 @@ import HudCanvas from "./hud/HudCanvas";
 import { PRESETS, PRESET_NAMES, TOKENS, effectiveColors, themeVariables, type ThemePreset, type TokenKey } from "./theme";
 import { useMicLevel } from "./voice/useMicLevel";
 import { useVoiceState } from "./voice/useVoiceState";
-import ArcanaCore from "./ArcanaCore";
 
 const ProjectsPanel = lazy(() => import("./ProjectsPanel"));
 const ModulesPanel = lazy(() => import("./ModulesPanel"));
