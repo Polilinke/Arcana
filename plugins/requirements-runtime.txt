@@ -1,0 +1,3 @@
+# Optional isolated third-party plugin execution (WASI Preview 1).
+# Not required by Arcana's core app; install only when using executable plugins.
+wasmtime>=30
