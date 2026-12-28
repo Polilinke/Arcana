@@ -257,7 +257,10 @@ async fn create_browser_tab_inner(app: &AppHandle, tab_id: String, target: Url, 
     }
     let window = app.get_window("browser").ok_or_else(|| "Arcana Browser is not open.".to_string())?;
     let state = app.try_state::<BrowserState>().ok_or_else(|| "Browser storage is unavailable.".to_string())?;
-    let is_first = state.tabs.lock().map_err(|_| "Browser tabs are unavailable.".to_string())?.is_empty();
+    let existing_tabs = state.tabs.lock().map_err(|_| "Browser tabs are unavailable.".to_string())?.clone();
+    for existing in &existing_tabs {
+        if let Some(webview) = app.get_webview(&tab_label(&existing.id)?) { let _ = webview.hide(); }
+    }
     let tab_for_navigation = tab_id.clone();
     let navigation_app = app.clone();
     let title_app = app.clone();
@@ -326,9 +329,10 @@ async fn create_browser_tab_inner(app: &AppHandle, tab_id: String, target: Url, 
         title: target.host_str().unwrap_or("New tab").to_string(),
         url: target.to_string(),
         private_mode,
-        active: is_first,
+        active: true,
     };
-    if is_first { let _ = webview.set_focus(); } else { let _ = webview.hide(); }
+    let _ = webview.show();
+    let _ = webview.set_focus();
     state.tabs.lock().map_err(|_| "Browser tabs are unavailable.".to_string())?.push(tab.clone());
     emit_browser_tabs(app);
     Ok(tab)
@@ -350,7 +354,9 @@ async fn open_browser_window(app: AppHandle, url: String) -> Result<(), String> 
 #[tauri::command]
 async fn create_browser_tab(app: AppHandle, tab_id: String, url: String, private_mode: bool) -> Result<BrowserTab, String> {
     let target = validate_browser_url(&url)?;
-    create_browser_tab_inner(&app, tab_id, target, private_mode).await
+    let tab = create_browser_tab_inner(&app, tab_id.clone(), target, private_mode).await?;
+    activate_browser_tab(app.clone(), tab_id).await?;
+    Ok(tab)
 }
 
 #[tauri::command]
@@ -397,6 +403,15 @@ async fn close_browser_tab(app: AppHandle, tab_id: String) -> Result<Vec<Browser
     }
     emit_browser_tabs(&app);
     Ok(snapshot)
+}
+
+
+#[tauri::command]
+async fn set_browser_tab_visibility(app: AppHandle, tab_id: String, visible: bool) -> Result<(), String> {
+    let webview = app.get_webview(&tab_label(&tab_id)?).ok_or_else(|| "That browser tab is not open.".to_string())?;
+    if visible { webview.show().map_err(|error| error.to_string())?; }
+    else { webview.hide().map_err(|error| error.to_string())?; }
+    Ok(())
 }
 
 #[tauri::command]
@@ -575,7 +590,7 @@ fn main() {
         .invoke_handler(tauri::generate_handler![
             open_lastfm_auth, open_companion_window, close_companion_window,
             open_browser_window, create_browser_tab, list_browser_tabs, activate_browser_tab,
-            close_browser_tab, navigate_browser_tab, browser_back, browser_forward, browser_reload,
+            close_browser_tab, navigate_browser_tab, set_browser_tab_visibility, browser_back, browser_forward, browser_reload,
             get_browser_bookmarks, add_browser_bookmark, remove_browser_bookmark,
             get_browser_history, clear_browser_history, get_browser_downloads, clear_browser_download_list,
             clear_browser_site_data
