@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import {
   Activity, AudioLines, Bot, CalendarDays, Check, ChevronDown, Clock3, Copy, Mic, MicOff, MessageCircle, ListTodo,
-  Palette, Pencil, Plus, RotateCcw, Search, Send, Settings2, Sparkles, Trash2, Volume2, VolumeX, Waves, X, Music, KeyRound
+  Palette, Pencil, Plus, RotateCcw, Search, Send, Settings2, Sparkles, Trash2, Volume2, VolumeX, Waves, X, Music, KeyRound, Globe
 } from "lucide-react";
 import "./style.css";
 import { API, errorText, readJson } from "./service";
@@ -13,6 +13,7 @@ import ProductivityPanel from "./ProductivityPanel";
 import AdvancedPanel from "./AdvancedPanel";
 import CompanionPanel from "./CompanionPanel";
 import LiveWidgetsPanel from "./LiveWidgetsPanel";
+import BrowserPanel from "./BrowserPanel";
 import SetupWizard from "./SetupWizard";
 import { KONAMI, matchEgg } from "./eggs";
 import HudCanvas from "./hud/HudCanvas";
@@ -53,6 +54,7 @@ const TABS = [
   { id: "Companion", icon: Bot, label: "Companion" },
   { id: "Widgets", icon: Activity, label: "Widgets" },
   { id: "Music", icon: Music, label: "Music" },
+  { id: "Browser", icon: Globe, label: "Browser" },
   { id: "Voice", icon: AudioLines, label: "Voice" },
   { id: "Settings", icon: Settings2, label: "Settings" },
   { id: "Appearance", icon: Palette, label: "Appearance" },
@@ -1141,6 +1143,7 @@ export default function App() {
         {activeTab === "Widgets" && <LiveWidgetsPanel />}
         {activeTab === "Tasks" && <TasksPanel />}
         {activeTab === "Music" && <MusicPanel />}
+        {activeTab === "Browser" && <BrowserPanel />}
         {activeTab === "Voice" && <section className="content-page">
           <div className="page-title"><div><span className="eyebrow">SPEECH & LISTENING</span><h1>Voice</h1><p>Choose how Arcana sounds and how you speak to it.</p></div></div>
           <div className="settings-card voice-card">
