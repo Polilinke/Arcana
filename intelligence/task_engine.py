@@ -435,6 +435,9 @@ def deterministic_plan(task: str, context: str = "") -> list[dict[str, Any]]:
         elif any(phrase in value for phrase in ("show onedrive files","list onedrive files","check onedrive")):
             steps.append({"tool":"integrations.microsoft_drive_list","title":"List OneDrive files","arguments":{}})
             integration_added = True
+        elif any(phrase in value for phrase in ("show my google calendar","check google calendar","upcoming google calendar events","google calendar events")):
+            steps.append({"tool":"integrations.google_calendar_events","title":"Read upcoming Google Calendar events","arguments":{}})
+            integration_added = True
         elif any(phrase in value for phrase in ("show microsoft to do","list microsoft to do","check microsoft to do")):
             steps.append({"tool":"integrations.microsoft_todo_lists","title":"Read Microsoft To Do lists","arguments":{}})
             integration_added = True
