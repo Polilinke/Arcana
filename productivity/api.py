@@ -128,6 +128,49 @@ def google_calendar_sync():
 def google_calendar_disconnect():
     return _google().disconnect()
 
+@router.get("/google/gmail")
+def google_gmail_search(q: str = Query(default="in:inbox", max_length=500), limit: int = Query(default=20, ge=1, le=50)):
+    from productivity.google_calendar import GoogleCalendarError
+    try: return _google().gmail_search(q, limit)
+    except GoogleCalendarError as exc: raise HTTPException(502, str(exc)) from exc
+
+@router.get("/google/gmail/{message_id}")
+def google_gmail_message(message_id: str):
+    from productivity.google_calendar import GoogleCalendarError
+    try: return _google().gmail_message(message_id)
+    except GoogleCalendarError as exc: raise HTTPException(502, str(exc)) from exc
+
+@router.get("/google/drive")
+def google_drive_search(q: str = Query(default="", max_length=120), limit: int = Query(default=30, ge=1, le=100)):
+    from productivity.google_calendar import GoogleCalendarError
+    try: return _google().drive_search(q, limit)
+    except GoogleCalendarError as exc: raise HTTPException(502, str(exc)) from exc
+
+@router.get("/google/docs/{document_id}")
+def google_docs_get(document_id: str):
+    from productivity.google_calendar import GoogleCalendarError
+    try: return _google().docs_get(document_id)
+    except GoogleCalendarError as exc: raise HTTPException(502, str(exc)) from exc
+
+@router.get("/google/sheets/{spreadsheet_id}")
+def google_sheets_get(spreadsheet_id: str, range_name: str = Query(default="A1:Z50", max_length=100)):
+    from productivity.google_calendar import GoogleCalendarError
+    try: return _google().sheets_get(spreadsheet_id, range_name)
+    except GoogleCalendarError as exc: raise HTTPException(502, str(exc)) from exc
+
+@router.get("/google/tasks")
+def google_tasks_list(limit: int = Query(default=50, ge=1, le=100)):
+    from productivity.google_calendar import GoogleCalendarError
+    try: return _google().tasks_list(limit)
+    except GoogleCalendarError as exc: raise HTTPException(502, str(exc)) from exc
+
+@router.get("/google/youtube/search")
+def google_youtube_search(q: str = Query(min_length=1, max_length=200), limit: int = Query(default=10, ge=1, le=25)):
+    from productivity.google_calendar import GoogleCalendarError
+    try: return _google().youtube_search(q, limit)
+    except GoogleCalendarError as exc: raise HTTPException(502, str(exc)) from exc
+
+
 @router.get("/weather")
 def current_weather(lat:float=Query(ge=-90,le=90),lon:float=Query(ge=-180,le=180)):
     url="https://api.open-meteo.com/v1/forecast?"+urllib.parse.urlencode({
