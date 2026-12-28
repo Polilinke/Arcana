@@ -1,5 +1,6 @@
 """Local-first productivity APIs and built-in Arcana capability plugins."""
 from __future__ import annotations
+import os
 import ast, math, operator, json, threading, time, urllib.request, urllib.parse, re
 from html.parser import HTMLParser
 from datetime import datetime, timezone, timedelta
@@ -12,12 +13,236 @@ from productivity.automation import ConditionError, validate_conditions, evaluat
 
 router=APIRouter(prefix="/productivity",tags=["productivity"])
 
+class ExternalPluginGrant(BaseModel):
+    enabled:bool
+    permissions:list[str]=Field(default_factory=list,max_length=8)
+
+class OfficialIntegrationCredentialIn(BaseModel):
+    credential:str=Field(min_length=1,max_length=4096)
+
+class OfficialEmailSendIn(BaseModel):
+    to:str=Field(min_length=3,max_length=320)
+    subject:str=Field(min_length=1,max_length=500)
+    body:str=Field(max_length=50000)
+
+class OfficialTaskCreateIn(BaseModel):
+    title:str=Field(min_length=1,max_length=500)
+    notes:str=Field(default="",max_length=8000)
+
+class GoogleDocCreateIn(BaseModel):
+    title:str=Field(min_length=1,max_length=200)
+    content:str=Field(default="",max_length=100000)
+
+class GoogleSheetUpdateIn(BaseModel):
+    spreadsheet_id:str=Field(min_length=1,max_length=200)
+    range_name:str=Field(min_length=1,max_length=100)
+    values:list[list[Any]]=Field(min_length=1,max_length=100)
+
+class NotionPageCreateIn(BaseModel):
+    parent_page_id:str=Field(min_length=10,max_length=100)
+    title:str=Field(min_length=1,max_length=200)
+    content:str=Field(default="",max_length=10000)
+
+class DiscordMessageIn(BaseModel):
+    channel_id:str=Field(min_length=5,max_length=30)
+    content:str=Field(min_length=1,max_length=2000)
+
+class GitHubIssueCreateIn(BaseModel):
+    owner:str=Field(min_length=1,max_length=100,pattern=r"^[A-Za-z0-9-]+$")
+    repository:str=Field(min_length=1,max_length=100,pattern=r"^[A-Za-z0-9_.-]+$")
+    title:str=Field(min_length=1,max_length=200)
+    body:str=Field(default="",max_length=60000)
+
+class ListenBrainzSubmitIn(BaseModel):
+    artist:str=Field(min_length=1,max_length=300)
+    track:str=Field(min_length=1,max_length=300)
+    album:str=Field(default="",max_length=300)
+    listened_at:int|None=None
+
+
+
 @router.get("/integrations")
 def official_integrations():
     from integrations.catalog import list_integrations
     return {"items": list_integrations()}
+
+@router.get("/integrations/status")
+def official_integration_status():
+    from integrations.accounts import connection_status
+    return {"items": connection_status(DATA_DIR)}
+
+@router.post("/integrations/credentials/{service}")
+def save_official_integration_credential(service:str, body:OfficialIntegrationCredentialIn):
+    if service not in {"notion","discord","github","listenbrainz"}:
+        raise HTTPException(404,"This integration does not use a manually entered token.")
+    token=body.credential.strip()
+    import httpx
+    if service=="notion":
+        url="https://api.notion.com/v1/users/me"
+        headers={"Authorization":"Bearer "+token,"Notion-Version":"2022-06-28"}
+    elif service=="discord":
+        url="https://discord.com/api/v10/users/@me"
+        headers={"Authorization":"Bot "+token}
+    elif service=="github":
+        url="https://api.github.com/user"
+        headers={"Authorization":"Bearer "+token,"Accept":"application/vnd.github+json"}
+    else:
+        url="https://api.listenbrainz.org/1/validate-token"
+        headers={"Authorization":"Token "+token}
+    try:
+        response=httpx.get(url,headers=headers,timeout=12.0)
+        if response.status_code in (401,403):
+            raise HTTPException(400,"The provider rejected this credential or its permissions.")
+        response.raise_for_status()
+        profile=response.json()
+        from integrations.credentials import CredentialVault
+        CredentialVault(DATA_DIR).set(service,token)
+        display=profile.get("name") or profile.get("login") or profile.get("username") or profile.get("global_name")
+        return {"connected":True,"account":display}
+    except HTTPException: raise
+    except Exception as exc:
+        raise HTTPException(502,"Arcana could not validate the credential with the provider.") from exc
+
+@router.delete("/integrations/credentials/{service}")
+def remove_official_integration_credential(service:str):
+    if service not in {"notion","discord","github","listenbrainz"}:
+        raise HTTPException(404,"This integration does not use a manually entered token.")
+    from integrations.credentials import CredentialVault
+    try: CredentialVault(DATA_DIR).remove(service)
+    except RuntimeError as exc: raise HTTPException(500,str(exc)) from exc
+    return {"connected":False}
+
+
+@router.get("/integrations/wikipedia/search")
+def integration_wikipedia_search(q: str = Query(min_length=1, max_length=200)):
+    from integrations.public_services import wikipedia_search
+    try: return wikipedia_search(q)
+    except (RuntimeError, ValueError) as exc: raise HTTPException(502, str(exc)) from exc
+
+@router.get("/integrations/wikipedia/summary")
+def integration_wikipedia_summary(title: str = Query(min_length=1, max_length=200)):
+    from integrations.public_services import wikipedia_summary
+    try: return wikipedia_summary(title)
+    except (RuntimeError, ValueError) as exc: raise HTTPException(502, str(exc)) from exc
+
+@router.get("/integrations/musicbrainz/search")
+def integration_musicbrainz_search(entity: str = Query(default="recording"), q: str = Query(min_length=1, max_length=200), limit: int = Query(default=10, ge=1, le=25)):
+    from integrations.public_services import musicbrainz_search
+    try: return musicbrainz_search(entity, q, limit)
+    except (RuntimeError, ValueError) as exc: raise HTTPException(502, str(exc)) from exc
+
+@router.get("/integrations/listenbrainz/{username}/listens")
+def integration_listenbrainz_listens(username: str, count: int = Query(default=25, ge=1, le=100)):
+    from integrations.public_services import listenbrainz_user_listens
+    try: return listenbrainz_user_listens(username, count)
+    except (RuntimeError, ValueError) as exc: raise HTTPException(502, str(exc)) from exc
+
+@router.get("/integrations/listenbrainz/{username}/recommendations")
+def integration_listenbrainz_recommendations(username: str):
+    from integrations.public_services import listenbrainz_recommendations
+    try: return listenbrainz_recommendations(username)
+    except (RuntimeError, ValueError) as exc: raise HTTPException(502, str(exc)) from exc
+
+@router.get("/integrations/github/repositories")
+def integration_github_repositories(q: str = Query(min_length=1, max_length=200), limit: int = Query(default=10, ge=1, le=30)):
+    from integrations.http import get_json
+    from integrations.credentials import CredentialVault
+    token = CredentialVault(DATA_DIR).get("github") or os.getenv("GITHUB_TOKEN", "").strip()
+    headers = {"Accept":"application/vnd.github+json"}
+    if token: headers["Authorization"] = "Bearer " + token
+    try:
+        return get_json("https://api.github.com/search/repositories",
+                        params={"q":q,"per_page":limit,"sort":"stars"}, headers=headers)
+    except RuntimeError as exc: raise HTTPException(502, str(exc)) from exc
+
+@router.get("/integrations/notion/search")
+def integration_notion_search(q: str = Query(default="", max_length=200)):
+    from integrations.credentials import CredentialVault
+    token = CredentialVault(DATA_DIR).get("notion") or os.getenv("NOTION_API_TOKEN", "").strip()
+    if not token: raise HTTPException(503, "Add a Notion integration token in Arcana's local integration settings.")
+    from integrations.http import get_json
+    try:
+        import httpx
+        response = httpx.post("https://api.notion.com/v1/search",
+            headers={"Authorization":"Bearer "+token,"Notion-Version":"2022-06-28","Content-Type":"application/json"},
+            json={"query":q},timeout=15.0)
+        response.raise_for_status()
+        return response.json()
+    except Exception as exc: raise HTTPException(502, "Notion could not complete the search request.") from exc
+
+@router.post("/integrations/notion/pages")
+def integration_notion_create_page(body:NotionPageCreateIn):
+    from integrations.credentials import CredentialVault
+    token=CredentialVault(DATA_DIR).get("notion")
+    if not token: raise HTTPException(503,"Connect Notion first.")
+    import httpx
+    blocks=[{"object":"block","type":"paragraph","paragraph":{"rich_text":[{"type":"text","text":{"content":part[:2000]}}]}}
+            for part in [body.content[i:i+2000] for i in range(0,len(body.content),2000)][:50] if part]
+    payload={"parent":{"type":"page_id","page_id":body.parent_page_id},
+             "properties":{"title":{"title":[{"type":"text","text":{"content":body.title}}]}},
+             "children":blocks}
+    try:
+        response=httpx.post("https://api.notion.com/v1/pages",
+            headers={"Authorization":"Bearer "+token,"Notion-Version":"2022-06-28"},
+            json=payload,timeout=20.0)
+        response.raise_for_status();return response.json()
+    except Exception as exc: raise HTTPException(502,"Notion could not create the page. Check that the integration can access the parent page.") from exc
+
+@router.post("/integrations/discord/messages")
+def integration_discord_send_message(body:DiscordMessageIn):
+    from integrations.credentials import CredentialVault
+    token=CredentialVault(DATA_DIR).get("discord")
+    if not token: raise HTTPException(503,"Connect a Discord bot token first.")
+    import httpx
+    try:
+        response=httpx.post("https://discord.com/api/v10/channels/"+body.channel_id+"/messages",
+            headers={"Authorization":"Bot "+token},json={"content":body.content},timeout=15.0)
+        response.raise_for_status();return response.json()
+    except Exception as exc: raise HTTPException(502,"Discord could not send the message. Check the bot's channel permissions.") from exc
+
+@router.post("/integrations/github/{owner}/{repository}/issues")
+def integration_github_create_issue(owner:str,repository:str,body:GitHubIssueCreateIn):
+    from integrations.credentials import CredentialVault
+    token=CredentialVault(DATA_DIR).get("github")
+    if not token: raise HTTPException(503,"Connect a GitHub token first.")
+    if owner!=body.owner or repository!=body.repository: raise HTTPException(400,"Repository path does not match request body.")
+    import httpx
+    try:
+        response=httpx.post(f"https://api.github.com/repos/{owner}/{repository}/issues",
+            headers={"Authorization":"Bearer "+token,"Accept":"application/vnd.github+json"},
+            json={"title":body.title,"body":body.body},timeout=15.0)
+        response.raise_for_status();return response.json()
+    except Exception as exc: raise HTTPException(502,"GitHub could not create the issue. Check repository permissions.") from exc
+
+@router.post("/integrations/listenbrainz/submit")
+def integration_listenbrainz_submit(body:ListenBrainzSubmitIn):
+    from integrations.credentials import CredentialVault
+    token=CredentialVault(DATA_DIR).get("listenbrainz")
+    if not token: raise HTTPException(503,"Connect a ListenBrainz user token first.")
+    import httpx, time
+    payload={"listen_type":"single","payload":[{"listened_at":body.listened_at or int(time.time()),
+        "track_metadata":{"artist_name":body.artist,"track_name":body.track,
+        **({"release_name":body.album} if body.album else {})}}]}
+    try:
+        response=httpx.post("https://api.listenbrainz.org/1/submit-listens",
+            headers={"Authorization":"Token "+token},json=payload,timeout=15.0)
+        response.raise_for_status();return {"submitted":True}
+    except Exception as exc: raise HTTPException(502,"ListenBrainz rejected the listen submission.") from exc
+
+@router.get("/integrations/discord/bot")
+def integration_discord_bot_status():
+    from integrations.credentials import CredentialVault
+    token = CredentialVault(DATA_DIR).get("discord") or os.getenv("DISCORD_BOT_TOKEN", "").strip()
+    if not token: return {"configured":False,"connected":False}
+    from integrations.http import get_json
+    try:
+        return {"configured":True,"connected":True,"bot":get_json(
+            "https://discord.com/api/v10/users/@me",headers={"Authorization":"Bot "+token})}
+    except RuntimeError as exc: raise HTTPException(502,str(exc)) from exc
+
 db=ProductivityStore()
 _google_calendar = None
+_microsoft_graph = None
 _ai_provider = None
 
 def set_ai_provider(provider):
@@ -31,6 +256,13 @@ def _google():
         from productivity.store import DB_PATH
         _google_calendar = GoogleCalendar(DB_PATH.parent, db)
     return _google_calendar
+
+def _microsoft():
+    global _microsoft_graph
+    if _microsoft_graph is None:
+        from integrations.microsoft import MicrosoftGraph
+        _microsoft_graph = MicrosoftGraph(DATA_DIR)
+    return _microsoft_graph
 
 @router.get("/google/status")
 def google_calendar_status():
@@ -53,9 +285,131 @@ def google_calendar_sync():
     except GoogleCalendarError as exc:
         raise HTTPException(502,str(exc)) from exc
 
+@router.get("/google/events")
+def google_calendar_events(limit:int=Query(default=30,ge=1,le=100)):
+    from productivity.google_calendar import GoogleCalendarError
+    try: return _google().calendar_events(limit)
+    except GoogleCalendarError as exc: raise HTTPException(502,str(exc)) from exc
+
 @router.post("/google/disconnect")
 def google_calendar_disconnect():
     return _google().disconnect()
+
+@router.get("/microsoft/status")
+def microsoft_status():
+    try: return _microsoft().status()
+    except RuntimeError as exc: raise HTTPException(503,str(exc)) from exc
+
+@router.post("/microsoft/connect")
+def microsoft_connect():
+    try: return _microsoft().begin_connect()
+    except RuntimeError as exc: raise HTTPException(503,str(exc)) from exc
+
+@router.post("/microsoft/complete")
+def microsoft_complete():
+    try: return _microsoft().complete_connect()
+    except RuntimeError as exc: raise HTTPException(400,str(exc)) from exc
+
+@router.post("/microsoft/disconnect")
+def microsoft_disconnect():
+    return _microsoft().disconnect()
+
+@router.get("/microsoft/mail")
+def microsoft_mail(limit:int=Query(default=20,ge=1,le=50)):
+    try: return _microsoft().mail(limit)
+    except (RuntimeError,ValueError) as exc: raise HTTPException(502,str(exc)) from exc
+
+@router.get("/microsoft/drive")
+def microsoft_drive(limit:int=Query(default=30,ge=1,le=100)):
+    try: return _microsoft().drive(limit)
+    except (RuntimeError,ValueError) as exc: raise HTTPException(502,str(exc)) from exc
+
+@router.get("/microsoft/todo/lists")
+def microsoft_todo_lists():
+    try: return _microsoft().todo_lists()
+    except (RuntimeError,ValueError) as exc: raise HTTPException(502,str(exc)) from exc
+
+@router.post("/microsoft/mail/send")
+def microsoft_mail_send(body:OfficialEmailSendIn):
+    try: return _microsoft().mail_send(body.to,body.subject,body.body)
+    except (RuntimeError,ValueError) as exc: raise HTTPException(502,str(exc)) from exc
+
+@router.post("/microsoft/todo/lists/{list_id}/tasks")
+def microsoft_todo_create(list_id:str,body:OfficialTaskCreateIn):
+    try: return _microsoft().todo_create(list_id,body.title)
+    except (RuntimeError,ValueError) as exc: raise HTTPException(502,str(exc)) from exc
+
+@router.get("/microsoft/todo/lists/{list_id}/tasks")
+def microsoft_todo_tasks(list_id:str):
+    try: return _microsoft().todo_tasks(list_id)
+    except (RuntimeError,ValueError) as exc: raise HTTPException(502,str(exc)) from exc
+
+@router.get("/google/gmail")
+def google_gmail_search(q: str = Query(default="in:inbox", max_length=500), limit: int = Query(default=20, ge=1, le=50)):
+    from productivity.google_calendar import GoogleCalendarError
+    try: return _google().gmail_search(q, limit)
+    except GoogleCalendarError as exc: raise HTTPException(502, str(exc)) from exc
+
+@router.post("/google/gmail/send")
+def google_gmail_send(body:OfficialEmailSendIn):
+    from productivity.google_calendar import GoogleCalendarError
+    try: return _google().gmail_send(body.to,body.subject,body.body)
+    except GoogleCalendarError as exc: raise HTTPException(502,str(exc)) from exc
+
+@router.post("/google/tasks")
+def google_tasks_create(body:OfficialTaskCreateIn):
+    from productivity.google_calendar import GoogleCalendarError
+    try: return _google().tasks_create(body.title,body.notes)
+    except GoogleCalendarError as exc: raise HTTPException(502,str(exc)) from exc
+
+@router.get("/google/gmail/{message_id}")
+def google_gmail_message(message_id: str):
+    from productivity.google_calendar import GoogleCalendarError
+    try: return _google().gmail_message(message_id)
+    except GoogleCalendarError as exc: raise HTTPException(502, str(exc)) from exc
+
+@router.get("/google/drive")
+def google_drive_search(q: str = Query(default="", max_length=120), limit: int = Query(default=30, ge=1, le=100)):
+    from productivity.google_calendar import GoogleCalendarError
+    try: return _google().drive_search(q, limit)
+    except GoogleCalendarError as exc: raise HTTPException(502, str(exc)) from exc
+
+@router.get("/google/docs/{document_id}")
+def google_docs_get(document_id: str):
+    from productivity.google_calendar import GoogleCalendarError
+    try: return _google().docs_get(document_id)
+    except GoogleCalendarError as exc: raise HTTPException(502, str(exc)) from exc
+
+@router.post("/google/docs")
+def google_docs_create(body:GoogleDocCreateIn):
+    from productivity.google_calendar import GoogleCalendarError
+    try: return _google().docs_create(body.title,body.content)
+    except GoogleCalendarError as exc: raise HTTPException(502,str(exc)) from exc
+
+@router.put("/google/sheets")
+def google_sheets_update(body:GoogleSheetUpdateIn):
+    from productivity.google_calendar import GoogleCalendarError
+    try: return _google().sheets_update(body.spreadsheet_id,body.range_name,body.values)
+    except GoogleCalendarError as exc: raise HTTPException(502,str(exc)) from exc
+
+@router.get("/google/sheets/{spreadsheet_id}")
+def google_sheets_get(spreadsheet_id: str, range_name: str = Query(default="A1:Z50", max_length=100)):
+    from productivity.google_calendar import GoogleCalendarError
+    try: return _google().sheets_get(spreadsheet_id, range_name)
+    except GoogleCalendarError as exc: raise HTTPException(502, str(exc)) from exc
+
+@router.get("/google/tasks")
+def google_tasks_list(limit: int = Query(default=50, ge=1, le=100)):
+    from productivity.google_calendar import GoogleCalendarError
+    try: return _google().tasks_list(limit)
+    except GoogleCalendarError as exc: raise HTTPException(502, str(exc)) from exc
+
+@router.get("/google/youtube/search")
+def google_youtube_search(q: str = Query(min_length=1, max_length=200), limit: int = Query(default=10, ge=1, le=25)):
+    from productivity.google_calendar import GoogleCalendarError
+    try: return _google().youtube_search(q, limit)
+    except GoogleCalendarError as exc: raise HTTPException(502, str(exc)) from exc
+
 
 @router.get("/weather")
 def current_weather(lat:float=Query(ge=-90,le=90),lon:float=Query(ge=-180,le=180)):
@@ -192,10 +546,6 @@ class DynamicWidgetIn(BaseModel):
     timezone:str=Field(default="Asia/Kolkata",min_length=3,max_length=64)
     interval_seconds:int=Field(default=300,ge=60,le=3600)
     size:Literal["small","wide"]="small"
-class ExternalPluginGrant(BaseModel):
-    enabled:bool
-    permissions:list[str]=Field(default_factory=list,max_length=8)
-
 @router.get("/overview")
 def overview():
     return {"todos":db.rows("SELECT * FROM todos ORDER BY CASE priority WHEN 'urgent' THEN 0 WHEN 'high' THEN 1 WHEN 'normal' THEN 2 ELSE 3 END,due_at LIMIT 8"),

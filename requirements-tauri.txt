@@ -13,3 +13,5 @@ tzdata==2025.3
 pycaw==20240210
 
 python-docx==1.2.0
+google-auth-oauthlib>=1.2,<2
+msal>=1.30,<2

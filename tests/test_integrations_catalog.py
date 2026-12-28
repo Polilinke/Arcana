@@ -20,4 +20,4 @@ def test_catalog_ids_are_unique_and_entries_explain_auth_and_free_access():
     for item in items:
         assert item["auth"]
         assert item["free_access"]
-        assert item["status"] in {"existing", "planned"}
+        assert item["status"] in {"existing", "partial", "planned"}

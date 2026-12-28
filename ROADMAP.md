@@ -266,21 +266,23 @@ Still intentionally incomplete or environment-dependent:
 - [ ] Add more character packs and a richer visual character editor.
 
 ### Priority 3: Official service integrations
-- [x] Add the first-party integrations package and catalogue API; no external ZIP package is needed.
-- [x] Add the Integrations workspace showing all 19 selected services, authentication method, free-access caveats and implementation status.
-- [x] Add catalogue tests for service coverage, unique IDs and required metadata.
-- [ ] Shared account-connection layer for OAuth 2.0 Authorization Code + PKCE, secure token storage, refresh and revocation.
-- [ ] Shared API client foundation with timeouts, retries, rate-limit handling, safe error reporting and provider-specific validation.
-- [ ] Google: expand existing Calendar OAuth to Gmail, Drive, Docs, Sheets and Tasks using least-privilege scopes.
-- [ ] Microsoft: Outlook, OneDrive and Microsoft To Do through Microsoft Graph and personal-account-compatible permissions.
-- [ ] Music: complete Last.fm integration and add MusicBrainz and ListenBrainz APIs.
-- [ ] AI: retain Gemini and Groq provider support and unify their connection diagnostics.
-- [ ] Research and developer tools: Wikipedia and GitHub public/authenticated API actions.
-- [ ] Productivity and communication: Notion and Discord integrations within their official API restrictions.
-- [ ] YouTube: consolidate existing supported YouTube functionality with official YouTube API actions where available.
-- [ ] Per-integration permission scopes, consent explanations, disconnect/revoke controls and AI-planner action registration.
-- [ ] Provider-specific connection diagnostics and credential validation without exposing secrets to logs or the AI model.
-- [ ] Integration tests with mocked provider responses plus live verification when developer credentials are available.
+- [x] First-party catalogue API and Integrations workspace for all 19 selected services.
+- [x] Shared HTTP client with timeouts, safe provider errors, and bounded requests.
+- [x] Google OAuth scope expansion and service adapters for Gmail, Calendar, Drive, Docs, Sheets, Tasks and YouTube.
+- [x] Microsoft personal-account device-code OAuth and Graph adapters for Outlook, OneDrive and Microsoft To Do.
+- [x] MusicBrainz and ListenBrainz public API adapters; retain existing Last.fm account/scrobbling support.
+- [x] Retain existing Gemini and Groq model-provider integrations.
+- [x] Wikipedia and GitHub public/authenticated API actions.
+- [x] Notion and Discord token validation plus supported API actions.
+- [x] Windows DPAPI-backed local credential vault for Notion, Discord, GitHub and ListenBrainz tokens.
+- [x] Provider connection status and account connect/disconnect controls in the Integrations workspace.
+- [x] Register safe read-only official integration actions with Arcana's AI task planner.
+- [x] Add unit tests for public API adapters, credential vault behaviour and planner routing.
+- [ ] Configure and verify Arcana's Google Desktop OAuth client, consent screen and required API enablement; verify all requested scopes on a real Windows account.
+- [ ] Configure and verify the Microsoft public-client application ID and device-code sign-in on a real personal account.
+- [ ] Add confirmation-aware planner execution for external writes (send email/message, create Notion pages, GitHub issues and provider tasks).
+- [ ] Complete end-to-end tests for all 19 services with real provider accounts and verify free-tier quotas/permissions.
+- [ ] Improve provider-specific settings and account diagnostics; test credential recovery and revocation on Windows.
 - [ ] No external ZIP-plugin installation or arbitrary third-party plugin execution; this is out of scope.
 
 ### Priority 4: Windows integration
