@@ -1227,7 +1227,7 @@ async def plan_intelligence_task(body: TaskPlanRequest):
     steps = None
     used_ai = False
     if assistant is not None and policy in {"always", "selective"} and (
-        policy == "always" or any(word in body.task.casefold() for word in ("plan", "organise", "prepare", "research", "coordinate", "schedule", "gmail", "google drive", "google tasks", "youtube", "outlook", "onedrive", "microsoft to do", "wikipedia", "musicbrainz", "listenbrainz", "github", "notion", "discord", "last.fm", "gemini", "groq"))
+        policy == "always" or any(word in body.task.casefold() for word in ("plan", "organise", "prepare", "research", "coordinate", "schedule", "gmail", "google calendar", "google drive", "google tasks", "youtube", "outlook", "onedrive", "microsoft to do", "wikipedia", "musicbrainz", "listenbrainz", "github", "notion", "discord", "last.fm", "gemini", "groq"))
     ):
         try:
             steps = await asyncio.to_thread(ai_plan, body.task, context, assistant.provider)
