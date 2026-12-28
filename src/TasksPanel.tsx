@@ -21,7 +21,7 @@ const statusLabel: Record<string, string> = {
 const statusTone = (status: string) =>
   ["completed"].includes(status) ? "success" :
   ["failed", "interrupted"].includes(status) ? "danger" :
-  ["running"].includes(status) ? "active" :
+  ["queued", "running"].includes(status) ? "active" :
   ["needs_input", "paused"].includes(status) ? "warning" : "quiet";
 
 function timeLabel(value?: string) {
@@ -61,9 +61,9 @@ export default function TasksPanel() {
   }, [hasRunning, selected?.id]);
 
   const visibleItems = useMemo(() => filter === "all" ? items : items.filter(item =>
-    filter === "active" ? ["planned", "running", "needs_input", "paused", "interrupted", "failed"].includes(item.status) : item.status === filter
+    filter === "active" ? ["planned", "queued", "running", "needs_input", "paused", "interrupted", "failed"].includes(item.status) : item.status === filter
   ), [items, filter]);
-  const activeCount = items.filter(item => ["planned", "running", "needs_input", "paused", "interrupted", "failed"].includes(item.status)).length;
+  const activeCount = items.filter(item => ["planned", "queued", "running", "needs_input", "paused", "interrupted", "failed"].includes(item.status)).length;
   const completedCount = items.filter(item => item.status === "completed").length;
   const completedSteps = selected?.steps.filter(step => step.status === "completed").length || 0;
   const progress = selected?.steps.length ? Math.round(completedSteps / selected.steps.length * 100) : 0;
