@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import {
-  Activity, AudioLines, Bot, CalendarDays, Check, ChevronDown, Clock3, Copy, Mic, MicOff, MessageCircle, ListTodo,
+  Activity, AudioLines, Bot, CalendarDays, Check, ChevronDown, Clock3, Copy, Mic, MicOff, MessageCircle, ListTodo, FolderKanban, PanelsTopLeft,
   Palette, Pencil, Plus, RotateCcw, Search, Send, Settings2, Sparkles, Trash2, Volume2, VolumeX, Waves, X, Music, KeyRound, Globe
 } from "lucide-react";
 import "./style.css";
@@ -14,6 +14,8 @@ import AdvancedPanel from "./AdvancedPanel";
 import CompanionPanel from "./CompanionPanel";
 import LiveWidgetsPanel from "./LiveWidgetsPanel";
 import BrowserPanel from "./BrowserPanel";
+import ProjectsPanel from "./ProjectsPanel";
+import ModulesPanel from "./ModulesPanel";
 import SetupWizard from "./SetupWizard";
 import { KONAMI, matchEgg } from "./eggs";
 import HudCanvas from "./hud/HudCanvas";
@@ -46,10 +48,12 @@ const TABS = [
   { id: "Chat", icon: MessageCircle, label: "Chat" },
   { id: "History", icon: Clock3, label: "History" },
   { id: "Memory", icon: Bot, label: "Memory" },
+  { id: "Projects", icon: FolderKanban, label: "Projects" },
   { id: "Brain", icon: Sparkles, label: "Brain" },
   { id: "System", icon: Activity, label: "System" },
   { id: "Tasks", icon: ListTodo, label: "Tasks" },
   { id: "Productivity", icon: CalendarDays, label: "Productivity" },
+  { id: "Modules", icon: PanelsTopLeft, label: "Modules" },
   { id: "Advanced", icon: Sparkles, label: "Advanced" },
   { id: "Companion", icon: Bot, label: "Companion" },
   { id: "Widgets", icon: Activity, label: "Widgets" },
@@ -1135,6 +1139,8 @@ export default function App() {
           </div>
         </section>}
 
+        {activeTab === "Projects" && <ProjectsPanel />}
+        {activeTab === "Modules" && <ModulesPanel />}
         {activeTab === "Brain" && <BrainPanel />}
         {activeTab === "System" && <SystemPanel />}
         {activeTab === "Productivity" && <ProductivityPanel />}
