@@ -285,6 +285,12 @@ def google_calendar_sync():
     except GoogleCalendarError as exc:
         raise HTTPException(502,str(exc)) from exc
 
+@router.get("/google/events")
+def google_calendar_events(limit:int=Query(default=30,ge=1,le=100)):
+    from productivity.google_calendar import GoogleCalendarError
+    try: return _google().calendar_events(limit)
+    except GoogleCalendarError as exc: raise HTTPException(502,str(exc)) from exc
+
 @router.post("/google/disconnect")
 def google_calendar_disconnect():
     return _google().disconnect()
