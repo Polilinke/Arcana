@@ -15,10 +15,11 @@ def connection_status(data_dir: Path) -> dict[str, dict]:
     for ident, envs, label in [
         ("gemini",("GEMINI_API_KEY",),"API key"),
         ("groq",("GROQ_API_KEY",),"API key"),
-        ("lastfm",("LASTFM_API_KEY","LASTFM_SHARED_SECRET"),"API key + account authorisation"),
     ]:
         configured=all(bool(os.getenv(name,"").strip()) for name in envs)
         statuses[ident]={"configured":configured,"connected":configured,"method":label}
+    from music.lastfm import LastFmClient
+    statuses["lastfm"]=LastFmClient(data_dir).status()
     for ident in ("notion","discord","github"):
         configured=vault.has(ident)
         statuses[ident]={"configured":configured,"connected":configured,
