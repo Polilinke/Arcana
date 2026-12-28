@@ -36,6 +36,7 @@ def execute_read_action(tool: str, args: dict, data_dir: Path):
     if tool.startswith("integrations.google_"):
         from productivity.api import _google
         client=_google()
+        if tool=="integrations.google_calendar_events": return client.calendar_events()
         if tool=="integrations.google_gmail_search": return client.gmail_search(args["query"])
         if tool=="integrations.google_drive_search": return client.drive_search(args["query"])
         if tool=="integrations.google_tasks_list": return client.tasks_list()
