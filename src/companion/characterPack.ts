@@ -100,6 +100,11 @@ const extraExpressions = [
     { slot: "mouth", scaleX: 0.08, scaleY: 0.05 },
     { slot: "upperArm.l", rotate: 3 }, { slot: "upperArm.r", rotate: -3 },
   ] },
+  { id: "neutral", poses: [
+    { slot: "brow.l", rotate: 0 }, { slot: "brow.r", rotate: 0 },
+    { slot: "eye.l", scaleY: 0 }, { slot: "eye.r", scaleY: 0 },
+    { slot: "head", rotate: 0 }, { slot: "mouth", scaleX: 0, scaleY: 0 },
+  ] },
   { id: "bored", poses: [
     { slot: "brow.l", translateY: 3 }, { slot: "brow.r", translateY: 3 },
     { slot: "eye.l", scaleY: -0.58 }, { slot: "eye.r", scaleY: -0.58 },
