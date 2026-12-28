@@ -60,6 +60,10 @@ class GoogleCalendar:
             from google.oauth2.credentials import Credentials
             from google.auth.transport.requests import Request
             credentials=Credentials.from_authorized_user_file(str(self.token_file),SCOPES)
+            granted=set(credentials.scopes or [])
+            missing=set(SCOPES)-granted
+            if missing:
+                raise GoogleCalendarError("Google permissions have changed. Reconnect your Google account to approve the expanded integration scopes.")
             if credentials.expired and credentials.refresh_token:
                 credentials.refresh(Request())
                 self.token_file.write_text(credentials.to_json(),encoding="utf-8")
