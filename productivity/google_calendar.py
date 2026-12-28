@@ -18,8 +18,8 @@ SCOPES=[
     "https://www.googleapis.com/auth/gmail.send",
     "https://www.googleapis.com/auth/calendar.events",
     "https://www.googleapis.com/auth/drive.readonly",
-    "https://www.googleapis.com/auth/documents.readonly",
-    "https://www.googleapis.com/auth/spreadsheets.readonly",
+    "https://www.googleapis.com/auth/documents",
+    "https://www.googleapis.com/auth/spreadsheets",
     "https://www.googleapis.com/auth/tasks",
     "https://www.googleapis.com/auth/youtube.readonly",
 ]
@@ -169,6 +169,25 @@ class GoogleCalendar:
     def docs_get(self, document_id: str) -> dict[str, Any]:
         if not document_id or len(document_id) > 200: raise GoogleCalendarError("Invalid Google Docs document ID.")
         return self._request("GET", "https://docs.googleapis.com/v1/documents/" + document_id)
+
+    def docs_create(self, title: str, content: str = "") -> dict[str, Any]:
+        if not title.strip() or len(title)>200 or len(content)>100000:
+            raise GoogleCalendarError("Document title or content is invalid.")
+        document=self._request("POST","https://docs.googleapis.com/v1/documents",json={"title":title.strip()})
+        document_id=document.get("documentId")
+        if document_id and content:
+            self._request("POST","https://docs.googleapis.com/v1/documents/"+document_id+":batchUpdate",
+                          json={"requests":[{"insertText":{"location":{"index":1},"text":content}}]})
+        return {"documentId":document_id,"title":document.get("title"),"url":"https://docs.google.com/document/d/"+str(document_id)+"/edit" if document_id else None}
+
+    def sheets_update(self, spreadsheet_id: str, range_name: str, values: list[list[Any]]) -> dict[str, Any]:
+        if not spreadsheet_id or len(spreadsheet_id)>200 or not range_name or len(range_name)>100:
+            raise GoogleCalendarError("Spreadsheet ID or range is invalid.")
+        if len(values)>100 or any(len(row)>50 for row in values):
+            raise GoogleCalendarError("Spreadsheet updates are limited to 100 rows and 50 columns per request.")
+        return self._request("PUT","https://sheets.googleapis.com/v4/spreadsheets/"+spreadsheet_id+
+            "/values/"+__import__("urllib.parse",fromlist=["quote"]).quote(range_name,safe="!:"),
+            params={"valueInputOption":"USER_ENTERED"},json={"values":values})
 
     def sheets_get(self, spreadsheet_id: str, range_name: str = "A1:Z50") -> dict[str, Any]:
         if not spreadsheet_id or len(spreadsheet_id) > 200: raise GoogleCalendarError("Invalid Google Sheets ID.")
