@@ -478,7 +478,7 @@ Arcana maintains its own curated integrations. The product direction is **not** 
 - [~] Local project workspaces with descriptions, project-only instructions and colour identity.
 - [~] Link conversations, documents, notes, tasks, browser research and URLs without copying source content.
 - [~] Explicit project context preview; no automatic cross-project memory sharing.
-- [ ] Project-aware chat and task planning with explicit project selection.
+- [~] Project-aware task planning with explicit project selection and project-only context; chat is not yet project-scoped.
 - [ ] Memory provenance, tags, grouping, edit/delete controls and project knowledge graph.
 - [ ] Advanced retrieval reranking, cross-document comparison and contradiction detection.
 
