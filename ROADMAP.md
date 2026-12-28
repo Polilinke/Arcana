@@ -270,7 +270,8 @@ Still intentionally incomplete or environment-dependent:
 ### Priority 3: Secure extensibility
 - [ ] Executable third-party plugin runtime with a strict sandbox.
 - [ ] Capability permissions, lifecycle management and audit logs.
-- [ ] Generic OAuth flow and secure credential storage for plugins.
+- [x] API-key manifest declarations, secure setup prompt and Windows DPAPI-backed storage for installed external plugins.
+- [ ] Generic OAuth flow and account authorisation for external plugins.
 - [ ] Plugin discovery, installation, updates and removal experience.
 
 ### Priority 4: Windows integration
