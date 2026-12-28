@@ -323,18 +323,22 @@ Arcana maintains its own curated integrations. The product direction is **not** 
 - [x] Separate frameless, always-on-top, resizable and draggable desktop companion window.
 - [x] HUD listening, thinking, speaking and standby activity states.
 
+### In progress — PR #16 companion completion
+- [~] Replace rapid repeated companion HTTP polling with one local event stream; publish only state changes and retain a slow fallback for environments without EventSource.
+- [~] Synchronise speaking, thinking and listening state between the main workspace and the independent floating window.
+- [~] Expand automatic response-mood mapping and expose all 15 gestures supported by the bundled Kugutu character pack.
+- [~] Add four authored character presets, validated appearance persistence, beard options, and separate outfit, hair and eye colour controls.
+- [~] Add pointer-driven gaze tracking, subtle idle breathing, speaking/thinking motion and reduced-motion support.
+- [~] Persist floating companion window size and position between launches.
+- [~] Apply current gesture and viseme state when a character player finishes mounting, so opening the floating window mid-speech does not miss the active state.
+
 ### Planned
-- [ ] Persist companion window position, size and display choice.
-- [ ] Smooth transitions between expression and gesture states.
-- [ ] Context-aware expressions for listening, thinking, speaking, working, success, failure and waiting.
-- [ ] Improve viseme timing and validate installed Windows voices, including British and Russian voice availability.
-- [ ] Listening feedback and interruption states.
-- [ ] Eye direction and subtle idle animation, with reduced-motion controls.
-- [ ] More character packs and a visual character editor.
-- [ ] Companion docking, floating, scale and position preferences.
-- [ ] Voice profiles with per-profile voice, speed and volume.
-- [ ] Live transcript, echo cancellation and microphone feedback suppression.
-- [ ] Wake-word accuracy and noise testing across accents and supported hardware.
+- [ ] Restore the companion to a visible monitor when the saved monitor layout is no longer available.
+- [ ] Add more original character packs and a visual character editor.
+- [ ] Add docking and snap-to-edge behaviour.
+- [ ] Add per-companion voice selection, speed and volume presets.
+- [ ] Add optional live transcript and richer interruption feedback.
+- [ ] Improve microphone echo suppression and wake-word accuracy across accents and noisy environments.
 
 ### Verification and limitations
 - [!] Arcana uses Windows-installed speech voices through System.Speech.Synthesis; it does not bundle separate British or Russian voice packs. Availability depends on voices exposed by the API on that Windows installation.
