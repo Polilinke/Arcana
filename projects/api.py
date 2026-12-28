@@ -160,6 +160,10 @@ def add_project_resource(project_id: str, payload: ResourceCreate) -> dict:
         raise HTTPException(status_code=422, detail="Unsupported project resource type.")
     if not resource_id:
         raise HTTPException(status_code=422, detail="Resource ID cannot be blank.")
+    if kind == "url":
+        parsed = urlparse(resource_id)
+        if parsed.scheme not in {"http", "https"} or not parsed.netloc or parsed.username or parsed.password:
+            raise HTTPException(status_code=422, detail="Project URLs must be valid HTTP or HTTPS addresses.")
     with _db() as db:
         _require(db, project_id)
         resource_count = db.execute(
