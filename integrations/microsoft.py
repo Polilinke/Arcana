@@ -86,3 +86,6 @@ class MicrosoftGraph:
         return self.request("/me/drive/root/children",{"$top":max(1,min(limit,100)),"$select":"id,name,size,lastModifiedDateTime,webUrl,file,folder"})
     def todo_lists(self)->dict:
         return self.request("/me/todo/lists")
+    def todo_tasks(self,list_id:str)->dict:
+        if not list_id or len(list_id)>200 or "/" in list_id: raise ValueError("Invalid Microsoft To Do list ID.")
+        return self.request("/me/todo/lists/"+list_id+"/tasks",{"$top":100})
