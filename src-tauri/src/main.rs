@@ -149,16 +149,21 @@ fn emit_browser_tabs(app: &AppHandle) {
 fn record_visit(app: &AppHandle, tab_id: &str, url: &str, title: Option<String>) {
     let Ok(parsed) = validate_browser_url(url) else { return; };
     let Some(state) = app.try_state::<BrowserState>() else { return; };
-    let mut is_private = false;
-    if let Ok(mut tabs) = state.tabs.lock() {
-        if let Some(tab) = tabs.iter_mut().find(|tab| tab.id == tab_id) {
+    let is_private = match state.tabs.lock() {
+        Ok(mut tabs) => {
+            let Some(tab) = tabs.iter_mut().find(|tab| tab.id == tab_id) else {
+                // A navigation callback can race tab registration. Never assume an
+                // unknown tab is public: that could leak a private URL into history.
+                return;
+            };
             tab.url = parsed.to_string();
             if let Some(value) = title.clone().filter(|value| !value.trim().is_empty()) {
                 tab.title = value;
             }
-            is_private = tab.private_mode;
+            tab.private_mode
         }
-    }
+        Err(_) => return,
+    };
     if !is_private {
         if let Ok(mut store) = state.store.lock() {
             let page_title = title.filter(|value| !value.trim().is_empty())
@@ -608,10 +613,17 @@ async fn clear_browser_site_data(app: AppHandle) -> Result<(), String> {
         .map_err(|error| format!("Could not recreate browser profile: {error}"))?;
     for tab in &tabs {
         create_browser_tab_inner(&app, tab.id.clone(), validate_browser_url(&tab.url)?, tab.private_mode).await?;
+        if let Ok(mut current) = state.tabs.lock() {
+            if let Some(restored) = current.iter_mut().find(|restored| restored.id == tab.id) {
+                restored.title = tab.title.clone();
+                restored.pinned = tab.pinned;
+            }
+        }
     }
     if let Some(active) = tabs.iter().find(|tab| tab.active) {
         activate_browser_tab(app.clone(), active.id.clone()).await?;
     }
+    persist_browser_session(&app);
     Ok(())
 }
 
