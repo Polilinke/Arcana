@@ -1,4 +1,4 @@
-import { useEffect, useRef, type CSSProperties } from "react";
+import { useEffect, useRef, type CSSProperties, type PointerEvent } from "react";
 import { KugutuCharacterPack, type CharacterPlayer } from "@kugutu/react";
 import type { PartSlotKey } from "@kugutu/schema";
 import {
@@ -13,6 +13,7 @@ export type CompanionAppearance = {
   outfit: string;
   glasses: string;
   "hair.accessory": string;
+  beard: string;
 };
 
 type Props = {
@@ -26,13 +27,14 @@ type Props = {
   appearance: CompanionAppearance;
   accent: string;
   scale: number;
+  preset: string;
   onPlayerReady?: (player: CharacterPlayer | null) => void;
 };
 
 export default function CompanionCharacter({
   emotion, intensity = 0.9, gesture, gestureSequence = 0,
   viseme = "sil", visemeDuration = 100, visemeSequence = 0,
-  appearance, accent, scale, onPlayerReady,
+  appearance, accent, scale, preset, onPlayerReady,
 }: Props) {
   const playerRef = useRef<CharacterPlayer | null>(null);
   const previousGesture = useRef(0);
@@ -51,11 +53,12 @@ export default function CompanionCharacter({
   useEffect(() => {
     const player = playerRef.current;
     if (!player) return;
+    player.applyPreset(preset);
     (Object.entries(appearance) as [string, string][]).forEach(([slot, part]) => {
       if (part) player.setPart(slot as PartSlotKey, part);
     });
     player.tunePart("outfit", { color: accent });
-  }, [appearance, accent]);
+  }, [appearance, accent, preset]);
 
   useEffect(() => {
     const player = playerRef.current;
@@ -79,8 +82,16 @@ export default function CompanionCharacter({
     if (visemeSequence === 0 && playerRef.current) playerRef.current.stopSpeaking();
   }, [visemeSequence]);
 
+  function followPointer(event: PointerEvent<HTMLDivElement>) {
+    const bounds = event.currentTarget.getBoundingClientRect();
+    if (!bounds.width || !bounds.height) return;
+    const x = Math.max(-1, Math.min(1, ((event.clientX - bounds.left) / bounds.width - 0.5) * 2));
+    const y = Math.max(-1, Math.min(1, ((event.clientY - bounds.top) / bounds.height - 0.5) * 2));
+    playerRef.current?.lookAt({ x, y });
+  }
+
   return (
-    <div className="kugutu-companion" style={{
+    <div className="kugutu-companion" onPointerMove={followPointer} onPointerLeave={() => playerRef.current?.lookAt({ x: 0, y: 0 })} style={{
       "--companion-accent": accent,
       "--companion-scale": scale,
     } as CSSProperties}>
@@ -93,6 +104,7 @@ export default function CompanionCharacter({
           onPlayerReady?.(player);
           if (player) {
             player.setEmotion(emotion, emotion === "neutral" ? 0 : intensity);
+            player.applyPreset(preset);
             (Object.entries(appearance) as [string, string][]).forEach(([slot, part]) => {
               if (part) player.setPart(slot as PartSlotKey, part);
             });
