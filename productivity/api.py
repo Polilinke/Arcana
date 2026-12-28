@@ -22,6 +22,45 @@ def official_integration_status():
     from integrations.accounts import connection_status
     return {"items": connection_status(DATA_DIR)}
 
+@router.post("/integrations/credentials/{service}")
+def save_official_integration_credential(service:str, body:OfficialIntegrationCredentialIn):
+    if service not in {"notion","discord","github"}:
+        raise HTTPException(404,"This integration does not use a manually entered token.")
+    token=body.credential.strip()
+    import httpx
+    if service=="notion":
+        url="https://api.notion.com/v1/users/me"
+        headers={"Authorization":"Bearer "+token,"Notion-Version":"2022-06-28"}
+    elif service=="discord":
+        url="https://discord.com/api/v10/users/@me"
+        headers={"Authorization":"Bot "+token}
+    else:
+        url="https://api.github.com/user"
+        headers={"Authorization":"Bearer "+token,"Accept":"application/vnd.github+json"}
+    try:
+        response=httpx.get(url,headers=headers,timeout=12.0)
+        if response.status_code in (401,403):
+            raise HTTPException(400,"The provider rejected this credential or its permissions.")
+        response.raise_for_status()
+        profile=response.json()
+        from integrations.credentials import CredentialVault
+        CredentialVault(DATA_DIR).set(service,token)
+        display=profile.get("name") or profile.get("login") or profile.get("username") or profile.get("global_name")
+        return {"connected":True,"account":display}
+    except HTTPException: raise
+    except Exception as exc:
+        raise HTTPException(502,"Arcana could not validate the credential with the provider.") from exc
+
+@router.delete("/integrations/credentials/{service}")
+def remove_official_integration_credential(service:str):
+    if service not in {"notion","discord","github"}:
+        raise HTTPException(404,"This integration does not use a manually entered token.")
+    from integrations.credentials import CredentialVault
+    try: CredentialVault(DATA_DIR).remove(service)
+    except RuntimeError as exc: raise HTTPException(500,str(exc)) from exc
+    return {"connected":False}
+
+
 @router.get("/integrations/wikipedia/search")
 def integration_wikipedia_search(q: str = Query(min_length=1, max_length=200)):
     from integrations.public_services import wikipedia_search
@@ -356,6 +395,9 @@ class DynamicWidgetIn(BaseModel):
 class ExternalPluginGrant(BaseModel):
     enabled:bool
     permissions:list[str]=Field(default_factory=list,max_length=8)
+
+class OfficialIntegrationCredentialIn(BaseModel):
+    credential:str=Field(min_length=1,max_length=4096)
 
 @router.get("/overview")
 def overview():
