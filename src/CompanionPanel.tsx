@@ -13,6 +13,8 @@ type Props = {
 
 type CompanionPreferences = {
   accent: string;
+  hairColor: string;
+  eyeColor: string;
   scale: number;
   preset: CompanionPreset;
   appearance: CompanionAppearance;
@@ -21,6 +23,8 @@ type CompanionPreferences = {
 const STORAGE_KEY = "arcana.companion.preferences.v1";
 const DEFAULT_PREFERENCES: CompanionPreferences = {
   accent: "#57d8f4",
+  hairColor: "#263b55",
+  eyeColor: "#75dfff",
   scale: 1,
   preset: "friendly-guide",
   appearance: {
@@ -56,11 +60,13 @@ function loadPreferences(): CompanionPreferences {
     }
     const accent = typeof saved.accent === "string" && /^#[0-9a-fA-F]{6}$/.test(saved.accent)
       ? saved.accent : DEFAULT_PREFERENCES.accent;
+    const hairColor = typeof saved.hairColor === "string" && /^#[0-9a-fA-F]{6}$/.test(saved.hairColor) ? saved.hairColor : DEFAULT_PREFERENCES.hairColor;
+    const eyeColor = typeof saved.eyeColor === "string" && /^#[0-9a-fA-F]{6}$/.test(saved.eyeColor) ? saved.eyeColor : DEFAULT_PREFERENCES.eyeColor;
     const scale = typeof saved.scale === "number" && Number.isFinite(saved.scale)
       ? Math.max(0.7, Math.min(1.35, saved.scale)) : DEFAULT_PREFERENCES.scale;
     const preset = (COMPANION_PRESETS as readonly string[]).includes(saved.preset)
       ? saved.preset as CompanionPreset : DEFAULT_PREFERENCES.preset;
-    return { accent, scale, preset, appearance };
+    return { accent, hairColor, eyeColor, scale, preset, appearance };
   } catch { return DEFAULT_PREFERENCES; }
 }
 
@@ -222,6 +228,8 @@ export default function CompanionPanel({ listening, thinking, micLevel, floating
       visemeSequence={visemeSequence}
       appearance={preferences.appearance}
       accent={preferences.accent}
+      hairColor={preferences.hairColor}
+      eyeColor={preferences.eyeColor}
       scale={preferences.scale}
       preset={preferences.preset}
     />
@@ -302,7 +310,11 @@ export default function CompanionPanel({ listening, thinking, micLevel, floating
             </select>
             <p>Choose a complete character style, then customise individual features below.</p>
             <label htmlFor="companion-accent">Accent colour</label>
-            <div className="companion-colour-control"><input id="companion-accent" type="color" value={preferences.accent} onChange={event => setPreferences(current => ({ ...current, accent: event.target.value }))}/><span>{preferences.accent.toUpperCase()}</span></div>
+            <div className="companion-colour-control"><input id="companion-accent" type="color" value={preferences.accent} onChange={event => setPreferences(current => ({ ...current, accent: event.target.value }))}/><span>Outfit · {preferences.accent.toUpperCase()}</span></div>
+            <label htmlFor="companion-hair-colour">Hair and facial hair</label>
+            <div className="companion-colour-control"><input id="companion-hair-colour" type="color" value={preferences.hairColor} onChange={event => setPreferences(current => ({ ...current, hairColor: event.target.value }))}/><span>{preferences.hairColor.toUpperCase()}</span></div>
+            <label htmlFor="companion-eye-colour">Eye colour</label>
+            <div className="companion-colour-control"><input id="companion-eye-colour" type="color" value={preferences.eyeColor} onChange={event => setPreferences(current => ({ ...current, eyeColor: event.target.value }))}/><span>{preferences.eyeColor.toUpperCase()}</span></div>
             <label htmlFor="companion-scale">Character scale</label>
             <input id="companion-scale" type="range" min="0.7" max="1.35" step="0.05" value={preferences.scale} onChange={event => setPreferences(current => ({ ...current, scale: Number(event.target.value) }))}/>
             <p>Resize the character independently of the Arcana workspace.</p>
