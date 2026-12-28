@@ -12,6 +12,45 @@ from productivity.automation import ConditionError, validate_conditions, evaluat
 
 router=APIRouter(prefix="/productivity",tags=["productivity"])
 
+class ExternalPluginGrant(BaseModel):
+    enabled:bool
+    permissions:list[str]=Field(default_factory=list,max_length=8)
+
+class OfficialIntegrationCredentialIn(BaseModel):
+    credential:str=Field(min_length=1,max_length=4096)
+
+class OfficialEmailSendIn(BaseModel):
+    to:str=Field(min_length=3,max_length=320)
+    subject:str=Field(min_length=1,max_length=500)
+    body:str=Field(max_length=50000)
+
+class OfficialTaskCreateIn(BaseModel):
+    title:str=Field(min_length=1,max_length=500)
+    notes:str=Field(default="",max_length=8000)
+
+class NotionPageCreateIn(BaseModel):
+    parent_page_id:str=Field(min_length=10,max_length=100)
+    title:str=Field(min_length=1,max_length=200)
+    content:str=Field(default="",max_length=10000)
+
+class DiscordMessageIn(BaseModel):
+    channel_id:str=Field(min_length=5,max_length=30)
+    content:str=Field(min_length=1,max_length=2000)
+
+class GitHubIssueCreateIn(BaseModel):
+    owner:str=Field(min_length=1,max_length=100,pattern=r"^[A-Za-z0-9-]+$")
+    repository:str=Field(min_length=1,max_length=100,pattern=r"^[A-Za-z0-9_.-]+$")
+    title:str=Field(min_length=1,max_length=200)
+    body:str=Field(default="",max_length=60000)
+
+class ListenBrainzSubmitIn(BaseModel):
+    artist:str=Field(min_length=1,max_length=300)
+    track:str=Field(min_length=1,max_length=300)
+    album:str=Field(default="",max_length=300)
+    listened_at:int|None=None
+
+
+
 @router.get("/integrations")
 def official_integrations():
     from integrations.catalog import list_integrations
@@ -479,43 +518,6 @@ class DynamicWidgetIn(BaseModel):
     timezone:str=Field(default="Asia/Kolkata",min_length=3,max_length=64)
     interval_seconds:int=Field(default=300,ge=60,le=3600)
     size:Literal["small","wide"]="small"
-class ExternalPluginGrant(BaseModel):
-    enabled:bool
-    permissions:list[str]=Field(default_factory=list,max_length=8)
-
-class OfficialIntegrationCredentialIn(BaseModel):
-    credential:str=Field(min_length=1,max_length=4096)
-
-class OfficialEmailSendIn(BaseModel):
-    to:str=Field(min_length=3,max_length=320)
-    subject:str=Field(min_length=1,max_length=500)
-    body:str=Field(max_length=50000)
-
-class OfficialTaskCreateIn(BaseModel):
-    title:str=Field(min_length=1,max_length=500)
-    notes:str=Field(default="",max_length=8000)
-
-class NotionPageCreateIn(BaseModel):
-    parent_page_id:str=Field(min_length=10,max_length=100)
-    title:str=Field(min_length=1,max_length=200)
-    content:str=Field(default="",max_length=10000)
-
-class DiscordMessageIn(BaseModel):
-    channel_id:str=Field(min_length=5,max_length=30)
-    content:str=Field(min_length=1,max_length=2000)
-
-class GitHubIssueCreateIn(BaseModel):
-    owner:str=Field(min_length=1,max_length=100,pattern=r"^[A-Za-z0-9-]+$")
-    repository:str=Field(min_length=1,max_length=100,pattern=r"^[A-Za-z0-9_.-]+$")
-    title:str=Field(min_length=1,max_length=200)
-    body:str=Field(default="",max_length=60000)
-
-class ListenBrainzSubmitIn(BaseModel):
-    artist:str=Field(min_length=1,max_length=300)
-    track:str=Field(min_length=1,max_length=300)
-    album:str=Field(default="",max_length=300)
-    listened_at:int|None=None
-
 @router.get("/overview")
 def overview():
     return {"todos":db.rows("SELECT * FROM todos ORDER BY CASE priority WHEN 'urgent' THEN 0 WHEN 'high' THEN 1 WHEN 'normal' THEN 2 ELSE 3 END,due_at LIMIT 8"),
