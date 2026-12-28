@@ -97,7 +97,7 @@ export default function CompanionPanel({ listening, thinking, micLevel, floating
       finally { requestInFlight = false; }
     };
     void poll();
-    const timer = window.setInterval(() => { void poll(); }, 30);
+    const timer = window.setInterval(() => { void poll(); }, 60);
     return () => { stopped = true; window.clearInterval(timer); };
   }, []);
 
@@ -146,7 +146,7 @@ export default function CompanionPanel({ listening, thinking, micLevel, floating
     try {
       await fetch(`${API}/companion/state`, {
         method: "POST", headers: { "content-type": "application/json" },
-        body: JSON.stringify({ emotion: next, intensity: 0.95 }),
+        body: JSON.stringify({ emotion: next, intensity }),
       });
     } catch { setNotice("Couldn't update the companion right now."); }
   }
@@ -256,6 +256,9 @@ export default function CompanionPanel({ listening, thinking, micLevel, floating
               {COMPANION_EMOTIONS.map(value => <option key={value} value={value}>{value.charAt(0).toUpperCase() + value.slice(1)}</option>)}
             </select>
             <p>20 expression states, including curious, skeptical, relieved, empathetic and determined.</p>
+            <label htmlFor="companion-intensity">Expression intensity · {Math.round(intensity * 100)}%</label>
+            <input id="companion-intensity" type="range" min="0.2" max="1" step="0.05" value={intensity} onChange={event => { const value=Number(event.target.value); setIntensity(value); void fetch(`${API}/companion/state`, { method:"POST", headers:{"content-type":"application/json"}, body:JSON.stringify({emotion,intensity:value}) }); }}/>
+            <p>Adjust how strongly expressions and gestures are animated.</p>
             <div className="companion-gesture-row">
               {["wave", "nod", "bounce", "shrug", "cheer", "thank-you"].map(value => (
                 <button key={value} className="secondary-button" onClick={() => void playGesture(value)}>{value.replace("-", " ")}</button>
