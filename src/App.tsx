@@ -20,7 +20,6 @@ import HudCanvas from "./hud/HudCanvas";
 import { PRESETS, PRESET_NAMES, TOKENS, effectiveColors, themeVariables, type ThemePreset, type TokenKey } from "./theme";
 import { useMicLevel } from "./voice/useMicLevel";
 import { useVoiceState } from "./voice/useVoiceState";
-import ArcanaCore from "./ArcanaCore";
 
 const ProjectsPanel = lazy(() => import("./ProjectsPanel"));
 const ModulesPanel = lazy(() => import("./ModulesPanel"));
@@ -929,7 +928,7 @@ export default function App() {
     <main className={`app theme-${settings.theme_preset} ${settings.hud_enabled ? "hud-on" : ""} ${pulse ? "egg-pulse" : ""}`}
       style={themeVariables(settings.theme_preset, settings.theme_overrides) as React.CSSProperties}>
       <SetupWizard open={setupOpen} onClose={() => setSetupOpen(false)} onSaved={() => { void loadKeys(); setStatus("Arcana ready"); }} />
-      <HudCanvas enabled={settings.hud_enabled} quiet={activeTab !== "Chat"} userLevel={micLevel} speaking={speakingRef}
+      <HudCanvas enabled={settings.hud_enabled && activeTab !== "Chat"} quiet={activeTab !== "Chat"} userLevel={micLevel} speaking={speakingRef}
         listening={listening} thinking={busy}
         palette={(() => { const c = effectiveColors(settings.theme_preset, settings.theme_overrides); return { hud: c.hud, hudBg: c.hudBg, bg: c.bg }; })()} />
       <aside className={`rail ${sidebarOpen ? "open" : ""}`} aria-label="Navigation">
@@ -1001,7 +1000,6 @@ export default function App() {
                   </div>
                   <div className="welcome-foot"><span className="core-live-dot"/> LOCAL INTERFACE <i/> ENCRYPTED MEMORY <i/> VOICE READY</div>
                 </div>
-                <div className="welcome-core"><ArcanaCore state={busy ? "thinking" : listening ? "listening" : "idle"} label={busy ? "PROCESSING REQUEST" : listening ? "LISTENING FOR INPUT" : "SYSTEM STANDING BY"}/></div>
               </div>
             ) : (
               <div className="message-list">
