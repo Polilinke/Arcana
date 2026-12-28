@@ -58,7 +58,7 @@ export default function CompanionPanel({ listening, thinking, micLevel, floating
   const [speechPhase, setSpeechPhase] = useState("idle");
   const [voiceListening, setVoiceListening] = useState(false);
   const [emotion, setEmotion] = useState<CompanionEmotion>("neutral");
-  const [intensity, setIntensity] = useState(0.9);
+  const [intensity, setIntensity] = useState(() => { try { const saved=JSON.parse(localStorage.getItem(STORAGE_KEY) || "null"); return typeof saved?.intensity === "number" ? Math.max(0.2, Math.min(1, saved.intensity)) : 0.9; } catch { return 0.9; } });
   const [gesture, setGesture] = useState("");
   const [gestureSequence, setGestureSequence] = useState(0);
   const [viseme, setViseme] = useState("sil");
@@ -102,8 +102,8 @@ export default function CompanionPanel({ listening, thinking, micLevel, floating
   }, []);
 
   useEffect(() => {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(preferences));
-  }, [preferences]);
+    localStorage.setItem(STORAGE_KEY, JSON.stringify({ ...preferences, intensity }));
+  }, [preferences, intensity]);
 
   useEffect(() => {
     const query = window.matchMedia("(prefers-reduced-motion: reduce)");
