@@ -86,3 +86,12 @@ def test_companion_intensity_rejects_non_finite_values():
     state = VoiceState()
     state.set_emotion("happy", float("nan"))
     assert state.snapshot()["emotion_intensity"] == 0.9
+
+
+def test_companion_snapshot_reports_gesture_and_viseme_age():
+    state = VoiceState()
+    state.set_gesture("wave-left")
+    state.set_viseme("aa", 160)
+    snapshot = state.snapshot()
+    assert snapshot["gesture_age_ms"] < 1000
+    assert snapshot["viseme_age_ms"] < 1000
