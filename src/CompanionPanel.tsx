@@ -75,8 +75,6 @@ export default function CompanionPanel({ listening, thinking, micLevel, floating
   const [voiceThinking, setVoiceThinking] = useState(false);
   const [emotion, setEmotion] = useState<CompanionEmotion>("neutral");
   const [intensity, setIntensity] = useState(loadIntensity);
-  const [gesture, setGesture] = useState("");
-  const [gestureSequence, setGestureSequence] = useState(0);
   const [viseme, setViseme] = useState("sil");
   const [visemeDuration, setVisemeDuration] = useState(100);
   const [visemeSequence, setVisemeSequence] = useState(0);
@@ -95,11 +93,6 @@ export default function CompanionPanel({ listening, thinking, micLevel, floating
       if (data.emotion) setEmotion(data.emotion as CompanionEmotion);
       if (data.last_error) setNotice(String(data.last_error));
       if (typeof data.emotion_intensity === "number") setIntensity(Math.max(0.2, Math.min(1, data.emotion_intensity)));
-      if (typeof data.gesture_sequence === "number") {
-        setGestureSequence(current => current === data.gesture_sequence ? current : data.gesture_sequence);
-        const gestureAge = Number(data.gesture_age_ms || 0);
-        setGesture(gestureAge < 2500 ? String(data.gesture || "") : "");
-      }
       if (typeof data.viseme_sequence === "number") {
         setVisemeSequence(current => current === data.viseme_sequence ? current : data.viseme_sequence);
         const totalDuration = Number(data.viseme_duration_ms || 100);
@@ -180,16 +173,6 @@ export default function CompanionPanel({ listening, thinking, micLevel, floating
     } catch { setNotice("Couldn't update the companion right now."); }
   }
 
-  async function playGesture(value: string) {
-    try {
-      await fetch(`${API}/companion/state`, {
-        method: "POST", headers: { "content-type": "application/json" },
-        body: JSON.stringify({ emotion, intensity, gesture: value }),
-      });
-      setNotice(`Playing ${value.replace("-", " ")}.`);
-    } catch { setNotice("Couldn't play that gesture."); }
-  }
-
   async function openFloatingCompanion() {
     try {
       await invoke("open_companion_window");
@@ -208,8 +191,7 @@ export default function CompanionPanel({ listening, thinking, micLevel, floating
     <CompanionCharacter
       emotion={emotion}
       intensity={intensity}
-      gesture={gesture}
-      gestureSequence={gestureSequence}
+      speaking={speaking}
       viseme={viseme}
       visemeDuration={visemeDuration}
       visemeSequence={visemeSequence}
@@ -249,7 +231,7 @@ export default function CompanionPanel({ listening, thinking, micLevel, floating
         <div>
           <span className="eyebrow">ARCANA / COMPANION</span>
           <h1>Your AI companion.</h1>
-          <p>A separate character with expressive moods, gestures and mouth movements driven by Windows speech events.</p>
+          <p>One consistent robotic character, with expressive facial movement and a mouth shaped by live speech events.</p>
         </div>
         <button className="primary-button" onClick={() => void openFloatingCompanion()}>Open floating companion</button>
       </div>
@@ -258,7 +240,7 @@ export default function CompanionPanel({ listening, thinking, micLevel, floating
         <div className="character-panel-grid" />
         <div className="character-panel-copy">
           <span className="eyebrow">PERSONAL COMPANION / 02</span>
-          <h2>More than a speaking indicator.</h2>
+          <h2>A face with a voice.</h2>
           <p>{description}</p>
           <div className="character-state-pill"><i />{label}{speechPhase === "starting" ? " · PREPARING VOICE" : speechPhase === "speaking" ? " · LIVE VISEMES" : ""}</div>
           <div className="character-state-legend"><span><i className="legend-listening" />Listen</span><span><i className="legend-thinking" />Think</span><span><i className="legend-speaking" />Speak</span></div>
@@ -271,7 +253,7 @@ export default function CompanionPanel({ listening, thinking, micLevel, floating
 
       <div className="companion-customizer">
         <div className="companion-customizer-heading">
-          <div><span className="eyebrow">PERSONALISATION</span><h2>Configure your AI core</h2></div>
+          <div><span className="eyebrow">PERSONALISATION</span><h2>Shape the companion</h2></div>
           <button className="text-button" onClick={() => setPreferences(DEFAULT_PREFERENCES)}>Reset appearance</button>
         </div>
         <div className="companion-customizer-grid">
@@ -283,12 +265,9 @@ export default function CompanionPanel({ listening, thinking, micLevel, floating
             <p>All 32 expressions use the same robotic face, with animated eyes, brows and mouth shapes.</p>
             <label htmlFor="companion-intensity">Expression intensity · {Math.round(intensity * 100)}%</label>
             <input id="companion-intensity" type="range" min="0.2" max="1" step="0.05" value={intensity} onChange={event => { const value=Number(event.target.value); setIntensity(value); void fetch(`${API}/companion/state`, { method:"POST", headers:{"content-type":"application/json"}, body:JSON.stringify({emotion,intensity:value}) }); }}/>
-            <p>Adjust the strength of facial movement and expression transitions.</p>
-            <div className="companion-gesture-row">
-              {["wave", "wave-left", "raise-hand", "raise-hand-left", "point", "point-left", "cheer", "shrug", "ok", "ok-left", "ng", "thank-you", "nod", "shake", "bounce"].map(value => (
-                <button key={value} className="secondary-button" onClick={() => void playGesture(value)}>{value.replace("-", " ")}</button>
-              ))}
-            </div>
+            <p>Every expression uses the same face. The eyes, brows and mouth change together.</p>
+            <div className="companion-live-readout"><span>VOICE MOUTH SYNC</span><strong>{speaking ? "LIVE · " + viseme.toUpperCase() : "READY"}</strong></div>
+
           </div>
           <div className="companion-control-card">
             <label htmlFor="companion-accent">Core frame colour</label>
