@@ -1422,7 +1422,7 @@ body.companion-window-body #root { width:100%; height:100%; overflow:hidden; bac
 .projects-detail textarea,.projects-detail input,.project-resource-form select,.project-resource-form input{width:100%;min-width:0}
 .projects-heading{display:flex;align-items:center;justify-content:space-between}
 .projects-heading h2{font-size:19px}
-.project-resource-form{display:grid;grid-template-columns:140px minmax(140px,1fr) minmax(120px,1fr) auto;gap:8px;margin:12px 0}
+.project-resource-form{display:grid;grid-template-columns:140px minmax(140px,1fr) minmax(120px,1fr) minmax(120px,1fr) auto;gap:8px;margin:12px 0}
 .project-resource{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:10px 2px;border-top:1px solid color-mix(in srgb,var(--line) 8%,transparent)}
 .project-context-preview{max-height:260px;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere;padding:12px;border-radius:10px;background:var(--surface-2);color:var(--text-muted);font-size:10px}
 .projects-empty{min-height:260px;display:grid;align-content:center;justify-items:center;text-align:center;color:var(--text-muted)}
