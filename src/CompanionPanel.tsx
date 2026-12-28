@@ -330,7 +330,7 @@ export default function CompanionPanel({ listening, thinking, micLevel, floating
                 <div key={slot}>
                   <label htmlFor={`companion-part-${slot}`}>{PART_LABELS[slot]}</label>
                   <select id={`companion-part-${slot}`} value={preferences.appearance[slot]} onChange={event => updatePart(slot, event.target.value)}>
-                    {options.map(value => <option key={value} value={value}>{value.replace(/^(hair-front-|hair-back-|hair-accessory-|outfit-|glasses-)/, "").replaceAll("-", " ")}</option>)}
+                    {options.map(value => <option key={value} value={value}>{value.replace(/^(hair-front-|hair-back-|hair-accessory-|outfit-|glasses-|beard-)/, "").replaceAll("-", " ")}</option>)}
                   </select>
                 </div>
               ))}
