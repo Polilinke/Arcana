@@ -26,6 +26,8 @@ type Props = {
   visemeSequence?: number;
   appearance: CompanionAppearance;
   accent: string;
+  hairColor: string;
+  eyeColor: string;
   scale: number;
   preset: string;
   onPlayerReady?: (player: CharacterPlayer | null) => void;
@@ -34,7 +36,7 @@ type Props = {
 export default function CompanionCharacter({
   emotion, intensity = 0.9, gesture, gestureSequence = 0,
   viseme = "sil", visemeDuration = 100, visemeSequence = 0,
-  appearance, accent, scale, preset, onPlayerReady,
+  appearance, accent, hairColor, eyeColor, scale, preset, onPlayerReady,
 }: Props) {
   const playerRef = useRef<CharacterPlayer | null>(null);
   const previousGesture = useRef(0);
@@ -47,8 +49,14 @@ export default function CompanionCharacter({
   }, [emotion, intensity]);
 
   useEffect(() => {
-    playerRef.current?.tunePart("outfit", { color: accent });
-  }, [accent]);
+    const player = playerRef.current;
+    if (!player) return;
+    player.tunePart("outfit", { color: accent });
+    player.tunePart("hair.front", { color: hairColor });
+    player.tunePart("hair.back", { color: hairColor });
+    player.tunePart("eye", { color: eyeColor });
+    player.tunePart("beard", { color: hairColor });
+  }, [accent, hairColor, eyeColor]);
 
   useEffect(() => {
     const player = playerRef.current;
@@ -58,7 +66,7 @@ export default function CompanionCharacter({
       if (part) player.setPart(slot as PartSlotKey, part);
     });
     player.tunePart("outfit", { color: accent });
-  }, [appearance, accent, preset]);
+  }, [appearance, accent, hairColor, eyeColor, preset]);
 
   useEffect(() => {
     const player = playerRef.current;
@@ -109,6 +117,10 @@ export default function CompanionCharacter({
               if (part) player.setPart(slot as PartSlotKey, part);
             });
             player.tunePart("outfit", { color: accent });
+            player.tunePart("hair.front", { color: hairColor });
+            player.tunePart("hair.back", { color: hairColor });
+            player.tunePart("eye", { color: eyeColor });
+            player.tunePart("beard", { color: hairColor });
           }
         }}
         className="kugutu-companion-svg"
