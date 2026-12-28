@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type CSSProperties, type MutableRefObject 
 import { invoke } from "@tauri-apps/api/core";
 import { API } from "./service";
 import CompanionCharacter, { type CompanionAppearance } from "./CompanionCharacter";
-import { COMPANION_EMOTIONS, type CompanionEmotion } from "./companion/characterPack";
+import { COMPANION_EMOTIONS, COMPANION_PARTS, COMPANION_PRESETS, type CompanionEmotion, type CompanionPreset } from "./companion/characterPack";
 
 type Props = {
   listening: boolean;
