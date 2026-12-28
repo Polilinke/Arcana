@@ -120,6 +120,9 @@ export const COMPANION_EMOTIONS = [
 ] as const;
 export type CompanionEmotion = typeof COMPANION_EMOTIONS[number];
 
+export const COMPANION_PRESETS = ["friendly-guide", "genki-mascot", "cool-type", "sleepy-soft"] as const;
+export type CompanionPreset = typeof COMPANION_PRESETS[number];
+
 export const COMPANION_PARTS = {
   "hair.front": ["hair-front-bangs", "hair-front-side", "hair-front-spiky", "hair-front-center", "hair-front-none"],
   "hair.back": ["hair-back-bob", "hair-back-long", "hair-back-ponytail", "hair-back-none"],
@@ -127,4 +130,5 @@ export const COMPANION_PARTS = {
   outfit: ["outfit-tee", "outfit-hoodie", "outfit-collar", "outfit-turtleneck"],
   glasses: ["glasses-none", "glasses-round", "glasses-square", "glasses-sunglasses"],
   "hair.accessory": ["hair-accessory-none", "hair-accessory-ribbon", "hair-accessory-flower", "hair-accessory-hairpin"],
+  beard: ["beard-none", "beard-mustache", "beard-goatee", "beard-full"],
 } as const;
