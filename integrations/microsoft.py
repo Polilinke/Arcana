@@ -30,8 +30,14 @@ class MicrosoftGraph:
         return cache
 
     def status(self)->dict[str,Any]:
-        return {"configured":bool(os.getenv("MICROSOFT_CLIENT_ID","").strip()),
-                "connected":self.cache_file.exists(),"method":"Microsoft device-code OAuth"}
+        configured=bool(os.getenv("MICROSOFT_CLIENT_ID","").strip())
+        connected=False
+        needs_reconnect=False
+        if self.cache_file.exists() and configured:
+            try: connected=bool(self._app(self._cache()).get_accounts())
+            except Exception: needs_reconnect=True
+        return {"configured":configured,"connected":connected,"needs_reconnect":needs_reconnect,
+                "method":"Microsoft device-code OAuth"}
 
     def begin_connect(self)->dict[str,str]:
         app=self._app(self._cache())
