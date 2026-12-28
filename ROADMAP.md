@@ -78,9 +78,7 @@ Do not mark a feature complete solely because its UI exists. Use the verificatio
 - [ ] Task policies for offline-only, selective-cloud and cloud-allowed operation.
 
 ### Verification still required
-- [!] Validate the optional logon worker's installation, startup, shutdown and restart recovery on physical Windows hardware.
 - [!] Test long-running jobs, process shutdown, restart recovery and low-memory behaviour on physical Windows hardware.
-- [!] Verify that long-running tool calls cannot be mistaken for stale tasks; per-step heartbeat support remains planned.
 - [!] Confirm that shutdown does not close shared resources while an active worker tool call is still using them.
 
 ---
@@ -99,15 +97,14 @@ Do not mark a feature complete solely because its UI exists. Use the verificatio
 - [x] Clear-history and clear-site-data controls.
 - [x] Website permissions denied by default.
 - [x] Private-tab visits excluded from persistent history.
-- [x] Restore the last non-private tab session when the browser window is reopened or Arcana restarts.
-- [x] Pin and unpin tabs, with pinned tabs sorted before unpinned tabs.
-- [x] Duplicate an existing tab.
-- [x] Search open tabs by title or URL.
 
 ### In progress — PR #15
+- [~] Restore the last non-private tab session when the browser window is reopened or Arcana restarts.
 - [~] Persist normal-tab session state, including title, URL, pinned state and active tab.
-- [~] Exclude private tabs and their URLs from saved session data.
-- [~] Add tab pin/unpin, duplicate-tab and open-tab search controls.
+- [~] Exclude private tabs and their URLs from saved session data, including navigation callbacks that arrive before a tab is registered.
+- [~] Pin and unpin tabs, with pinned tabs sorted before unpinned tabs.
+- [~] Duplicate an existing tab, preserving its URL and private-mode choice.
+- [~] Search open tabs by title or URL.
 
 ### Planned browser foundations
 - [ ] Split view for two independent pages.
