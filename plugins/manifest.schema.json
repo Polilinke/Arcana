@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "title": "Arcana Declarative Plugin Manifest",
+  "title": "Arcana Plugin Manifest",
   "type": "object",
   "required": ["id", "name", "version", "description", "publisher", "capabilities", "permissions"],
   "properties": {
@@ -9,6 +9,7 @@
     "version": {"type": "string", "pattern": "^\\d+\\.\\d+\\.\\d+(?:[-+][0-9A-Za-z.-]+)?$"},
     "description": {"type": "string", "maxLength": 500},
     "publisher": {"type": "string", "maxLength": 100},
+    "runtime": {"type": "string", "enum": ["declarative", "wasi"], "default": "declarative"},
     "capabilities": {"type": "array", "maxItems": 8, "uniqueItems": true, "items": {"enum": ["tasks.read", "tasks.write", "notes.read", "notes.write", "calendar.read", "calendar.write", "reminders.write", "web.search"]}},
     "permissions": {"type": "array", "maxItems": 8, "uniqueItems": true, "items": {"enum": ["tasks.read", "tasks.write", "notes.read", "notes.write", "calendar.read", "calendar.write", "reminders.write", "web.search"]}}
   },
