@@ -871,12 +871,13 @@ async def update_companion_state(request: Request) -> dict[str, object]:
         payload = await request.json()
     except Exception as exc:
         raise HTTPException(status_code=400, detail="Invalid companion state.") from exc
-    emotion = str(payload.get("emotion", "neutral"))
-    try:
-        intensity = float(payload.get("intensity", 0.9))
-    except (TypeError, ValueError):
-        intensity = 0.9
-    voice_state.set_emotion(emotion, intensity)
+    if "emotion" in payload:
+        emotion = str(payload.get("emotion", "neutral"))
+        try:
+            intensity = float(payload.get("intensity", 0.9))
+        except (TypeError, ValueError):
+            intensity = 0.9
+        voice_state.set_emotion(emotion, intensity)
     if "thinking" in payload:
         voice_state.set_thinking(bool(payload.get("thinking")))
     if "listening" in payload:
