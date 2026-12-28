@@ -268,10 +268,16 @@ Still intentionally incomplete or environment-dependent:
 - [ ] Add more character packs and a richer visual character editor.
 
 ### Priority 3: Secure extensibility
-- [ ] Executable third-party plugin runtime with a strict sandbox.
-- [ ] Capability permissions, lifecycle management and audit logs.
-- [ ] Generic OAuth flow and secure credential storage for plugins.
-- [ ] Plugin discovery, installation, updates and removal experience.
+- [x] Experimental WASI Preview 1 plugin execution with bounded fuel, memory, input and output; no network imports, environment variables or preopened filesystem.
+- [x] ZIP package validation and safe installation of one WASM module; script/native executable payloads and unsafe paths are rejected.
+- [x] Permission-checked capability broker for task list/create, note search/create and calendar list.
+- [x] Local audit records for plugin invocation, denial and failure.
+- [x] DPAPI-backed per-plugin credential storage primitive.
+- [ ] Generic OAuth authorization-code + PKCE flow, token refresh and provider-specific redirect handling.
+- [ ] Expand capability adapters to calendar writes, reminders and web search; add per-action confirmation for consequential writes.
+- [ ] Full plugin manager UI for uploading, reviewing requested permissions, enabling, disabling, updating and removing external plugins.
+- [ ] Signed publisher identities, package provenance and update verification.
+- [ ] Windows sandbox hardening and physical-device security testing.
 
 ### Priority 4: Windows integration
 - [ ] Reliable background scheduling bundled with the desktop installation.
