@@ -30,9 +30,11 @@ class VoiceState:
         self._emotion_intensity = 0.9
         self._gesture = ""
         self._gesture_sequence = 0
+        self._gesture_started = 0.0
         self._viseme = "sil"
         self._viseme_duration_ms = 0
         self._viseme_sequence = 0
+        self._viseme_started = 0.0
 
     def set_speaking(self, value: bool, error: str = "") -> None:
         with self._condition:
@@ -76,6 +78,7 @@ class VoiceState:
             self._viseme = safe_viseme
             self._viseme_duration_ms = max(40, min(650, int(duration_ms)))
             self._viseme_sequence += 1
+            self._viseme_started = time.monotonic()
             self._version += 1
             self._condition.notify_all()
 
@@ -99,6 +102,7 @@ class VoiceState:
         with self._condition:
             self._gesture = gesture
             self._gesture_sequence += 1
+            self._gesture_started = time.monotonic()
             self._version += 1
             self._condition.notify_all()
 
@@ -141,8 +145,10 @@ class VoiceState:
                 "emotion_intensity": self._emotion_intensity,
                 "gesture": self._gesture,
                 "gesture_sequence": self._gesture_sequence,
+                "gesture_age_ms": int(max(0.0, time.monotonic() - self._gesture_started) * 1000) if self._gesture_sequence else 999999,
                 "viseme": self._viseme,
                 "viseme_duration_ms": self._viseme_duration_ms,
                 "viseme_sequence": self._viseme_sequence,
+                "viseme_age_ms": int(max(0.0, time.monotonic() - self._viseme_started) * 1000) if self._viseme_sequence else 0,
                 "version": self._version,
         }
