@@ -297,3 +297,18 @@ Still intentionally incomplete or environment-dependent:
 - [ ] Cross-document comparison and contradiction detection improvements.
 - [ ] Music recommendation evaluation and low-memory performance tuning.
 - [ ] Embed live widgets into the main dashboard with complete resize/layout controls.
+
+
+## PR #14 — Autonomous background execution (in progress)
+- [x] Persistent queued state in the existing SQLite task store.
+- [x] Atomic cross-process task claiming so the foreground service and logon worker cannot both claim the same queued task.
+- [x] Single-concurrency CPU-friendly worker with bounded polling and graceful stop.
+- [x] Foreground service drains queued tasks while Arcana is open.
+- [x] Optional logon worker initialises the Arcana service and drains the same queue after the main window closes.
+- [x] Queue API and Tasks workspace integration with live status polling.
+- [x] Startup recovery only marks running tasks interrupted when their last update is older than 15 minutes; uncertain steps still require explicit user review.
+- [x] More descriptive step activity events without copying document contents or secrets into the event journal.
+- [ ] Run Python tests and Windows CI; validate two-process queue claiming, logon worker startup and shutdown on physical Windows hardware.
+- [ ] Add per-task execution lease heartbeat for tools that legitimately run longer than the stale-recovery window.
+- [ ] Add a user-facing worker health/status and install/uninstall controls in Settings.
+- [ ] Extend journal entries with structured action summaries and reversible-operation metadata.
