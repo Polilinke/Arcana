@@ -297,7 +297,7 @@ export default function CompanionPanel({ listening, thinking, micLevel, floating
             <select id="companion-mood" value={emotion} onChange={event => void chooseEmotion(event.target.value)}>
               {COMPANION_EMOTIONS.map(value => <option key={value} value={value}>{value.charAt(0).toUpperCase() + value.slice(1)}</option>)}
             </select>
-            <p>20 expression states with animated eyes, brows, head poses and gestures.</p>
+            <p>32 expression states with animated eyes, brows, head poses and gestures.</p>
             <label htmlFor="companion-intensity">Expression intensity · {Math.round(intensity * 100)}%</label>
             <input id="companion-intensity" type="range" min="0.2" max="1" step="0.05" value={intensity} onChange={event => { const value=Number(event.target.value); setIntensity(value); void fetch(`${API}/companion/state`, { method:"POST", headers:{"content-type":"application/json"}, body:JSON.stringify({emotion,intensity:value}) }); }}/>
             <p>Adjust how strongly expressions and gestures are animated.</p>
