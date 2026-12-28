@@ -68,8 +68,10 @@ class TaskManager:
                 CREATE INDEX IF NOT EXISTS idx_task_events_task ON task_events(task_id, id);
             """)
             store.connection.commit()
+            # A second Arcana process may legitimately be executing a task.
+            # Only recover runs whose lease/update timestamp is genuinely stale.
             interrupted = store.connection.execute(
-                "SELECT id FROM task_runs WHERE status='running'"
+                "SELECT id FROM task_runs WHERE status='running' AND datetime(updated_at) < datetime('now','-15 minutes')"
             ).fetchall()
             for row in interrupted:
                 running_steps = store.connection.execute(
@@ -158,6 +160,40 @@ class TaskManager:
             ).fetchall()
         return [task for row in rows if (task := self.get(row["id"])) is not None]
 
+    def queue_task(self, task_id: str) -> dict[str, Any] | None:
+        """Queue a saved plan for the local background worker."""
+        with self.lock:
+            row = self.store.connection.execute(
+                "SELECT status FROM task_runs WHERE id=?", (task_id,)
+            ).fetchone()
+            if row is None or row["status"] not in {"planned", "paused", "failed"}:
+                return None
+            self.store.connection.execute(
+                "UPDATE task_runs SET status='queued',error=NULL,updated_at=CURRENT_TIMESTAMP WHERE id=?",
+                (task_id,),
+            )
+            self.store.connection.commit()
+        self._event(task_id, "queued", "Task added to the local background execution queue")
+        return self.get(task_id)
+
+    def claim_next_queued(self) -> str | None:
+        """Atomically claim one queued task; safe across foreground and worker processes."""
+        with self.lock:
+            row = self.store.connection.execute(
+                "SELECT id FROM task_runs WHERE status='queued' ORDER BY created_at,id LIMIT 1"
+            ).fetchone()
+            if row is None:
+                return None
+            changed = self.store.connection.execute(
+                "UPDATE task_runs SET status='running',error=NULL,updated_at=CURRENT_TIMESTAMP WHERE id=? AND status='queued'",
+                (row["id"],),
+            ).rowcount
+            self.store.connection.commit()
+        if not changed:
+            return None
+        self._event(row["id"], "claimed", "Background worker claimed this task")
+        return str(row["id"])
+
     def cancel(self, task_id: str) -> bool:
         with self.lock:
             row = self.store.connection.execute("SELECT status FROM task_runs WHERE id=?", (task_id,)).fetchone()
@@ -222,6 +258,10 @@ class TaskManager:
             if len(encoded_result) > 120_000:
                 encoded_result = json.dumps({"result_truncated": True, "preview": encoded_result[:100_000]}, ensure_ascii=False)
         with self.lock:
+            step = self.store.connection.execute(
+                "SELECT tool,title FROM task_steps WHERE task_id=? AND position=?",
+                (task_id, position),
+            ).fetchone()
             self.store.connection.execute(
                 """UPDATE task_steps SET status=?,result_json=?,error=?,updated_at=CURRENT_TIMESTAMP
                    WHERE task_id=? AND position=?""",
@@ -231,7 +271,8 @@ class TaskManager:
                 "UPDATE task_runs SET updated_at=CURRENT_TIMESTAMP WHERE id=?", (task_id,)
             )
             self.store.connection.commit()
-        self._event(task_id, "step_" + status, f"Step {position + 1}: {error or 'state updated'}")
+        label = f"{step['tool']} — {step['title']}" if step else f"Step {position + 1}"
+        self._event(task_id, "step_" + status, f"{label}: {error or status}")
 
 
     def complete_manual_step(self, task_id: str, position: int) -> dict[str, Any] | None:
