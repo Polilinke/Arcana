@@ -4,7 +4,7 @@ The Companion is a separate animated character powered by the bundled Kugutu cha
 
 ## Character and animation
 
-- 32 expression states: neutral, happy, sad, angry, surprised, curious, confused, concerned, proud, excited, playful, focused, sleepy, empathetic, relieved, amused, determined, skeptical, grateful and calm.
+- 32 expression states: neutral, happy, sad, angry, surprised, curious, confused, concerned, proud, excited, playful, focused, sleepy, empathetic, relieved, amused, determined, skeptical, grateful, calm, bored, embarrassed, nervous, confident, delighted, frustrated, thoughtful, suspicious, triumphant, worried, shy and uncertain.
 - 4 bundled character presets: Friendly Guide, Genki Mascot, Cool Type and Sleepy Soft.
 - 15 supported gestures: wave, wave-left, raise-hand, raise-hand-left, point, point-left, cheer, shrug, ok, ok-left, ng, thank-you, nod, shake and bounce.
 - Pointer-driven gaze tracking uses Kugutu's look-at behaviour.
