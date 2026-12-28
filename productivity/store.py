@@ -33,7 +33,7 @@ class ProductivityStore:
         self.db.execute("PRAGMA foreign_keys=ON")
         self.db.executescript("""
         CREATE TABLE IF NOT EXISTS plugins(id TEXT PRIMARY KEY,name TEXT NOT NULL,category TEXT NOT NULL,description TEXT NOT NULL,enabled INTEGER NOT NULL,provider TEXT NOT NULL,config TEXT NOT NULL DEFAULT '{}');
-        CREATE TABLE IF NOT EXISTS external_plugins(id TEXT PRIMARY KEY,name TEXT NOT NULL,version TEXT NOT NULL,description TEXT NOT NULL,publisher TEXT NOT NULL,manifest TEXT NOT NULL,enabled INTEGER NOT NULL DEFAULT 0,granted_permissions TEXT NOT NULL DEFAULT '[]',created_at TEXT NOT NULL);
+        CREATE TABLE IF NOT EXISTS external_plugins(id TEXT PRIMARY KEY,name TEXT NOT NULL,version TEXT NOT NULL,description TEXT NOT NULL,publisher TEXT NOT NULL,manifest TEXT NOT NULL,enabled INTEGER NOT NULL DEFAULT 0,granted_permissions TEXT NOT NULL DEFAULT '[]',created_at TEXT NOT NULL);\n        CREATE TABLE IF NOT EXISTS external_plugin_credentials(plugin_id TEXT PRIMARY KEY REFERENCES external_plugins(id) ON DELETE CASCADE,secret_blob BLOB NOT NULL,updated_at TEXT NOT NULL);
         CREATE TABLE IF NOT EXISTS todos(id TEXT PRIMARY KEY,title TEXT NOT NULL,details TEXT NOT NULL DEFAULT '',priority TEXT NOT NULL DEFAULT 'normal',due_at TEXT,status TEXT NOT NULL DEFAULT 'open',created_at TEXT NOT NULL,updated_at TEXT NOT NULL);
         CREATE TABLE IF NOT EXISTS notes(id TEXT PRIMARY KEY,title TEXT NOT NULL,body TEXT NOT NULL DEFAULT '',tags TEXT NOT NULL DEFAULT '[]',updated_at TEXT NOT NULL);
         CREATE TABLE IF NOT EXISTS documents(id TEXT PRIMARY KEY,title TEXT NOT NULL,filename TEXT NOT NULL,format TEXT NOT NULL,content TEXT NOT NULL,created_at TEXT NOT NULL,updated_at TEXT NOT NULL);
