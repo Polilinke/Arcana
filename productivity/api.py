@@ -24,7 +24,7 @@ def official_integration_status():
 
 @router.post("/integrations/credentials/{service}")
 def save_official_integration_credential(service:str, body:OfficialIntegrationCredentialIn):
-    if service not in {"notion","discord","github"}:
+    if service not in {"notion","discord","github","listenbrainz"}:
         raise HTTPException(404,"This integration does not use a manually entered token.")
     token=body.credential.strip()
     import httpx
@@ -34,9 +34,12 @@ def save_official_integration_credential(service:str, body:OfficialIntegrationCr
     elif service=="discord":
         url="https://discord.com/api/v10/users/@me"
         headers={"Authorization":"Bot "+token}
-    else:
+    elif service=="github":
         url="https://api.github.com/user"
         headers={"Authorization":"Bearer "+token,"Accept":"application/vnd.github+json"}
+    else:
+        url="https://api.listenbrainz.org/1/validate-token"
+        headers={"Authorization":"Token "+token}
     try:
         response=httpx.get(url,headers=headers,timeout=12.0)
         if response.status_code in (401,403):
@@ -53,7 +56,7 @@ def save_official_integration_credential(service:str, body:OfficialIntegrationCr
 
 @router.delete("/integrations/credentials/{service}")
 def remove_official_integration_credential(service:str):
-    if service not in {"notion","discord","github"}:
+    if service not in {"notion","discord","github","listenbrainz"}:
         raise HTTPException(404,"This integration does not use a manually entered token.")
     from integrations.credentials import CredentialVault
     try: CredentialVault(DATA_DIR).remove(service)
@@ -117,6 +120,65 @@ def integration_notion_search(q: str = Query(default="", max_length=200)):
         response.raise_for_status()
         return response.json()
     except Exception as exc: raise HTTPException(502, "Notion could not complete the search request.") from exc
+
+@router.post("/integrations/notion/pages")
+def integration_notion_create_page(body:NotionPageCreateIn):
+    from integrations.credentials import CredentialVault
+    token=CredentialVault(DATA_DIR).get("notion")
+    if not token: raise HTTPException(503,"Connect Notion first.")
+    import httpx
+    blocks=[{"object":"block","type":"paragraph","paragraph":{"rich_text":[{"type":"text","text":{"content":part[:2000]}}]}}
+            for part in [body.content[i:i+2000] for i in range(0,len(body.content),2000)][:50] if part]
+    payload={"parent":{"type":"page_id","page_id":body.parent_page_id},
+             "properties":{"title":{"title":[{"type":"text","text":{"content":body.title}}]}},
+             "children":blocks}
+    try:
+        response=httpx.post("https://api.notion.com/v1/pages",
+            headers={"Authorization":"Bearer "+token,"Notion-Version":"2022-06-28"},
+            json=payload,timeout=20.0)
+        response.raise_for_status();return response.json()
+    except Exception as exc: raise HTTPException(502,"Notion could not create the page. Check that the integration can access the parent page.") from exc
+
+@router.post("/integrations/discord/messages")
+def integration_discord_send_message(body:DiscordMessageIn):
+    from integrations.credentials import CredentialVault
+    token=CredentialVault(DATA_DIR).get("discord")
+    if not token: raise HTTPException(503,"Connect a Discord bot token first.")
+    import httpx
+    try:
+        response=httpx.post("https://discord.com/api/v10/channels/"+body.channel_id+"/messages",
+            headers={"Authorization":"Bot "+token},json={"content":body.content},timeout=15.0)
+        response.raise_for_status();return response.json()
+    except Exception as exc: raise HTTPException(502,"Discord could not send the message. Check the bot's channel permissions.") from exc
+
+@router.post("/integrations/github/{owner}/{repository}/issues")
+def integration_github_create_issue(owner:str,repository:str,body:GitHubIssueCreateIn):
+    from integrations.credentials import CredentialVault
+    token=CredentialVault(DATA_DIR).get("github")
+    if not token: raise HTTPException(503,"Connect a GitHub token first.")
+    if owner!=body.owner or repository!=body.repository: raise HTTPException(400,"Repository path does not match request body.")
+    import httpx
+    try:
+        response=httpx.post(f"https://api.github.com/repos/{owner}/{repository}/issues",
+            headers={"Authorization":"Bearer "+token,"Accept":"application/vnd.github+json"},
+            json={"title":body.title,"body":body.body},timeout=15.0)
+        response.raise_for_status();return response.json()
+    except Exception as exc: raise HTTPException(502,"GitHub could not create the issue. Check repository permissions.") from exc
+
+@router.post("/integrations/listenbrainz/submit")
+def integration_listenbrainz_submit(body:ListenBrainzSubmitIn):
+    from integrations.credentials import CredentialVault
+    token=CredentialVault(DATA_DIR).get("listenbrainz")
+    if not token: raise HTTPException(503,"Connect a ListenBrainz user token first.")
+    import httpx, time
+    payload={"listen_type":"single","payload":[{"listened_at":body.listened_at or int(time.time()),
+        "track_metadata":{"artist_name":body.artist,"track_name":body.track,
+        **({"release_name":body.album} if body.album else {})}}]}
+    try:
+        response=httpx.post("https://api.listenbrainz.org/1/submit-listens",
+            headers={"Authorization":"Token "+token},json=payload,timeout=15.0)
+        response.raise_for_status();return {"submitted":True}
+    except Exception as exc: raise HTTPException(502,"ListenBrainz rejected the listen submission.") from exc
 
 @router.get("/integrations/discord/bot")
 def integration_discord_bot_status():
@@ -432,6 +494,27 @@ class OfficialEmailSendIn(BaseModel):
 class OfficialTaskCreateIn(BaseModel):
     title:str=Field(min_length=1,max_length=500)
     notes:str=Field(default="",max_length=8000)
+
+class NotionPageCreateIn(BaseModel):
+    parent_page_id:str=Field(min_length=10,max_length=100)
+    title:str=Field(min_length=1,max_length=200)
+    content:str=Field(default="",max_length=10000)
+
+class DiscordMessageIn(BaseModel):
+    channel_id:str=Field(min_length=5,max_length=30)
+    content:str=Field(min_length=1,max_length=2000)
+
+class GitHubIssueCreateIn(BaseModel):
+    owner:str=Field(min_length=1,max_length=100,pattern=r"^[A-Za-z0-9-]+$")
+    repository:str=Field(min_length=1,max_length=100,pattern=r"^[A-Za-z0-9_.-]+$")
+    title:str=Field(min_length=1,max_length=200)
+    body:str=Field(default="",max_length=60000)
+
+class ListenBrainzSubmitIn(BaseModel):
+    artist:str=Field(min_length=1,max_length=300)
+    track:str=Field(min_length=1,max_length=300)
+    album:str=Field(default="",max_length=300)
+    listened_at:int|None=None
 
 @router.get("/overview")
 def overview():
