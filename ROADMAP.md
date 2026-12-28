@@ -161,7 +161,7 @@ Status key: ✅ done · 🔨 in progress · ⏳ planned · 💭 idea
 - [x] Customisable dashboard widgets (visibility, title and ordering)
 - [x] Safe arithmetic calculator (restricted AST; no eval)
 - [x] Responsive Productivity workspace with restrained motion and reduced-motion support
-- [x] Plugin registry with local capabilities and external connector slots
+- [x] Internal capability registry for Arcana's built-in tools
 - [ ] Google Calendar authorised account connection and bidirectional sync
 - [ ] Native Windows scheduled notifications, including while Arcana is closed
 - [x] One-time scheduled execution for task-creation routines while Arcana is running
@@ -198,13 +198,11 @@ Implemented in the current feature branch:
 - [x] Drag-and-drop dashboard ordering, live system telemetry and user-configured weather widget.
 - [x] HUD listening, thinking, speaking and standby activity states.
 - [x] Audius spectrum visualisation when cross-origin audio analysis is allowed; expanded Media Session controls.
-- [x] Declarative external plugin package installation, manifest validation and explicit capability grants.
 - [x] Bounded webpage extraction and AI research reports with source URLs and inline citations.
 - [x] Local Markdown, text and CSV document creation/editing, including task-engine tools.
 
 Still intentionally incomplete or environment-dependent:
 
-- [ ] A fully executable third-party plugin runtime, sandbox, marketplace and generic plugin OAuth framework. Uploaded packages are manifests/assets only and are never executed.
 - [ ] Full Windows notification history reading and management; Arcana can display its own native toast notifications and open Windows notification settings.
 - [ ] Background scheduling bundled as a standalone installed service by default. The current opt-in worker requires Python/dependencies and a user-level Task Scheduler registration.
 - [ ] Direct radio controls on machines where the optional Windows Radio API is unavailable or denied by Windows.
@@ -267,11 +265,17 @@ Still intentionally incomplete or environment-dependent:
 - [ ] Validate viseme quality across British and Russian voices and visually test on Windows hardware.
 - [ ] Add more character packs and a richer visual character editor.
 
-### Priority 3: Secure extensibility
-- [ ] Executable third-party plugin runtime with a strict sandbox.
-- [ ] Capability permissions, lifecycle management and audit logs.
-- [ ] Generic OAuth flow and secure credential storage for plugins.
-- [ ] Plugin discovery, installation, updates and removal experience.
+### Priority 3: Official service integrations
+- [ ] First-party integrations catalogue with service descriptions, connection status and per-service settings.
+- [ ] Shared account-connection layer for OAuth 2.0 Authorization Code + PKCE, secure token storage, refresh and revocation.
+- [ ] Shared API client foundation with timeouts, retries, rate-limit handling, safe error reporting and provider-specific validation.
+- [ ] Google integrations: expand existing Google Calendar OAuth/sync; add Gmail and Drive using official Google APIs.
+- [ ] Microsoft integrations through Microsoft Graph: Outlook Mail, Calendar, OneDrive and Teams where supported by permissions and API availability.
+- [ ] Additional first-party services: GitHub, Spotify and other providers selected for clear user value.
+- [ ] Per-integration permission scopes, consent explanations, disconnect/revoke controls and AI-planner action registration.
+- [ ] Provider-specific connection diagnostics and credential validation without exposing secrets to logs or the AI model.
+- [ ] Integration tests with mocked provider responses plus live verification when developer credentials are available.
+- [ ] No external ZIP-plugin installation or arbitrary third-party plugin execution; this is out of scope.
 
 ### Priority 4: Windows integration
 - [ ] Reliable background scheduling bundled with the desktop installation.
