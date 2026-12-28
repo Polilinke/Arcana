@@ -57,7 +57,7 @@ Do not mark a feature complete solely because its UI exists. Use the verificatio
 - [x] Startup recovery marks running tasks interrupted only when their last update is older than 15 minutes; uncertain steps still require explicit user review.
 - [x] Descriptive step activity events without copying document contents or secrets into the event journal.
 
-### Verification still required
+### Background worker verification still required
 - [!] Validate the optional logon worker's installation, startup, shutdown and restart recovery on physical Windows hardware.
 - [!] The optional logon worker still requires a working Python environment, dependencies and user-level Task Scheduler registration; it is not a self-contained installed service or sidecar.
 - [!] Verify long-running tool calls cannot be mistaken for stale tasks; per-step heartbeat support remains planned.
@@ -108,6 +108,8 @@ Do not mark a feature complete solely because its UI exists. Use the verificatio
 - [~] Persist normal-tab session state, including title, URL, pinned state and active tab.
 - [~] Exclude private tabs and their URLs from saved session data.
 - [~] Add tab pin/unpin, duplicate-tab and open-tab search controls.
+
+### Planned browser foundations
 - [ ] Split view for two independent pages.
 - [ ] Reader mode for supported article pages.
 - [ ] Find-in-page.
