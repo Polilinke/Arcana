@@ -20,9 +20,9 @@ export default function ModulesPanel(){
   <header className="modules-header"><div><span className="eyebrow">ARCANA / MODULES</span><h1>Workspaces</h1><p>Focused tools connected to Arcana's shared memory and task systems.</p></div></header>
   <nav className="modules-nav" aria-label="Arcana modules">{modules.map(item=>{const Icon=item.icon;return <button key={item.id} className={active===item.id?"module-tab active":"module-tab"} onClick={()=>setActive(item.id)}><Icon size={16}/><span>{item.label}</span><small>{item.description}</small></button>;})}</nav>
   <div className="modules-content">
-   {active==="Notes"&&<ProductivityPanel/>}
+   {active==="Notes"&&<ProductivityPanel initialTab="Notes"/>}
    {active==="Planner"&&<TasksPanel/>}
-   {active==="Files"&&<BrainPanel/>}
+   {active==="Files"&&<BrainPanel initialSection="Knowledge"/>}
    {active==="Research"&&<AdvancedPanel/>}
    {active==="Monitor"&&<SystemPanel/>}
   </div>
