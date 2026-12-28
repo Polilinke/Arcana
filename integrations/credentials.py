@@ -4,7 +4,7 @@ import json
 from pathlib import Path
 from integrations.secure_store import protect, unprotect
 
-_ALLOWED={"notion","discord","github"}
+_ALLOWED={"notion","discord","github","listenbrainz"}
 class CredentialVault:
     def __init__(self,data_dir:Path):
         self.path=Path(data_dir)/"official-integration-credentials.bin"
