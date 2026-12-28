@@ -277,8 +277,15 @@ async def startup() -> None:
         _knowledge()
     except Exception:
         pass
+    # The foreground service also drains queued tasks. The optional logon worker
+    # runs the same atomic queue consumer when the main window is closed.
+    try:
+        _start_task_worker()
+    except Exception:
+        pass
 
 async def shutdown() -> None:
+    _stop_task_worker()
     global _knowledge_library, _knowledge_sources, _knowledge_watcher_started, _knowledge_watcher_stop, _knowledge_watcher_thread, _brain_intelligence, _task_manager_instance, music_library, store, assistant, voice_session
     if voice_session is not None:
         voice_session.stop()
@@ -1200,6 +1207,32 @@ def _knowledge():
 # Unified task engine: task plans can now read and update the same local
 # productivity database used by the Productivity workspace.
 _task_manager_instance = None
+_task_worker_instance = None
+
+def _execute_queued_task(task_id: str):
+    from intelligence.task_engine import execute_task
+    from windows import integration as windows_integration
+    from windows.api import actions as windows_actions
+    from productivity.api import db as productivity_db
+    return execute_task(
+        _task_manager(), task_id, store, windows_integration, windows_actions,
+        _knowledge(), getattr(assistant, "provider", None),
+        bool(settings.get("cloud_document_processing", False)), productivity_db
+    )
+
+def _start_task_worker() -> None:
+    global _task_worker_instance
+    if store is None or (_task_worker_instance is not None and _task_worker_instance.running):
+        return
+    from intelligence.worker import TaskWorker
+    _task_worker_instance = TaskWorker(_task_manager(), _execute_queued_task)
+    _task_worker_instance.start()
+
+def _stop_task_worker() -> None:
+    global _task_worker_instance
+    if _task_worker_instance is not None:
+        _task_worker_instance.stop(timeout=5)
+        _task_worker_instance = None
 
 def _task_manager():
     global _task_manager_instance
@@ -1254,6 +1287,13 @@ async def get_intelligence_task(task_id: str):
     if task is None:
         raise HTTPException(status_code=404, detail="Task not found.")
     return task
+
+@app.post("/intelligence/tasks/{task_id}/queue")
+async def queue_intelligence_task(task_id: str):
+    updated = await asyncio.to_thread(_task_manager().queue_task, task_id)
+    if updated is None:
+        raise HTTPException(status_code=409, detail="This task cannot be queued. Only planned, paused or failed tasks can be queued; interrupted tasks require review first.")
+    return updated
 
 @app.post("/intelligence/tasks/{task_id}/execute")
 async def execute_intelligence_task(task_id: str):
