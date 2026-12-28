@@ -95,3 +95,13 @@ def test_companion_snapshot_reports_gesture_and_viseme_age():
     snapshot = state.snapshot()
     assert snapshot["gesture_age_ms"] < 1000
     assert snapshot["viseme_age_ms"] < 1000
+
+
+def test_all_bundled_companion_emotions_are_accepted():
+    from voice_state import COMPANION_EMOTIONS
+
+    state = VoiceState()
+    assert len(COMPANION_EMOTIONS) == 32
+    for emotion in COMPANION_EMOTIONS:
+        state.set_emotion(emotion, 0.85)
+        assert state.snapshot()["emotion"] == emotion
