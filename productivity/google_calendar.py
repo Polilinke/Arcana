@@ -15,6 +15,7 @@ import requests
 
 SCOPES=[
     "https://www.googleapis.com/auth/gmail.readonly",
+    "https://www.googleapis.com/auth/gmail.send",
     "https://www.googleapis.com/auth/calendar.events",
     "https://www.googleapis.com/auth/drive.readonly",
     "https://www.googleapis.com/auth/documents.readonly",
@@ -165,6 +166,26 @@ class GoogleCalendar:
                                   params={"maxResults": max(1, min(limit, 100)), "showCompleted": True})
             result.append({"list": task_list, "tasks": tasks.get("items", [])})
         return {"items": result}
+
+    def tasks_create(self, title: str, notes: str = "", due: str | None = None) -> dict[str, Any]:
+        if not title.strip() or len(title)>500: raise GoogleCalendarError("Task title is required.")
+        lists=self._request("GET","https://tasks.googleapis.com/tasks/v1/users/@me/lists",params={"maxResults":1})
+        task_lists=lists.get("items",[])
+        if not task_lists: raise GoogleCalendarError("Create a Google Tasks list before adding tasks.")
+        payload={"title":title.strip(),"notes":notes[:8000]}
+        if due: payload["due"]=due
+        return self._request("POST","https://tasks.googleapis.com/tasks/v1/lists/"+task_lists[0]["id"]+"/tasks",json=payload)
+
+    def gmail_send(self, to: str, subject: str, body: str) -> dict[str, Any]:
+        import base64
+        from email.message import EmailMessage
+        if not to.strip() or len(to)>320 or not subject.strip() or len(subject)>500 or len(body)>50000:
+            raise GoogleCalendarError("Recipient, subject and a valid message body are required.")
+        message=EmailMessage()
+        message["To"]=to.strip();message["Subject"]=subject.strip()
+        message.set_content(body)
+        raw=base64.urlsafe_b64encode(message.as_bytes()).decode("ascii").rstrip("=")
+        return self._request("POST","https://gmail.googleapis.com/gmail/v1/users/me/messages/send",json={"raw":raw})
 
     def youtube_search(self, query: str, limit: int = 10) -> dict[str, Any]:
         if not query.strip(): raise GoogleCalendarError("Enter a YouTube search query.")
