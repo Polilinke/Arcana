@@ -900,10 +900,10 @@ async def companion_events() -> StreamingResponse:
         while True:
             update = await asyncio.to_thread(voice_state.wait_for_update, version, 15.0)
             if update is None:
-                yield ": keep-alive\\n\\n"
+                yield ": keep-alive\n\n"
                 continue
             version, snapshot = update
-            yield f"event: state\\ndata: {json.dumps(snapshot, separators=(',', ':'))}\\n\\n"
+            yield f"event: state\ndata: {json.dumps(snapshot, separators=(',', ':'))}\n\n"
 
     return StreamingResponse(
         events(),
@@ -1477,8 +1477,8 @@ async def summarise_conversation(conversation_id: int):
     if not await asyncio.to_thread(store.conversation_exists, conversation_id): raise HTTPException(status_code=404, detail="Conversation not found.")
     messages = await asyncio.to_thread(store.list_messages, conversation_id)
     if len(messages) < 4: raise HTTPException(status_code=400, detail="There are not enough messages to summarise yet.")
-    transcript = "\\n".join(f'{m["role"]}: {m["content"][:1800]}' for m in messages[-80:])
-    prompt = "Create a concise factual summary. Preserve decisions, ongoing projects, unresolved questions and useful preferences. Do not infer facts. Use short bullets, maximum 1800 characters.\\n\\n" + transcript
+    transcript = "\n".join(f'{m["role"]}: {m["content"][:1800]}' for m in messages[-80:])
+    prompt = "Create a concise factual summary. Preserve decisions, ongoing projects, unresolved questions and useful preferences. Do not infer facts. Use short bullets, maximum 1800 characters.\n\n" + transcript
     try: summary = await asyncio.to_thread(assistant.provider.reply, prompt, [], [])
     except Exception as exc: raise HTTPException(status_code=502, detail="The configured AI provider could not create a summary.") from exc
     await asyncio.to_thread(_brain().save_summary, conversation_id, summary, len(messages))
