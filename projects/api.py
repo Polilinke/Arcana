@@ -113,7 +113,7 @@ def create_project(payload: ProjectCreate) -> dict:
         raise HTTPException(status_code=422, detail="Project name cannot be blank.")
     now = _now()
     project_id = str(uuid4())
-    with _connect() as db:
+    with _db() as db:
         db.execute(
             "INSERT INTO projects(id,name,description,instructions,colour,created_at,updated_at) VALUES(?,?,?,?,?,?,?)",
             (project_id, name, payload.description.strip(), payload.instructions.strip(), payload.colour, now, now),
@@ -123,7 +123,7 @@ def create_project(payload: ProjectCreate) -> dict:
 
 @router.get("/{project_id}")
 def get_project(project_id: str) -> dict:
-    with _connect() as db:
+    with _db() as db:
         return _project_row(_require(db, project_id), db)
 
 
@@ -138,7 +138,7 @@ def update_project(project_id: str, payload: ProjectUpdate) -> dict:
             raise HTTPException(status_code=422, detail="Project name cannot be blank.")
     changes["updated_at"] = _now()
     assignments = ", ".join(f"{key}=?" for key in changes)
-    with _connect() as db:
+    with _db() as db:
         _require(db, project_id)
         db.execute(f"UPDATE projects SET {assignments} WHERE id=?", (*changes.values(), project_id))
         return _project_row(_require(db, project_id), db)
@@ -146,7 +146,7 @@ def update_project(project_id: str, payload: ProjectUpdate) -> dict:
 
 @router.delete("/{project_id}")
 def delete_project(project_id: str) -> dict:
-    with _connect() as db:
+    with _db() as db:
         _require(db, project_id)
         db.execute("DELETE FROM projects WHERE id=?", (project_id,))
     return {"deleted": True, "project_id": project_id}
@@ -160,8 +160,13 @@ def add_project_resource(project_id: str, payload: ResourceCreate) -> dict:
         raise HTTPException(status_code=422, detail="Unsupported project resource type.")
     if not resource_id:
         raise HTTPException(status_code=422, detail="Resource ID cannot be blank.")
-    with _connect() as db:
+    with _db() as db:
         _require(db, project_id)
+        resource_count = db.execute(
+            "SELECT COUNT(*) FROM project_resources WHERE project_id=?", (project_id,)
+        ).fetchone()[0]
+        if resource_count >= 100:
+            raise HTTPException(status_code=409, detail="A project can contain at most 100 linked resources.")
         resource_id_row = db.execute(
             "SELECT id FROM project_resources WHERE project_id=? AND resource_type=? AND resource_id=?",
             (project_id, kind, resource_id),
@@ -178,7 +183,7 @@ def add_project_resource(project_id: str, payload: ResourceCreate) -> dict:
 
 @router.delete("/{project_id}/resources/{resource_id}")
 def remove_project_resource(project_id: str, resource_id: str) -> dict:
-    with _connect() as db:
+    with _db() as db:
         _require(db, project_id)
         cursor = db.execute("DELETE FROM project_resources WHERE project_id=? AND id=?", (project_id, resource_id))
         if cursor.rowcount == 0:
@@ -190,7 +195,7 @@ def remove_project_resource(project_id: str, resource_id: str) -> dict:
 @router.get("/{project_id}/context")
 def get_project_context(project_id: str) -> dict:
     """Return project instructions and references only, never silently merge global memory."""
-    with _connect() as db:
+    with _db() as db:
         project = _require(db, project_id)
         resources = db.execute(
             "SELECT resource_type, resource_id, label FROM project_resources WHERE project_id=? ORDER BY created_at LIMIT 100",
