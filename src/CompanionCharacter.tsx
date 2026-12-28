@@ -51,21 +51,15 @@ export default function CompanionCharacter({
   useEffect(() => {
     const player = playerRef.current;
     if (!player) return;
-    player.tunePart("outfit", { color: accent });
-    player.tunePart("hair.front", { color: hairColor });
-    player.tunePart("hair.back", { color: hairColor });
-    player.tunePart("eye", { color: eyeColor });
-    player.tunePart("beard", { color: hairColor });
-  }, [accent, hairColor, eyeColor]);
-
-  useEffect(() => {
-    const player = playerRef.current;
-    if (!player) return;
     player.applyPreset(preset);
     (Object.entries(appearance) as [string, string][]).forEach(([slot, part]) => {
       if (part) player.setPart(slot as PartSlotKey, part);
     });
     player.tunePart("outfit", { color: accent });
+    player.tunePart("hair.front", { color: hairColor });
+    player.tunePart("hair.back", { color: hairColor });
+    player.tunePart("eye", { color: eyeColor });
+    player.tunePart("beard", { color: hairColor });
   }, [appearance, accent, hairColor, eyeColor, preset]);
 
   useEffect(() => {
@@ -121,6 +115,18 @@ export default function CompanionCharacter({
             player.tunePart("hair.back", { color: hairColor });
             player.tunePart("eye", { color: eyeColor });
             player.tunePart("beard", { color: hairColor });
+            if (gesture && gestureSequence > 0) {
+              previousGesture.current = gestureSequence;
+              player.playGesture(gesture);
+            }
+            if (visemeSequence > 0) {
+              previousViseme.current = visemeSequence;
+              player.speak([{
+                viseme: viseme || "sil",
+                startMs: 0,
+                endMs: Math.max(45, Math.min(650, visemeDuration || 100)),
+              }]);
+            }
           }
         }}
         className="kugutu-companion-svg"
