@@ -14,6 +14,6 @@ if (-not (Test-Path $worker)) { throw "Arcana background worker was not found: $
 $action = New-ScheduledTaskAction -Execute $PythonExe -Argument ('-u "' + $worker + '"') -WorkingDirectory $ProjectRoot
 $trigger = New-ScheduledTaskTrigger -AtLogOn -User $env:USERNAME
 $settings = New-ScheduledTaskSettingsSet -ExecutionTimeLimit (New-TimeSpan -Days 0) -RestartCount 3 -RestartInterval (New-TimeSpan -Minutes 1)
-Register-ScheduledTask -TaskName "Arcana Background Assistant" -Action $action -Trigger $trigger -Settings $settings -Description "Runs Arcana's local reminders and safe scheduled routines after sign-in." -Force | Out-Null
+Register-ScheduledTask -TaskName "Arcana Background Assistant" -Action $action -Trigger $trigger -Settings $settings -Description "Runs Arcana's local reminders, safe routines and queued task execution after sign-in." -Force | Out-Null
 Write-Host "Arcana Background Assistant is installed for the current Windows user."
 Write-Host "It uses the same per-user Arcana data folder. Remove it with scripts\uninstall_background_task.ps1."
