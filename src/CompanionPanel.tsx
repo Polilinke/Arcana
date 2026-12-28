@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type CSSProperties, type MutableRefObject 
 import { invoke } from "@tauri-apps/api/core";
 import { API } from "./service";
 import CompanionCharacter, { type CompanionAppearance } from "./CompanionCharacter";
-import { COMPANION_EMOTIONS, COMPANION_PARTS, COMPANION_PRESETS, type CompanionEmotion, type CompanionPreset } from "./companion/characterPack";
+import { COMPANION_EMOTIONS, type CompanionEmotion } from "./companion/characterPack";
 
 type Props = {
   listening: boolean;
@@ -16,7 +16,7 @@ type CompanionPreferences = {
   hairColor: string;
   eyeColor: string;
   scale: number;
-  preset: CompanionPreset;
+  preset: string;
   appearance: CompanionAppearance;
 };
 
@@ -37,16 +37,6 @@ const DEFAULT_PREFERENCES: CompanionPreferences = {
     beard: "beard-none",
   },
 };
-const PART_LABELS: Record<keyof CompanionAppearance, string> = {
-  "hair.front": "Front hair",
-  "hair.back": "Back hair",
-  eye: "Eyes",
-  outfit: "Outfit",
-  glasses: "Glasses",
-  "hair.accessory": "Accessory",
-  beard: "Facial hair",
-};
-
 function loadPreferences(): CompanionPreferences {
   try {
     const saved = JSON.parse(localStorage.getItem(STORAGE_KEY) || "null");
@@ -214,13 +204,6 @@ export default function CompanionPanel({ listening, thinking, micLevel, floating
     catch { setNotice("Couldn't close the companion window."); }
   }
 
-  function updatePart(slot: keyof CompanionAppearance, value: string) {
-    setPreferences(current => ({
-      ...current,
-      appearance: { ...current.appearance, [slot]: value },
-    }));
-  }
-
   const character = (
     <CompanionCharacter
       emotion={emotion}
@@ -288,7 +271,7 @@ export default function CompanionPanel({ listening, thinking, micLevel, floating
 
       <div className="companion-customizer">
         <div className="companion-customizer-heading">
-          <div><span className="eyebrow">PERSONALISATION</span><h2>Make the companion yours</h2></div>
+          <div><span className="eyebrow">PERSONALISATION</span><h2>Configure your AI core</h2></div>
           <button className="text-button" onClick={() => setPreferences(DEFAULT_PREFERENCES)}>Reset appearance</button>
         </div>
         <div className="companion-customizer-grid">
@@ -297,10 +280,10 @@ export default function CompanionPanel({ listening, thinking, micLevel, floating
             <select id="companion-mood" value={emotion} onChange={event => void chooseEmotion(event.target.value)}>
               {COMPANION_EMOTIONS.map(value => <option key={value} value={value}>{value.charAt(0).toUpperCase() + value.slice(1)}</option>)}
             </select>
-            <p>32 expression states with animated eyes, brows, head poses and gestures.</p>
+            <p>All 32 expressions use the same robotic face, with animated eyes, brows and mouth shapes.</p>
             <label htmlFor="companion-intensity">Expression intensity · {Math.round(intensity * 100)}%</label>
             <input id="companion-intensity" type="range" min="0.2" max="1" step="0.05" value={intensity} onChange={event => { const value=Number(event.target.value); setIntensity(value); void fetch(`${API}/companion/state`, { method:"POST", headers:{"content-type":"application/json"}, body:JSON.stringify({emotion,intensity:value}) }); }}/>
-            <p>Adjust how strongly expressions and gestures are animated.</p>
+            <p>Adjust the strength of facial movement and expression transitions.</p>
             <div className="companion-gesture-row">
               {["wave", "wave-left", "raise-hand", "raise-hand-left", "point", "point-left", "cheer", "shrug", "ok", "ok-left", "ng", "thank-you", "nod", "shake", "bounce"].map(value => (
                 <button key={value} className="secondary-button" onClick={() => void playGesture(value)}>{value.replace("-", " ")}</button>
@@ -308,34 +291,14 @@ export default function CompanionPanel({ listening, thinking, micLevel, floating
             </div>
           </div>
           <div className="companion-control-card">
-            <label htmlFor="companion-preset">Character style</label>
-            <select id="companion-preset" value={preferences.preset} onChange={event => setPreferences(current => ({ ...current, preset: event.target.value as CompanionPreset }))}>
-              {COMPANION_PRESETS.map(value => <option key={value} value={value}>{value.replaceAll("-", " ")}</option>)}
-            </select>
-            <p>Choose a complete character style, then customise individual features below.</p>
-            <label htmlFor="companion-accent">Accent colour</label>
-            <div className="companion-colour-control"><input id="companion-accent" type="color" value={preferences.accent} onChange={event => setPreferences(current => ({ ...current, accent: event.target.value }))}/><span>Outfit · {preferences.accent.toUpperCase()}</span></div>
-            <label htmlFor="companion-hair-colour">Hair and facial hair</label>
-            <div className="companion-colour-control"><input id="companion-hair-colour" type="color" value={preferences.hairColor} onChange={event => setPreferences(current => ({ ...current, hairColor: event.target.value }))}/><span>{preferences.hairColor.toUpperCase()}</span></div>
-            <label htmlFor="companion-eye-colour">Eye colour</label>
+            <label htmlFor="companion-accent">Core frame colour</label>
+            <div className="companion-colour-control"><input id="companion-accent" type="color" value={preferences.accent} onChange={event => setPreferences(current => ({ ...current, accent: event.target.value }))}/><span>{preferences.accent.toUpperCase()}</span></div>
+            <label htmlFor="companion-eye-colour">Eye and mouth glow</label>
             <div className="companion-colour-control"><input id="companion-eye-colour" type="color" value={preferences.eyeColor} onChange={event => setPreferences(current => ({ ...current, eyeColor: event.target.value }))}/><span>{preferences.eyeColor.toUpperCase()}</span></div>
-            <label htmlFor="companion-scale">Character scale</label>
+            <label htmlFor="companion-scale">Companion scale</label>
             <input id="companion-scale" type="range" min="0.7" max="1.35" step="0.05" value={preferences.scale} onChange={event => setPreferences(current => ({ ...current, scale: Number(event.target.value) }))}/>
-            <p>Resize the character independently of the Arcana workspace.</p>
-          </div>
-          <div className="companion-control-card companion-parts-card">
-            <label>Character parts</label>
-            <div className="companion-parts-grid">
-              {(Object.entries(COMPANION_PARTS) as [keyof CompanionAppearance, readonly string[]][]).map(([slot, options]) => (
-                <div key={slot}>
-                  <label htmlFor={`companion-part-${slot}`}>{PART_LABELS[slot]}</label>
-                  <select id={`companion-part-${slot}`} value={preferences.appearance[slot]} onChange={event => updatePart(slot, event.target.value)}>
-                    {options.map(value => <option key={value} value={value}>{value.replace(/^(hair-front-|hair-back-|hair-accessory-|outfit-|glasses-|beard-)/, "").replaceAll("-", " ")}</option>)}
-                  </select>
-                </div>
-              ))}
-            </div>
-            <p>Swap hair, eyes, clothing, accessories, glasses and facial hair. Changes save locally.</p>
+            <p>Resize the robotic companion independently of the Arcana workspace.</p>
+            <p className="companion-footnote">The workspace preview and floating companion share the same design and live expression state.</p>
           </div>
         </div>
         {notice && <p className="companion-notice" role="status">{notice}</p>}
