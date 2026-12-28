@@ -1542,3 +1542,27 @@ body.companion-window-body #root { width:100%; height:100%; overflow:hidden; bac
 .companion-gesture-row{display:none!important}
 @media(max-width:900px){.companion-character-panel{grid-template-columns:1fr}.character-panel-visual{min-height:420px}.character-panel-copy{padding:30px 24px 0;text-align:center;margin:auto}.character-panel-copy p{margin-left:auto;margin-right:auto}.character-state-pill{margin-left:auto;margin-right:auto}.character-state-legend{justify-content:center}}
 @media(prefers-reduced-motion:reduce){.arcana-robot-companion[data-speaking="true"] .robot-companion-mouth{animation:none!important}}
+
+
+/* Speech visemes take priority over the resting emotional mouth pose. */
+.arcana-robot-companion[data-speaking="true"][data-viseme="aa"] .robot-companion-mouth,
+.arcana-robot-companion[data-speaking="true"][data-viseme="ah"] .robot-companion-mouth,
+.arcana-robot-companion[data-speaking="true"][data-viseme="ae"] .robot-companion-mouth,
+.arcana-robot-companion[data-speaking="true"][data-viseme="ao"] .robot-companion-mouth,
+.arcana-robot-companion[data-speaking="true"][data-viseme="oh"] .robot-companion-mouth,
+.arcana-robot-companion[data-speaking="true"][data-viseme="ow"] .robot-companion-mouth{height:16px!important;width:13%!important;left:43.5%!important;border-radius:50%!important;transform:none}
+.arcana-robot-companion[data-speaking="true"][data-viseme="ee"] .robot-companion-mouth,
+.arcana-robot-companion[data-speaking="true"][data-viseme="iy"] .robot-companion-mouth,
+.arcana-robot-companion[data-speaking="true"][data-viseme="ey"] .robot-companion-mouth{height:4px!important;width:31%!important;left:34.5%!important;border-radius:3px!important;transform:none}
+.arcana-robot-companion[data-speaking="true"][data-viseme="m"] .robot-companion-mouth,
+.arcana-robot-companion[data-speaking="true"][data-viseme="b"] .robot-companion-mouth,
+.arcana-robot-companion[data-speaking="true"][data-viseme="p"] .robot-companion-mouth,
+.arcana-robot-companion[data-speaking="true"][data-viseme="sil"] .robot-companion-mouth{height:2px!important;width:18%!important;left:41%!important;border-radius:3px!important;transform:none}
+.arcana-robot-companion[data-speaking="true"][data-viseme="f"] .robot-companion-mouth,
+.arcana-robot-companion[data-speaking="true"][data-viseme="v"] .robot-companion-mouth,
+.arcana-robot-companion[data-speaking="true"][data-viseme="fv"] .robot-companion-mouth,
+.arcana-robot-companion[data-speaking="true"][data-viseme="th"] .robot-companion-mouth{height:3px!important;width:20%!important;left:40%!important;border-radius:3px!important;transform:none}
+.arcana-robot-companion[data-emotion="angry"] .robot-companion-mouth,
+.arcana-robot-companion[data-emotion="determined"] .robot-companion-mouth{height:3px;width:25%;left:37.5%;border-radius:2px;transform:rotate(-2deg)}
+.arcana-robot-companion[data-emotion="embarrassed"] .robot-companion-mouth,
+.arcana-robot-companion[data-emotion="shy"] .robot-companion-mouth{height:5px;width:13%;left:43.5%;border-radius:50%}
