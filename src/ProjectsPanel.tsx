@@ -1,8 +1,8 @@
 import { useEffect, useState } from "react";
-import { FolderOpen, Plus, Trash2, Link2, RefreshCw, X } from "lucide-react";
+import { FolderOpen, Plus, Trash2, Link2, RefreshCw, X, Tags, Network } from "lucide-react";
 import { API, errorText, readJson } from "./service";
 
-type Resource = { id:string; resource_type:string; resource_id:string; label:string; created_at:string };
+type Resource = { id:string; resource_type:string; resource_id:string; label:string; tags:string[]; created_at:string };
 type Project = { id:string; name:string; description:string; instructions:string; colour:string; updated_at:string; resources:Resource[] };
 const TYPES=["conversation","document","note","task","browser_research","url"];
 
@@ -16,6 +16,8 @@ export default function ProjectsPanel() {
   const [resourceType,setResourceType]=useState("document");
   const [resourceId,setResourceId]=useState("");
   const [resourceLabel,setResourceLabel]=useState("");
+  const [resourceTags,setResourceTags]=useState("");
+  const [graph,setGraph]=useState<any>(null);
   const [context,setContext]=useState<any>(null);
   const [message,setMessage]=useState("");
   const [busy,setBusy]=useState(false);
@@ -38,7 +40,7 @@ export default function ProjectsPanel() {
   }
   async function linkResource(){
     if(!active||!resourceId.trim())return;setBusy(true);
-    try{await request("/projects/"+active.id+"/resources",{method:"POST",body:JSON.stringify({resource_type:resourceType,resource_id:resourceId,label:resourceLabel})});setResourceId("");setResourceLabel("");await refresh(false);setMessage("Resource linked. Its contents remain in their original workspace.");}
+    try{await request("/projects/"+active.id+"/resources",{method:"POST",body:JSON.stringify({resource_type:resourceType,resource_id:resourceId,label:resourceLabel,tags:resourceTags.split(",").map(tag=>tag.trim()).filter(Boolean)})});setResourceId("");setResourceLabel("");setResourceTags("");await refresh(false);setMessage("Resource linked. Its contents remain in their original workspace.");}
     catch(e){setMessage(errorText(e));}finally{setBusy(false);}
   }
   async function unlink(id:string){
@@ -46,6 +48,18 @@ export default function ProjectsPanel() {
   }
   async function loadContext(){
     if(!active)return;try{setContext(await request("/projects/"+active.id+"/context"));}catch(e){setMessage(errorText(e));}
+  }
+  async function loadGraph(){
+    if(!active)return;try{setGraph(await request("/projects/"+active.id+"/knowledge-graph"));}catch(e){setMessage(errorText(e));}
+  }
+  async function editTags(item:Resource){
+    if(!active)return;
+    const value=window.prompt("Comma-separated tags for this resource:",(item.tags||[]).join(", "));
+    if(value===null)return;
+    try{
+      await request("/projects/"+active.id+"/resources/"+item.id,{method:"PATCH",body:JSON.stringify({tags:value.split(",").map(tag=>tag.trim()).filter(Boolean)})});
+      await refresh(false);setMessage("Resource tags updated.");
+    }catch(e){setMessage(errorText(e));}
   }
   async function remove(){
     if(!active||!window.confirm("Delete this project and its resource links? Original files, notes and conversations will not be deleted."))return;
@@ -56,7 +70,7 @@ export default function ProjectsPanel() {
     <div className="projects-layout">
       <aside className="settings-card projects-list">
         <h2><FolderOpen size={18}/> Your projects</h2>
-        {items.map(item=><button key={item.id} className={selected===item.id?"project-choice selected":"project-choice"} onClick={()=>{setSelected(item.id);setInstructions(item.instructions);setDescription(item.description);setContext(null);}}><i style={{background:item.colour}}/><span><strong>{item.name}</strong><small>{item.resources.length} linked resources</small></span></button>)}
+        {items.map(item=><button key={item.id} className={selected===item.id?"project-choice selected":"project-choice"} onClick={()=>{setSelected(item.id);setInstructions(item.instructions);setDescription(item.description);setContext(null);setGraph(null);}}><i style={{background:item.colour}}/><span><strong>{item.name}</strong><small>{item.resources.length} linked resources</small></span></button>)}
         {!items.length&&<p className="muted small">No projects yet. Create one to establish a dedicated context boundary.</p>}
         <div className="project-create">
           <input value={name} maxLength={100} onChange={e=>setName(e.target.value)} placeholder="New project name"/>
@@ -74,9 +88,11 @@ export default function ProjectsPanel() {
           </article>
           <article className="settings-card">
             <h2><Link2 size={17}/> Linked resources</h2><p className="muted small">Links reference existing items. They do not duplicate files or automatically expose their contents to AI.</p>
-            <div className="project-resource-form"><select value={resourceType} onChange={e=>setResourceType(e.target.value)}>{TYPES.map(x=><option key={x} value={x}>{x.replaceAll("_"," ")}</option>)}</select><input value={resourceId} onChange={e=>setResourceId(e.target.value)} placeholder="Existing resource ID or URL"/><input value={resourceLabel} onChange={e=>setResourceLabel(e.target.value)} placeholder="Label (optional)"/><button className="primary-button" disabled={!resourceId.trim()||busy} onClick={()=>void linkResource()}><Plus size={15}/> Link</button></div>
-            {active.resources.map(item=><div className="project-resource" key={item.id}><span><strong>{item.label||item.resource_id}</strong><small>{item.resource_type.replaceAll("_"," ")} · {item.resource_id}</small></span><button className="icon-button" onClick={()=>void unlink(item.id)} aria-label="Unlink resource"><X size={15}/></button></div>)}
+            <div className="project-resource-form"><select value={resourceType} onChange={e=>setResourceType(e.target.value)}>{TYPES.map(x=><option key={x} value={x}>{x.replaceAll("_"," ")}</option>)}</select><input value={resourceId} onChange={e=>setResourceId(e.target.value)} placeholder="Existing resource ID or URL"/><input value={resourceLabel} onChange={e=>setResourceLabel(e.target.value)} placeholder="Label (optional)"/><input value={resourceTags} onChange={e=>setResourceTags(e.target.value)} placeholder="Tags, comma-separated"/><button className="primary-button" disabled={!resourceId.trim()||busy} onClick={()=>void linkResource()}><Plus size={15}/> Link</button></div>
+            {active.resources.map(item=><div className="project-resource" key={item.id}><span><strong>{item.label||item.resource_id}</strong><small>{item.resource_type.replaceAll("_"," ")} · {item.resource_id}</small>{item.tags?.length>0&&<small>Tags: {item.tags.join(" · ")}</small>}</span><div className="inline-actions"><button className="icon-button" onClick={()=>void editTags(item)} aria-label="Edit resource tags" title="Edit tags"><Tags size={14}/></button><button className="icon-button" onClick={()=>void unlink(item.id)} aria-label="Unlink resource"><X size={15}/></button></div></div>)}
             {!active.resources.length&&<p className="muted small">No linked resources yet.</p>}
+            <div className="inline-actions"><button className="secondary-button" onClick={()=>void loadGraph()}><Network size={15}/> View knowledge graph</button></div>
+            {graph&&<pre className="project-context-preview">{JSON.stringify(graph,null,2)}</pre>}
           </article>
           {context&&<article className="settings-card"><h2>Context boundary preview</h2><p className="muted small">This is the project metadata and resource-reference list returned to the caller. It does not contain linked document or conversation text.</p><pre className="project-context-preview">{JSON.stringify(context,null,2)}</pre></article>}
         </>:<article className="settings-card projects-empty"><FolderOpen size={30}/><h2>Start a project workspace</h2><p>Create a project to keep its instructions and references separate from your general memory.</p></article>}
