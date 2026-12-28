@@ -7,6 +7,7 @@ existing short-lived Windows confirmation proposals.
 from __future__ import annotations
 
 import json
+import re
 import sqlite3
 import threading
 import uuid
