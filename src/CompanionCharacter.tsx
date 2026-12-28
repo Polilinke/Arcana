@@ -55,12 +55,17 @@ export default function CompanionCharacter({
     (Object.entries(appearance) as [string, string][]).forEach(([slot, part]) => {
       if (part) player.setPart(slot as PartSlotKey, part);
     });
+  }, [appearance, preset]);
+
+  useEffect(() => {
+    const player = playerRef.current;
+    if (!player) return;
     player.tunePart("outfit", { color: accent });
     player.tunePart("hair.front", { color: hairColor });
     player.tunePart("hair.back", { color: hairColor });
     player.tunePart("eye", { color: eyeColor });
     player.tunePart("beard", { color: hairColor });
-  }, [appearance, accent, hairColor, eyeColor, preset]);
+  }, [accent, hairColor, eyeColor]);
 
   useEffect(() => {
     const player = playerRef.current;
