@@ -257,6 +257,12 @@ def test_interrupted_step_requires_explicit_review_before_retry():
         task = manager.create("Check battery", [{"tool": "windows.system_status", "title": "Check battery", "arguments": {}}])
         manager.run_state(task["id"], "running")
         manager.step_state(task["id"], 0, "running")
+        with store._lock:
+            store.connection.execute(
+                "UPDATE task_runs SET updated_at=datetime('now','-20 minutes') WHERE id=?",
+                (task["id"],),
+            )
+            store.connection.commit()
         manager = TaskManager(store)
         recovered = manager.get(task["id"])
         retried = manager.retry_interrupted_step(task["id"], 0)
