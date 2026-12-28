@@ -81,7 +81,7 @@ def _clean_tags(tags: list[str]) -> list[str]:
             cleaned.append(tag)
             seen.add(key)
     if len(cleaned) > MAX_TAGS_PER_RESOURCE:
-        raise HTTPException(status_code=422, detail=f"At most {MAX_TAGS_PER_RESOURCE} tags are allowed per resource.")
+        raise ValueError(f"At most {MAX_TAGS_PER_RESOURCE} tags are allowed per resource.")
     return cleaned
 
 
