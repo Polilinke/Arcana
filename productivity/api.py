@@ -11,6 +11,11 @@ from productivity.store import ProductivityStore, now_iso, new_id, DATA_DIR
 from productivity.automation import ConditionError, validate_conditions, evaluate_conditions
 
 router=APIRouter(prefix="/productivity",tags=["productivity"])
+
+@router.get("/integrations")
+def official_integrations():
+    from integrations.catalog import list_integrations
+    return {"items": list_integrations()}
 db=ProductivityStore()
 _google_calendar = None
 _ai_provider = None
