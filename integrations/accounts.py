@@ -38,5 +38,5 @@ def connection_status(data_dir: Path) -> dict[str, dict]:
     for ident in ("microsoft.outlook","microsoft.onedrive","microsoft.todo"):
         statuses[ident]=dict(microsoft_status)
     for ident in ("musicbrainz","listenbrainz","wikipedia"):
-        statuses[ident]={"configured":True,"connected":True,"method":"Public API"}
+        statuses[ident]={"configured":True,"connected":True,"public":True,"method":"Public API"}
     return statuses
