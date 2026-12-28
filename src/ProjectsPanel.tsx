@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { FolderKanban, Plus, Trash2, Link2, RefreshCw, X } from "lucide-react";
+import { FolderOpen, Plus, Trash2, Link2, RefreshCw, X } from "lucide-react";
 import { API, errorText, readJson } from "./service";
 
 type Resource = { id:string; resource_type:string; resource_id:string; label:string; created_at:string };
@@ -54,7 +54,7 @@ export default function ProjectsPanel() {
     <div className="page-title"><div><span className="eyebrow">MEMORY / PROJECTS</span><h1>Project workspaces</h1><p>Keep instructions, conversations, files, notes and research organised by project. Nothing is silently shared between projects.</p></div><button className="secondary-button" onClick={()=>void refresh(false)}><RefreshCw size={15}/> Refresh</button></div>
     <div className="projects-layout">
       <aside className="settings-card projects-list">
-        <h2><FolderKanban size={18}/> Your projects</h2>
+        <h2><FolderOpen size={18}/> Your projects</h2>
         {items.map(item=><button key={item.id} className={selected===item.id?"project-choice selected":"project-choice"} onClick={()=>{setSelected(item.id);setInstructions(item.instructions);setDescription(item.description);setContext(null);}}><i style={{background:item.colour}}/><span><strong>{item.name}</strong><small>{item.resources.length} linked resources</small></span></button>)}
         {!items.length&&<p className="muted small">No projects yet. Create one to establish a dedicated context boundary.</p>}
         <div className="project-create">
@@ -78,7 +78,7 @@ export default function ProjectsPanel() {
             {!active.resources.length&&<p className="muted small">No linked resources yet.</p>}
           </article>
           {context&&<article className="settings-card"><h2>Context boundary preview</h2><p className="muted small">This is the project metadata and resource-reference list returned to the caller. It does not contain linked document or conversation text.</p><pre className="project-context-preview">{JSON.stringify(context,null,2)}</pre></article>}
-        </>:<article className="settings-card projects-empty"><FolderKanban size={30}/><h2>Start a project workspace</h2><p>Create a project to keep its instructions and references separate from your general memory.</p></article>}
+        </>:<article className="settings-card projects-empty"><FolderOpen size={30}/><h2>Start a project workspace</h2><p>Create a project to keep its instructions and references separate from your general memory.</p></article>}
       </div>
     </div>
     {message&&<p className="music-status" role="status">{message}</p>}
