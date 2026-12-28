@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { NotebookPen, ListTodo, Files, Search, Activity } from "lucide-react";
+import { NotebookPen, ListTodo, FileText, Search, Activity } from "lucide-react";
 import ProductivityPanel from "./ProductivityPanel";
 import TasksPanel from "./TasksPanel";
 import BrainPanel from "./BrainPanel";
@@ -10,7 +10,7 @@ type Module="Notes"|"Planner"|"Files"|"Research"|"Monitor";
 const modules:{id:Module;label:string;description:string;icon:any}[]=[
  {id:"Notes",label:"Notes",description:"Write and organise local notes.",icon:NotebookPen},
  {id:"Planner",label:"Planner",description:"Plan, execute and review tasks.",icon:ListTodo},
- {id:"Files",label:"Files",description:"Browse your local knowledge library.",icon:Files},
+ {id:"Files",label:"Files",description:"Browse your local knowledge library.",icon:FileText},
  {id:"Research",label:"Research",description:"Search sources and build cited reports.",icon:Search},
  {id:"Monitor",label:"Monitor",description:"Review system health and activity.",icon:Activity}
 ];
