@@ -1,7 +1,7 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 use std::sync::Mutex;
-use tauri::{Emitter, Manager, RunEvent};
+use tauri::{AppHandle, Emitter, Manager, RunEvent, WebviewUrl, WebviewWindowBuilder};
 use tauri_plugin_global_shortcut::{Code, GlobalShortcutExt, Modifiers, Shortcut, ShortcutState};
 use tauri_plugin_shell::{
     process::{CommandChild, CommandEvent},
@@ -9,6 +9,40 @@ use tauri_plugin_shell::{
 };
 
 struct ArcanaServiceChild(Mutex<Option<CommandChild>>);
+
+#[tauri::command]
+async fn open_companion_window(app: AppHandle) -> Result<(), String> {
+    if let Some(window) = app.get_webview_window("companion") {
+        let _ = window.show();
+        let _ = window.set_focus();
+        return Ok(());
+    }
+
+    WebviewWindowBuilder::new(
+        &app,
+        "companion",
+        WebviewUrl::App("index.html".into()),
+    )
+    .title("Arcana Companion")
+    .inner_size(390.0, 540.0)
+    .min_inner_size(280.0, 360.0)
+    .decorations(false)
+    .transparent(true)
+    .always_on_top(true)
+    .resizable(true)
+    .shadow(true)
+    .build()
+    .map(|_| ())
+    .map_err(|error| format!("Could not open the companion window: {error}"))
+}
+
+#[tauri::command]
+fn close_companion_window(app: AppHandle) -> Result<(), String> {
+    if let Some(window) = app.get_webview_window("companion") {
+        window.close().map_err(|error| format!("Could not close the companion window: {error}"))?;
+    }
+    Ok(())
+}
 
 #[tauri::command]
 fn open_lastfm_auth(url: String) -> Result<(), String> {
@@ -77,7 +111,7 @@ fn main() {
 
             Ok(())
         })
-        .invoke_handler(tauri::generate_handler![open_lastfm_auth])
+        .invoke_handler(tauri::generate_handler![open_lastfm_auth, open_companion_window, close_companion_window])
         .build(tauri::generate_context!())
         .expect("error while building Arcana");
 

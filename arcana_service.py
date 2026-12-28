@@ -853,6 +853,25 @@ async def listen() -> dict[str, str]:
         voice_state.set_listening(False)
 
 
+@app.post("/companion/state")
+async def update_companion_state(request: Request) -> dict[str, object]:
+    """Update the local companion's expression and optional gesture."""
+    try:
+        payload = await request.json()
+    except Exception as exc:
+        raise HTTPException(status_code=400, detail="Invalid companion state.") from exc
+    emotion = str(payload.get("emotion", "neutral"))
+    try:
+        intensity = float(payload.get("intensity", 0.9))
+    except (TypeError, ValueError):
+        intensity = 0.9
+    voice_state.set_emotion(emotion, intensity)
+    gesture = str(payload.get("gesture", ""))
+    if gesture:
+        voice_state.set_gesture(gesture)
+    return voice_state.snapshot()
+
+
 @app.get("/voice/state")
 async def get_voice_state() -> dict[str, object]:
     return voice_state.snapshot()
