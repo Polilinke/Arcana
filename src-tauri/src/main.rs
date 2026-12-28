@@ -115,7 +115,7 @@ fn record_visit(app: &AppHandle, tab_id: &str, url: &str, title: Option<String>)
     let Some(state) = app.try_state::<BrowserState>() else { return; };
     let mut is_private = false;
     if let Ok(mut tabs) = state.tabs.lock() {
-        if let Some(tab) = tabs.iter_mut().find(|tab| tab.id == tab_id) {
+        if let Some(tab) = tabs.iter_mut().find(|tab| tab.id == title_tab_id) {
             tab.url = parsed.to_string();
             if let Some(value) = title.clone().filter(|value| !value.trim().is_empty()) {
                 tab.title = value;
@@ -264,6 +264,7 @@ async fn create_browser_tab_inner(app: &AppHandle, tab_id: String, target: Url, 
     let tab_for_navigation = tab_id.clone();
     let navigation_app = app.clone();
     let title_app = app.clone();
+    let title_tab_id = tab_id.clone();
     let download_app = app.clone();
     let mut builder = WebviewBuilder::new(&label, WebviewUrl::External(target.clone()))
         .auto_resize()
@@ -285,7 +286,7 @@ async fn create_browser_tab_inner(app: &AppHandle, tab_id: String, target: Url, 
                         tab.title = title.clone();
                     }
                 }
-                let _ = title_app.emit_to("browser-shell", "arcana://browser-title", serde_json::json!({"id": tab_id, "title": title}));
+                let _ = title_app.emit_to("browser-shell", "arcana://browser-title", serde_json::json!({"id": title_tab_id, "title": title}));
                 emit_browser_tabs(&title_app);
             }
         })
