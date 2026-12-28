@@ -35,8 +35,22 @@ class GoogleCalendar:
         self.token_file=data_dir/"google-calendar-token.json"
 
     def status(self)->dict[str,Any]:
-        return {"configured":self.client_file.is_file(),"connected":self.token_file.is_file(),
-                "client_file":str(self.client_file),"message":"Add a Google OAuth Desktop client JSON file to connect." if not self.client_file.is_file() else "OAuth client is ready."}
+        connected=False
+        needs_reconnect=False
+        if self.token_file.is_file():
+            try:
+                saved=json.loads(self.token_file.read_text(encoding="utf-8"))
+                granted=set(saved.get("scopes") or [])
+                needs_reconnect=not set(SCOPES).issubset(granted)
+                connected=not needs_reconnect
+            except (OSError,ValueError,TypeError):
+                needs_reconnect=True
+        configured=self.client_file.is_file()
+        message=("Add a Google OAuth Desktop client JSON file to connect." if not configured else
+                 "Reconnect Google to approve the expanded service permissions." if needs_reconnect else
+                 "OAuth client is ready.")
+        return {"configured":configured,"connected":connected,"needs_reconnect":needs_reconnect,
+                "client_file":str(self.client_file),"message":message}
 
     def connect(self)->dict[str,Any]:
         if not self.client_file.is_file():
