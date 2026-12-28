@@ -89,6 +89,7 @@ def integration_discord_bot_status():
 
 db=ProductivityStore()
 _google_calendar = None
+_microsoft_graph = None
 _ai_provider = None
 
 def set_ai_provider(provider):
@@ -102,6 +103,13 @@ def _google():
         from productivity.store import DB_PATH
         _google_calendar = GoogleCalendar(DB_PATH.parent, db)
     return _google_calendar
+
+def _microsoft():
+    global _microsoft_graph
+    if _microsoft_graph is None:
+        from integrations.microsoft import MicrosoftGraph
+        _microsoft_graph = MicrosoftGraph(DATA_DIR)
+    return _microsoft_graph
 
 @router.get("/google/status")
 def google_calendar_status():
@@ -127,6 +135,45 @@ def google_calendar_sync():
 @router.post("/google/disconnect")
 def google_calendar_disconnect():
     return _google().disconnect()
+
+@router.get("/microsoft/status")
+def microsoft_status():
+    try: return _microsoft().status()
+    except RuntimeError as exc: raise HTTPException(503,str(exc)) from exc
+
+@router.post("/microsoft/connect")
+def microsoft_connect():
+    try: return _microsoft().begin_connect()
+    except RuntimeError as exc: raise HTTPException(503,str(exc)) from exc
+
+@router.post("/microsoft/complete")
+def microsoft_complete():
+    try: return _microsoft().complete_connect()
+    except RuntimeError as exc: raise HTTPException(400,str(exc)) from exc
+
+@router.post("/microsoft/disconnect")
+def microsoft_disconnect():
+    return _microsoft().disconnect()
+
+@router.get("/microsoft/mail")
+def microsoft_mail(limit:int=Query(default=20,ge=1,le=50)):
+    try: return _microsoft().mail(limit)
+    except (RuntimeError,ValueError) as exc: raise HTTPException(502,str(exc)) from exc
+
+@router.get("/microsoft/drive")
+def microsoft_drive(limit:int=Query(default=30,ge=1,le=100)):
+    try: return _microsoft().drive(limit)
+    except (RuntimeError,ValueError) as exc: raise HTTPException(502,str(exc)) from exc
+
+@router.get("/microsoft/todo/lists")
+def microsoft_todo_lists():
+    try: return _microsoft().todo_lists()
+    except (RuntimeError,ValueError) as exc: raise HTTPException(502,str(exc)) from exc
+
+@router.get("/microsoft/todo/lists/{list_id}/tasks")
+def microsoft_todo_tasks(list_id:str):
+    try: return _microsoft().todo_tasks(list_id)
+    except (RuntimeError,ValueError) as exc: raise HTTPException(502,str(exc)) from exc
 
 @router.get("/google/gmail")
 def google_gmail_search(q: str = Query(default="in:inbox", max_length=500), limit: int = Query(default=20, ge=1, le=50)):
