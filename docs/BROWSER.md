@@ -1,19 +1,19 @@
 # Arcana Browser
 
-Arcana Browser is a first-party Windows browser surface built on the installed Microsoft Edge WebView2 runtime. It is a native Tauri window containing an Arcana-owned toolbar webview and a separate website webview.
+Arcana Browser is a first-party Windows browser surface built on Microsoft Edge WebView2. It uses Tauri's desktop multi-webview API rather than bundling a second browser engine.
 
-## First milestone
-- Open a standalone browser window from the Browser workspace.
-- Navigate to HTTP and HTTPS websites.
-- Search from the address field using Bing.
-- Back, forward, reload and home controls.
-- Native URL validation rejects non-HTTP(S) schemes and URLs containing embedded credentials.
-- Website navigation is checked again in the native webview navigation callback.
+## Included browser features
+- Independent live tabs, each with its own WebView2 instance and navigation state.
+- Bookmarks and browsing history stored locally in Arcana's app-data directory.
+- Download manager backed by Tauri's native WebView download events. Files are saved to the user's Downloads directory; the manager tracks status and destination.
+- Private tabs using WebView2's incognito mode. Private tab visits are not added to Arcana's local browsing history.
+- Clear browsing history, clear the persistent WebView2 profile (cookies/site storage/cache), and clear the download manager list without deleting downloaded files.
+- Camera, microphone, geolocation, notification and other web permission requests are denied by default in this initial privacy model.
 
-## Current limitations
-This is a single-tab foundation, not a complete general-purpose browser yet. Multiple tabs, bookmarks, history, downloads management, private browsing, extension support, password management, AI page understanding and autonomous website actions are not implemented in this milestone. Browser navigation has not yet been physically validated on the target Windows machine.
+## Privacy notes
+Private tabs are isolated using the WebView's incognito mode. WebView2 runtime support is required; the runtime must support incognito mode. Private browsing does not make network activity invisible to websites, networks, or service providers.
 
-The browser uses WebView2 rather than bundling Chromium. WebView2 availability and behaviour depend on the Windows WebView2 Runtime installed on the device. This first version does not claim to provide browser-profile isolation or private-session guarantees.
+Clearing site data closes the browser's active page webviews, removes the dedicated persistent profile directory, recreates it, and restores the open tabs. Bookmarks are retained. Clearing the download list removes only Arcana's records, not the files already saved to Downloads.
 
-## Safety model
-Only HTTP and HTTPS navigation is accepted by the native controller. The AI planner is not given arbitrary page-control tools in this milestone. Future website actions should be explicit, permission-scoped and confirmation-gated, especially before submitting forms, sending messages, making purchases or changing account settings.
+## Limitations
+This browser does not yet provide AI page understanding or autonomous website actions. It does not yet include a full permission exception manager, extension support, password management, or cross-device sync. The Windows app must be tested on the target device for WebView2 profile clearing and native download behaviour.

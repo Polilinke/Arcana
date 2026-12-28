@@ -311,4 +311,4 @@ Still intentionally incomplete or environment-dependent:
 - [ ] AI page understanding, research and confirmation-gated browser actions
 - [ ] Validate navigation, redirects, downloads, resizing and profile persistence on Windows hardware
 
-The first milestone is intentionally a lightweight single-tab browser. It does not yet provide extension support, private browsing, password management, or autonomous website actions.
+First browser milestone now includes independent tabs, bookmarks, local browsing history, a native download manager, private tabs, clear-history/site-data controls, and deny-by-default website permissions. AI page understanding and autonomous website actions remain deliberately deferred.
