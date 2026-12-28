@@ -1440,3 +1440,5 @@ body.companion-window-body #root { width:100%; height:100%; overflow:hidden; bac
 .modules-content>.content-page{height:auto;min-height:100%;overflow:visible}
 @media(max-width:1050px){.projects-layout{grid-template-columns:1fr}.project-resource-form{grid-template-columns:1fr 1fr}.modules-nav{grid-template-columns:repeat(3,minmax(0,1fr))}}
 @media(max-width:760px){.modules-nav{grid-template-columns:repeat(2,minmax(0,1fr));padding-inline:16px}.modules-header{padding-inline:16px}.project-resource-form{grid-template-columns:1fr}}
+
+.task-project-select{max-width:210px;min-width:150px;height:38px;padding:0 10px;border:1px solid var(--accent-border);border-radius:10px;background:var(--surface-2);color:var(--text);font-size:11px}
