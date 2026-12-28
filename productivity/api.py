@@ -94,7 +94,8 @@ def integration_listenbrainz_recommendations(username: str):
 @router.get("/integrations/github/repositories")
 def integration_github_repositories(q: str = Query(min_length=1, max_length=200), limit: int = Query(default=10, ge=1, le=30)):
     from integrations.http import get_json
-    token = os.getenv("GITHUB_TOKEN", "").strip()
+    from integrations.credentials import CredentialVault
+    token = CredentialVault(DATA_DIR).get("github") or os.getenv("GITHUB_TOKEN", "").strip()
     headers = {"Accept":"application/vnd.github+json"}
     if token: headers["Authorization"] = "Bearer " + token
     try:
@@ -104,7 +105,8 @@ def integration_github_repositories(q: str = Query(min_length=1, max_length=200)
 
 @router.get("/integrations/notion/search")
 def integration_notion_search(q: str = Query(default="", max_length=200)):
-    token = os.getenv("NOTION_API_TOKEN", "").strip()
+    from integrations.credentials import CredentialVault
+    token = CredentialVault(DATA_DIR).get("notion") or os.getenv("NOTION_API_TOKEN", "").strip()
     if not token: raise HTTPException(503, "Add a Notion integration token in Arcana's local integration settings.")
     from integrations.http import get_json
     try:
@@ -118,7 +120,8 @@ def integration_notion_search(q: str = Query(default="", max_length=200)):
 
 @router.get("/integrations/discord/bot")
 def integration_discord_bot_status():
-    token = os.getenv("DISCORD_BOT_TOKEN", "").strip()
+    from integrations.credentials import CredentialVault
+    token = CredentialVault(DATA_DIR).get("discord") or os.getenv("DISCORD_BOT_TOKEN", "").strip()
     if not token: return {"configured":False,"connected":False}
     from integrations.http import get_json
     try:
