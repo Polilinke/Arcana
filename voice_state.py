@@ -9,6 +9,8 @@ COMPANION_EMOTIONS = {
     "neutral", "happy", "sad", "angry", "surprised", "curious", "confused",
     "concerned", "proud", "excited", "playful", "focused", "sleepy",
     "empathetic", "relieved", "amused", "determined", "skeptical", "grateful", "calm",
+    "bored", "embarrassed", "nervous", "confident", "delighted", "frustrated",
+    "thoughtful", "suspicious", "triumphant", "worried", "shy", "uncertain",
 }
 COMPANION_GESTURES = {
     "wave", "wave-left", "raise-hand", "raise-hand-left", "point", "point-left",
