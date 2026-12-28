@@ -326,7 +326,7 @@ Arcana maintains its own curated integrations. The product direction is **not** 
 ### In progress — PR #16 companion completion
 - [~] Replace rapid repeated companion HTTP polling with one local event stream; publish only state changes and retain a slow fallback for environments without EventSource.
 - [~] Synchronise speaking, thinking and listening state between the main workspace and the independent floating window.
-- [~] Expand automatic response-mood mapping and expose all 15 gestures supported by the bundled Kugutu character pack.
+- [~] Expand the character pack to 32 expression states, improve automatic response-mood mapping and expose all 15 bundled Kugutu gestures.
 - [~] Add four authored character presets, validated appearance persistence, beard options, and separate outfit, hair and eye colour controls.
 - [~] Add pointer-driven gaze tracking, subtle idle breathing, speaking/thinking motion and reduced-motion support.
 - [~] Persist floating companion window size and position between launches.
