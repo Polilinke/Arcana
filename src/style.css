@@ -1444,3 +1444,16 @@ body.companion-window-body #root { width:100%; height:100%; overflow:hidden; bac
 .task-project-select{max-width:210px;min-width:150px;height:38px;padding:0 10px;border:1px solid var(--accent-border);border-radius:10px;background:var(--surface-2);color:var(--text);font-size:11px}
 
 .task-project-note{flex-basis:100%;font-size:10px;color:var(--text-muted);text-align:right}
+
+
+/* Companion motion polish: the character keeps breathing and reacting without
+   adding a second animation engine on top of Kugutu's authored keyframes. */
+.kugutu-companion-svg svg{transform-origin:50% 58%;animation:arcana-companion-breathe 4.8s ease-in-out infinite;will-change:transform}
+.companion-window-stage.state-speaking .kugutu-companion-svg svg{animation:arcana-companion-speaking .42s ease-in-out infinite alternate}
+.companion-window-stage.state-thinking .kugutu-companion-svg svg{animation:arcana-companion-thinking 2.4s ease-in-out infinite}
+.companion-window-stage.state-listening .companion-window-glow{opacity:.9;transform:scale(1.06)}
+.companion-window-stage.state-idle .companion-window-glow{opacity:.45}
+@keyframes arcana-companion-breathe{0%,100%{transform:translateY(0) scale(1)}50%{transform:translateY(-5px) scale(1.008)}}
+@keyframes arcana-companion-speaking{from{transform:translateY(0) scale(1)}to{transform:translateY(-3px) scale(1.012)}}
+@keyframes arcana-companion-thinking{0%,100%{transform:translateY(0) rotate(-1deg)}50%{transform:translateY(-5px) rotate(1deg)}}
+@media(prefers-reduced-motion:reduce){.kugutu-companion-svg svg{animation:none!important}}
