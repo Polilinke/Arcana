@@ -191,6 +191,9 @@ class ExternalPluginGrant(BaseModel):
     enabled:bool
     permissions:list[str]=Field(default_factory=list,max_length=8)
 
+class ExternalPluginCredential(BaseModel):
+    api_key:str=Field(min_length=1,max_length=4096)
+
 @router.get("/overview")
 def overview():
     return {"todos":db.rows("SELECT * FROM todos ORDER BY CASE priority WHEN 'urgent' THEN 0 WHEN 'high' THEN 1 WHEN 'normal' THEN 2 ELSE 3 END,due_at LIMIT 8"),
@@ -285,6 +288,41 @@ async def install_external_plugin(file:UploadFile=File(...)):
     data=await file.read(2_000_001)
     try: return install(db,data)
     except ValueError as exc: raise HTTPException(422,str(exc)) from exc
+
+@router.get("/plugins/external/{ident}/auth")
+def external_plugin_auth_status(ident:str):
+    from plugins.registry import list_plugins
+    from plugins.credentials import credential_status
+    plugin=next((item for item in list_plugins(db) if item["id"]==ident),None)
+    if not plugin: raise HTTPException(404,"Plugin not found.")
+    authentication=plugin["manifest"].get("authentication",{"type":"none"})
+    return {"authentication":authentication,"configured":credential_status(db,ident) if authentication.get("type")=="api_key" else True}
+
+@router.put("/plugins/external/{ident}/credentials")
+def save_external_plugin_credential(ident:str,body:ExternalPluginCredential):
+    from plugins.registry import list_plugins
+    from plugins.credentials import encrypt_secret, CredentialProtectionError
+    plugin=next((item for item in list_plugins(db) if item["id"]==ident),None)
+    if not plugin: raise HTTPException(404,"Plugin not found.")
+    authentication=plugin["manifest"].get("authentication",{"type":"none"})
+    if authentication.get("type")!="api_key":
+        raise HTTPException(409,"This plugin does not request an API key.")
+    try:
+        encrypted=encrypt_secret(body.api_key)
+    except ValueError as exc:
+        raise HTTPException(422,str(exc)) from exc
+    except CredentialProtectionError as exc:
+        raise HTTPException(503,str(exc)) from exc
+    db.write("INSERT INTO external_plugin_credentials(plugin_id,secret_blob,updated_at) VALUES(?,?,?) ON CONFLICT(plugin_id) DO UPDATE SET secret_blob=excluded.secret_blob,updated_at=excluded.updated_at",
+             (ident,encrypted,now_iso()))
+    return {"id":ident,"configured":True,"message":"API key encrypted and saved for this Windows user."}
+
+@router.delete("/plugins/external/{ident}/credentials")
+def delete_external_plugin_credential(ident:str):
+    if not db.one("SELECT id FROM external_plugins WHERE id=?",(ident,)):
+        raise HTTPException(404,"Plugin not found.")
+    db.write("DELETE FROM external_plugin_credentials WHERE plugin_id=?",(ident,))
+    return {"id":ident,"configured":False}
 
 @router.patch("/plugins/external/{ident}")
 def grant_external_plugin(ident:str,body:ExternalPluginGrant):
