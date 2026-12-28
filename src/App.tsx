@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import {
-  Activity, AudioLines, Bot, CalendarDays, Check, ChevronDown, Clock3, Copy, Mic, MicOff, MessageCircle, ListTodo, FolderKanban, PanelsTopLeft,
+  Activity, AudioLines, Bot, CalendarDays, Check, ChevronDown, Clock3, Copy, Mic, MicOff, MessageCircle, ListTodo, FolderOpen, LayoutDashboard,
   Palette, Pencil, Plus, RotateCcw, Search, Send, Settings2, Sparkles, Trash2, Volume2, VolumeX, Waves, X, Music, KeyRound, Globe
 } from "lucide-react";
 import "./style.css";
@@ -48,12 +48,12 @@ const TABS = [
   { id: "Chat", icon: MessageCircle, label: "Chat" },
   { id: "History", icon: Clock3, label: "History" },
   { id: "Memory", icon: Bot, label: "Memory" },
-  { id: "Projects", icon: FolderKanban, label: "Projects" },
+  { id: "Projects", icon: FolderOpen, label: "Projects" },
   { id: "Brain", icon: Sparkles, label: "Brain" },
   { id: "System", icon: Activity, label: "System" },
   { id: "Tasks", icon: ListTodo, label: "Tasks" },
   { id: "Productivity", icon: CalendarDays, label: "Productivity" },
-  { id: "Modules", icon: PanelsTopLeft, label: "Modules" },
+  { id: "Modules", icon: LayoutDashboard, label: "Modules" },
   { id: "Advanced", icon: Sparkles, label: "Advanced" },
   { id: "Companion", icon: Bot, label: "Companion" },
   { id: "Widgets", icon: Activity, label: "Widgets" },
