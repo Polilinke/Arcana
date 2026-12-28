@@ -14,8 +14,6 @@ import AdvancedPanel from "./AdvancedPanel";
 import CompanionPanel from "./CompanionPanel";
 import LiveWidgetsPanel from "./LiveWidgetsPanel";
 import BrowserPanel from "./BrowserPanel";
-const ProjectsPanel = lazy(() => import("./ProjectsPanel"));
-const ModulesPanel = lazy(() => import("./ModulesPanel"));
 import SetupWizard from "./SetupWizard";
 import { KONAMI, matchEgg } from "./eggs";
 import HudCanvas from "./hud/HudCanvas";
@@ -23,6 +21,9 @@ import { PRESETS, PRESET_NAMES, TOKENS, effectiveColors, themeVariables, type Th
 import { useMicLevel } from "./voice/useMicLevel";
 import { useVoiceState } from "./voice/useVoiceState";
 import ArcanaCore from "./ArcanaCore";
+
+const ProjectsPanel = lazy(() => import("./ProjectsPanel"));
+const ModulesPanel = lazy(() => import("./ModulesPanel"));
 
 type Message = { id?: number; role: "you" | "arcana"; text: string; streaming?: boolean;
   action?: { id: string; label: string; state: "pending" | "done" | "cancelled"; result?: string; scope?: "quick" | "windows" } };
