@@ -1,6 +1,6 @@
-import { useEffect, useRef, useState } from "react";
+import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import {
-  Activity, AudioLines, Bot, CalendarDays, Check, ChevronDown, Clock3, Copy, Mic, MicOff, MessageCircle, ListTodo,
+  Activity, AudioLines, Bot, CalendarDays, Check, ChevronDown, Clock3, Copy, Mic, MicOff, MessageCircle, ListTodo, FolderOpen, LayoutDashboard,
   Palette, Pencil, Plus, RotateCcw, Search, Send, Settings2, Sparkles, Trash2, Volume2, VolumeX, Waves, X, Music, KeyRound, Globe
 } from "lucide-react";
 import "./style.css";
@@ -21,6 +21,9 @@ import { PRESETS, PRESET_NAMES, TOKENS, effectiveColors, themeVariables, type Th
 import { useMicLevel } from "./voice/useMicLevel";
 import { useVoiceState } from "./voice/useVoiceState";
 import ArcanaCore from "./ArcanaCore";
+
+const ProjectsPanel = lazy(() => import("./ProjectsPanel"));
+const ModulesPanel = lazy(() => import("./ModulesPanel"));
 
 type Message = { id?: number; role: "you" | "arcana"; text: string; streaming?: boolean;
   action?: { id: string; label: string; state: "pending" | "done" | "cancelled"; result?: string; scope?: "quick" | "windows" } };
@@ -46,10 +49,12 @@ const TABS = [
   { id: "Chat", icon: MessageCircle, label: "Chat" },
   { id: "History", icon: Clock3, label: "History" },
   { id: "Memory", icon: Bot, label: "Memory" },
+  { id: "Projects", icon: FolderOpen, label: "Projects" },
   { id: "Brain", icon: Sparkles, label: "Brain" },
   { id: "System", icon: Activity, label: "System" },
   { id: "Tasks", icon: ListTodo, label: "Tasks" },
   { id: "Productivity", icon: CalendarDays, label: "Productivity" },
+  { id: "Modules", icon: LayoutDashboard, label: "Modules" },
   { id: "Advanced", icon: Sparkles, label: "Advanced" },
   { id: "Companion", icon: Bot, label: "Companion" },
   { id: "Widgets", icon: Activity, label: "Widgets" },
@@ -72,17 +77,31 @@ function highlightMatches(text: string, query: string) {
 
 function inferCompanionMood(text: string): { emotion: string; gesture?: string } {
   const value = text.toLowerCase();
-  if (/\b(hello|hi there|good morning|good afternoon|welcome back)\b/.test(value)) return { emotion: "happy", gesture: "wave" };
-  if (/\b(thank you|thanks|grateful|appreciate)\b/.test(value)) return { emotion: "grateful", gesture: "thank-you" };
-  if (/\b(congratulations|well done|excellent work|you nailed|that's correct|great job)\b/.test(value)) return { emotion: "proud", gesture: "cheer" };
-  if (/\b(exciting|amazing|fantastic|wonderful|brilliant|awesome)\b/.test(value)) return { emotion: "excited", gesture: "bounce" };
-  if (/\b(sorry|apolog|that sounds difficult|that's frustrating|i understand)\b/.test(value)) return { emotion: "empathetic" };
-  if (/\b(careful|caution|risk|warning|important to note|be aware)\b/.test(value)) return { emotion: "concerned" };
-  if (/\b(i'm not sure|uncertain|hard to tell|it depends|perhaps|possibly)\b/.test(value)) return { emotion: "skeptical", gesture: "shrug" };
-  if (/\b(interesting|curious|wonder why|let's explore|investigate)\b/.test(value)) return { emotion: "curious" };
-  if (/\b(incorrect|not quite|that's not right|mistake|correction)\b/.test(value)) return { emotion: "focused", gesture: "nod" };
-  if (/\b(haha|funny|that's amusing|joke)\b/.test(value)) return { emotion: "amused" };
-  if (/\b(you can do it|keep going|you've got this|don't give up)\b/.test(value)) return { emotion: "playful", gesture: "bounce" };
+  const has = (...terms: string[]) => terms.some(term => value.includes(term));
+  if (has("welcome back", "good morning", "good afternoon", "good evening", "hello there", "hi there")) return { emotion: "happy", gesture: "wave" };
+  if (has("thank you", "thanks for", "i appreciate", "grateful")) return { emotion: "grateful", gesture: "thank-you" };
+  if (has("congratulations", "well done", "excellent work", "you nailed", "great job", "proud of")) return { emotion: "proud", gesture: "cheer" };
+  if (has("that's exciting", "how exciting", "fantastic", "wonderful news", "brilliant", "absolutely amazing")) return { emotion: "excited", gesture: "bounce" };
+  if (has("i'm sorry", "that sounds difficult", "i understand how", "you're not alone")) return { emotion: "empathetic" };
+  if (has("that's frustrating", "frustrating situation", "annoying to deal with")) return { emotion: "frustrated" };
+  if (has("be careful", "important safety", "potential risk", "warning:", "please take care")) return { emotion: "concerned", gesture: "nod" };
+  if (has("not entirely certain", "there isn't enough evidence", "hard to determine", "it depends", "could be either")) return { emotion: "uncertain", gesture: "shrug" };
+  if (has("doesn't add up", "potentially misleading", "suspicious pattern")) return { emotion: "suspicious", gesture: "point" };
+  if (has("let's investigate", "let's explore", "interesting question", "here's why", "what makes this interesting")) return { emotion: "curious", gesture: "point" };
+  if (has("not quite", "that's incorrect", "the correction is", "the mistake is", "actually, the")) return { emotion: "focused", gesture: "nod" };
+  if (has("surprisingly", "unexpectedly", "believe it or not", "what a surprise")) return { emotion: "surprised" };
+  if (has("successfully completed", "mission accomplished", "you finished", "all tasks completed")) return { emotion: "triumphant", gesture: "cheer" };
+  if (has("my mistake", "i got that wrong", "i made an error")) return { emotion: "embarrassed", gesture: "shrug" };
+  if (has("let's think this through", "consider this carefully", "reason through")) return { emotion: "thoughtful" };
+  if (has("confidently", "i'm certain", "the answer is clear")) return { emotion: "confident", gesture: "nod" };
+  if (has("i'm worried", "cause for concern", "this is concerning")) return { emotion: "worried" };
+  if (has("that is funny", "that's hilarious", "made me laugh", "a little amusing")) return { emotion: "amused" };
+  if (has("you can do this", "keep going", "you've got this", "one step at a time")) return { emotion: "playful", gesture: "bounce" };
+  if (has("confusing", "easy to mix up", "two different ideas", "this is ambiguous")) return { emotion: "confused" };
+  if (has("frustrating", "annoying", "understand the frustration")) return { emotion: "empathetic" };
+  if (has("good news", "fortunately", "the issue is resolved", "you're all set")) return { emotion: "delighted", gesture: "cheer" };
+  if (has("step by step", "the key idea", "focus on", "the main point")) return { emotion: "focused" };
+  if (has("you have a choice", "your decision", "you can choose")) return { emotion: "calm" };
   if (text.includes("?")) return { emotion: "curious" };
   return { emotion: "calm" };
 }
@@ -118,6 +137,14 @@ export default function App() {
   const speakingRef = useRef(false);
   useVoiceState(speakingRef);
   useMicLevel(listening && settings.hud_enabled, micLevel);
+
+  useEffect(() => {
+    void fetch(`${API}/companion/state`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ thinking: busy, listening }),
+    }).catch(() => undefined);
+  }, [busy, listening]);
   const [draft, setDraft] = useState("");
   const [activeTab, setActiveTab] = useState("Chat");
   const [hoveredTab, setHoveredTab] = useState<number | null>(null);
@@ -377,6 +404,10 @@ export default function App() {
         await refreshMessages(result.conversation_id);
       }
     } catch (error) {
+      void fetch(`${API}/companion/state`, {
+        method: "POST", headers: { "content-type": "application/json" },
+        body: JSON.stringify({ emotion: "concerned", intensity: 0.82, gesture: "shrug" }),
+      }).catch(() => undefined);
       const text = `Arcana couldn't answer: ${errorText(error)}`;
       setMessages(current => {
         const copy = [...current];
@@ -1135,6 +1166,8 @@ export default function App() {
           </div>
         </section>}
 
+        {activeTab === "Projects" && <Suspense fallback={<div className="content-page"><p className="muted">Loading project workspaces…</p></div>}><ProjectsPanel /></Suspense>}
+        {activeTab === "Modules" && <Suspense fallback={<div className="content-page"><p className="muted">Loading modules…</p></div>}><ModulesPanel /></Suspense>}
         {activeTab === "Brain" && <BrainPanel />}
         {activeTab === "System" && <SystemPanel />}
         {activeTab === "Productivity" && <ProductivityPanel />}

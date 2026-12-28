@@ -12,8 +12,8 @@ const tabs:{id:Tab;label:string;icon:any}[]=[
  {id:"Notes",label:"Notes",icon:NotebookPen},{id:"Routines",label:"Routines",icon:Sparkles},
  {id:"Integrations",label:"Integrations",icon:Plug},{id:"Tools",label:"Quick tools",icon:Calculator}
 ];
-export default function ProductivityPanel(){
- const [tab,setTab]=useState<Tab>("Dashboard"),[overview,setOverview]=useState<any>(null),[items,setItems]=useState<any[]>([]),[markdownItems,setMarkdownItems]=useState<any[]>([]);
+export default function ProductivityPanel({ initialTab = "Dashboard" }: { initialTab?: Tab } = {}){
+ const [tab,setTab]=useState<Tab>(initialTab),[overview,setOverview]=useState<any>(null),[items,setItems]=useState<any[]>([]),[markdownItems,setMarkdownItems]=useState<any[]>([]);
  const [message,setMessage]=useState(""),[busy,setBusy]=useState(false),[query,setQuery]=useState("");
  const [integrationCredentials,setIntegrationCredentials]=useState<Record<string,string>>({}),[integrationMessage,setIntegrationMessage]=useState(""),[microsoftPending,setMicrosoftPending]=useState(false),[microsoftVerificationUri,setMicrosoftVerificationUri]=useState(""),[microsoftUserCode,setMicrosoftUserCode]=useState("");
  const [title,setTitle]=useState(""),[details,setDetails]=useState(""),[due,setDue]=useState(dateInput(new Date(Date.now()+3600000)));

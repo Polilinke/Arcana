@@ -37,6 +37,8 @@ export default function TasksPanel() {
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
   const [filter, setFilter] = useState("all");
+  const [projects, setProjects] = useState<{id:string;name:string}[]>([]);
+  const [projectId, setProjectId] = useState("");
 
   async function refresh() {
     try {
@@ -49,6 +51,7 @@ export default function TasksPanel() {
 
   useEffect(() => {
     void refresh();
+    void fetch(`${API}/projects`).then(readJson).then(data => setProjects(data.items || [])).catch(() => {});
     const handler = () => { void refresh(); };
     window.addEventListener("arcana:tasks:refresh", handler);
     return () => window.removeEventListener("arcana:tasks:refresh", handler);
@@ -74,7 +77,7 @@ export default function TasksPanel() {
     try {
       const data = await readJson(await fetch(`${API}/intelligence/tasks`, {
         method: "POST", headers: { "content-type": "application/json" },
-        body: JSON.stringify({ task: taskText.trim() })
+        body: JSON.stringify({ task: taskText.trim(), ...(projectId ? { project_id: projectId } : {}) })
       }));
       setSelected(data); setTaskText(""); setMessage(`Plan created with ${data.steps.length} steps.`);
       await refresh();
@@ -168,6 +171,11 @@ export default function TasksPanel() {
           onKeyDown={event => { if ((event.ctrlKey || event.metaKey) && event.key === "Enter") void create(); }}/>
         <div className="task-composer-foot">
           <span>Voice: “create task to…” · “pause latest task” · Ctrl + Enter</span>
+          <select className="task-project-select" value={projectId} onChange={event => setProjectId(event.target.value)} aria-label="Planning context">
+            <option value="">General memory</option>
+            {projects.map(project => <option key={project.id} value={project.id}>Project: {project.name}</option>)}
+          </select>
+          <small className="task-project-note">Project context is isolated; cloud planning still follows your Settings policy.</small>
           <button className="primary-button" disabled={!taskText.trim() || busy} onClick={() => void create()}>
             {busy ? <Loader2 size={15} className="task-spin"/> : <Plus size={15}/>} Create plan
           </button>

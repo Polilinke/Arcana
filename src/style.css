@@ -1404,3 +1404,56 @@ body.companion-window-body #root { width:100%; height:100%; overflow:hidden; bac
 .browser-roadmap-note{margin-top:14px;padding:17px 19px;border:1px solid color-mix(in srgb,var(--line) 7%,transparent);border-radius:14px;background:color-mix(in srgb,var(--surface-2) 75%,transparent)}
 .browser-roadmap-note p{margin-top:7px}
 @media(max-width:900px){.browser-feature-grid{grid-template-columns:1fr}.browser-home .page-title{align-items:flex-start;flex-direction:column}.browser-home .browser-intro{padding:18px}}
+
+
+/* Project workspaces and unified modules */
+.projects-layout{display:grid;grid-template-columns:minmax(230px,290px) minmax(0,1fr);gap:18px;align-items:start}
+.projects-list,.projects-detail>.settings-card{padding:20px}
+.projects-list h2,.projects-detail h2{display:flex;align-items:center;gap:9px;margin:0 0 15px;font-size:15px}
+.project-choice{width:100%;display:flex;align-items:center;gap:10px;padding:11px;border:1px solid transparent;border-radius:11px;background:transparent;color:var(--text);text-align:left;cursor:pointer}
+.project-choice:hover,.project-choice.selected{background:var(--surface-2);border-color:var(--accent-border)}
+.project-choice>i{width:9px;height:9px;border-radius:50%;flex:none}
+.project-choice span,.project-resource span{display:flex;min-width:0;flex-direction:column;gap:4px}
+.project-choice strong,.project-resource strong{font-size:12px}
+.project-choice small,.project-resource small{font-size:10px;color:var(--text-muted);overflow-wrap:anywhere}
+.project-create{display:grid;gap:9px;margin-top:16px;padding-top:16px;border-top:1px solid color-mix(in srgb,var(--line) 9%,transparent)}
+.projects-detail{display:grid;gap:15px;min-width:0}
+.projects-detail label{display:block;margin:13px 0 6px;color:var(--text-muted);font-size:11px}
+.projects-detail textarea,.projects-detail input,.project-resource-form select,.project-resource-form input{width:100%;min-width:0}
+.projects-heading{display:flex;align-items:center;justify-content:space-between}
+.projects-heading h2{font-size:19px}
+.project-resource-form{display:grid;grid-template-columns:140px minmax(140px,1fr) minmax(120px,1fr) auto;gap:8px;margin:12px 0}
+.project-resource{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:10px 2px;border-top:1px solid color-mix(in srgb,var(--line) 8%,transparent)}
+.project-context-preview{max-height:260px;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere;padding:12px;border-radius:10px;background:var(--surface-2);color:var(--text-muted);font-size:10px}
+.projects-empty{min-height:260px;display:grid;align-content:center;justify-items:center;text-align:center;color:var(--text-muted)}
+.projects-empty h2{color:var(--text)}
+.modules-shell{height:100%;min-height:0;display:flex;flex-direction:column;overflow:auto}
+.modules-header{padding:26px 30px 10px}
+.modules-header h1{margin:5px 0;font-size:25px}
+.modules-header p{margin:0;color:var(--text-muted);font-size:12px}
+.modules-nav{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:8px;padding:12px 30px 18px}
+.module-tab{display:grid;grid-template-columns:20px 1fr;align-items:center;gap:5px 8px;padding:12px;border:1px solid color-mix(in srgb,var(--line) 8%,transparent);border-radius:12px;background:var(--surface);color:var(--text-muted);text-align:left;cursor:pointer}
+.module-tab span{font-size:12px;font-weight:650;color:var(--text)}
+.module-tab small{grid-column:1/-1;font-size:9px;line-height:1.4}
+.module-tab:hover,.module-tab.active{border-color:var(--accent-border);background:var(--accent-soft);color:var(--accent)}
+.modules-content{min-height:0;flex:1}
+.modules-content>.content-page{height:auto;min-height:100%;overflow:visible}
+@media(max-width:1050px){.projects-layout{grid-template-columns:1fr}.project-resource-form{grid-template-columns:1fr 1fr}.modules-nav{grid-template-columns:repeat(3,minmax(0,1fr))}}
+@media(max-width:760px){.modules-nav{grid-template-columns:repeat(2,minmax(0,1fr));padding-inline:16px}.modules-header{padding-inline:16px}.project-resource-form{grid-template-columns:1fr}}
+
+.task-project-select{max-width:210px;min-width:150px;height:38px;padding:0 10px;border:1px solid var(--accent-border);border-radius:10px;background:var(--surface-2);color:var(--text);font-size:11px}
+
+.task-project-note{flex-basis:100%;font-size:10px;color:var(--text-muted);text-align:right}
+
+
+/* Companion motion polish: the character keeps breathing and reacting without
+   adding a second animation engine on top of Kugutu's authored keyframes. */
+.kugutu-companion-svg svg{transform-origin:50% 58%;animation:arcana-companion-breathe 4.8s ease-in-out infinite;will-change:transform}
+.companion-window-stage.state-speaking .kugutu-companion-svg svg{animation:arcana-companion-speaking .42s ease-in-out infinite alternate}
+.companion-window-stage.state-thinking .kugutu-companion-svg svg{animation:arcana-companion-thinking 2.4s ease-in-out infinite}
+.companion-window-stage.state-listening .companion-window-glow{opacity:.9;transform:scale(1.06)}
+.companion-window-stage.state-idle .companion-window-glow{opacity:.45}
+@keyframes arcana-companion-breathe{0%,100%{transform:translateY(0) scale(1)}50%{transform:translateY(-5px) scale(1.008)}}
+@keyframes arcana-companion-speaking{from{transform:translateY(0) scale(1)}to{transform:translateY(-3px) scale(1.012)}}
+@keyframes arcana-companion-thinking{0%,100%{transform:translateY(0) rotate(-1deg)}50%{transform:translateY(-5px) rotate(1deg)}}
+@media(prefers-reduced-motion:reduce){.kugutu-companion-svg svg{animation:none!important}}

@@ -21,12 +21,12 @@ Do not mark a feature complete solely because its UI exists. Use the verificatio
 |---|---|---|
 | Autonomous task execution durability | [x] SQLite queue and background worker merged; Windows logon-worker validation remains | [PR #14](https://github.com/Polilinke/Arcana/pull/14) |
 | Browser foundations | [x] First milestone merged; Windows validation remains | [PR #13](https://github.com/Polilinke/Arcana/pull/13) |
-| Browser session and tab management | [~] Session restore, pinned tabs, duplicate tabs and tab search in progress | [PR #15](https://github.com/Polilinke/Arcana/pull/15) |
+| Browser session and tab management | [~] Session restore, pinned tabs, duplicate tabs and tab search in progress | [PR #15](https://github.com/Polilinke/Arcana/pull/15) |\n| Memory, companion, modules and polish | [~] Project workspaces, module launcher and companion controls in progress | [PR #16](https://github.com/Polilinke/Arcana/pull/16) |
 | Official service integrations | [x] 19-service foundation merged; real-account checks and planner write actions remain | [PR #12](https://github.com/Polilinke/Arcana/pull/12) |
 | Standalone companion | [x] Core companion merged; persistence and hardware/voice validation remain | [PR #8](https://github.com/Polilinke/Arcana/pull/8) |
 | Autonomous planning baseline | [x] Planning, registered tools and task controls merged; durability work continues | [PR #7](https://github.com/Polilinke/Arcana/pull/7) |
 
-**Branch discipline:** only merged work is counted as implemented on `main`. PR #14 is merged; PR #15 remains unmerged and must stay marked in progress until merged and validated.
+**Branch discipline:** only merged work is counted as implemented on `main`. PR #14 is merged; PR #15 and PR #16 remain unmerged and must stay marked in progress until merged and validated.
 
 ---
 
@@ -323,18 +323,22 @@ Arcana maintains its own curated integrations. The product direction is **not** 
 - [x] Separate frameless, always-on-top, resizable and draggable desktop companion window.
 - [x] HUD listening, thinking, speaking and standby activity states.
 
+### In progress — PR #16 companion completion
+- [~] Replace rapid repeated companion HTTP polling with one local event stream; publish only state changes and retain a slow fallback for environments without EventSource.
+- [~] Synchronise speaking, thinking and listening state between the main workspace and the independent floating window.
+- [~] Expand the character pack to 32 expression states, improve automatic response-mood mapping and expose all 15 bundled Kugutu gestures.
+- [~] Add four authored character presets, validated appearance persistence, beard options, and separate outfit, hair and eye colour controls.
+- [~] Add pointer-driven gaze tracking, subtle idle breathing, speaking/thinking motion and reduced-motion support.
+- [~] Persist floating companion window size and position between launches.
+- [~] Apply current gesture and viseme state when a character player finishes mounting, so opening the floating window mid-speech does not miss the active state.
+
 ### Planned
-- [ ] Persist companion window position, size and display choice.
-- [ ] Smooth transitions between expression and gesture states.
-- [ ] Context-aware expressions for listening, thinking, speaking, working, success, failure and waiting.
-- [ ] Improve viseme timing and validate installed Windows voices, including British and Russian voice availability.
-- [ ] Listening feedback and interruption states.
-- [ ] Eye direction and subtle idle animation, with reduced-motion controls.
-- [ ] More character packs and a visual character editor.
-- [ ] Companion docking, floating, scale and position preferences.
-- [ ] Voice profiles with per-profile voice, speed and volume.
-- [ ] Live transcript, echo cancellation and microphone feedback suppression.
-- [ ] Wake-word accuracy and noise testing across accents and supported hardware.
+- [ ] Restore the companion to a visible monitor when the saved monitor layout is no longer available.
+- [ ] Add more original character packs and a visual character editor.
+- [ ] Add docking and snap-to-edge behaviour.
+- [ ] Add per-companion voice selection, speed and volume presets.
+- [ ] Add optional live transcript and richer interruption feedback.
+- [ ] Improve microphone echo suppression and wake-word accuracy across accents and noisy environments.
 
 ### Verification and limitations
 - [!] Arcana uses Windows-installed speech voices through System.Speech.Synthesis; it does not bundle separate British or Russian voice packs. Availability depends on voices exposed by the API on that Windows installation.
@@ -471,6 +475,40 @@ Arcana maintains its own curated integrations. The product direction is **not** 
 8. **Finish companion and voice polish:** position persistence, expression transitions, voice validation, live transcript and echo handling.
 9. **Deliver productivity modules:** Notes, Planner, Files, Research and Monitor experiences built on shared services rather than heavyweight duplicated apps.
 10. **Finish product quality:** dashboard/theme polish, accessibility, security review, performance budgets, installer, updater and recovery validation.
+
+## Coordinated product milestone — PR #16 (#18–#21)
+
+### #18 Memory — project workspaces and advanced knowledge
+- [~] Local project workspaces with descriptions, project-only instructions and colour identity.
+- [~] Link conversations, documents, notes, tasks, browser research and URLs without copying source content.
+- [~] Explicit project context preview; no automatic cross-project memory sharing.
+- [~] Project-aware task planning with explicit project selection and project-only context; chat is not yet project-scoped.
+- [ ] Memory provenance, tags, grouping, edit/delete controls and project knowledge graph.
+- [ ] Advanced retrieval reranking, cross-document comparison and contradiction detection.
+
+### #19 Companion — animation, voice and customisation
+- [~] Preserve the existing 20-expression and viseme-driven character system.
+- [~] Add expression-intensity control and reduce companion polling overhead.
+- [ ] Smooth expression/gesture transitions, contextual state coverage and improved idle/eye animation.
+- [ ] Persist floating-window position, size and display choice.
+- [ ] Voice profiles with per-profile voice, speed and volume; installed-voice diagnostics.
+- [ ] More character packs and a visual character editor.
+
+### #20 Modules — Notes, Planner, Files, Research and Monitor
+- [~] Unified module launcher for Notes, Planner, Files, Research and Monitor, reusing existing service-backed workspaces.
+- [ ] Dedicated Notes and Files workflows with project linking and shared search.
+- [ ] Research collections, saved sources, citations and project-aware reports.
+- [ ] Monitor health, task queue, provider status and resource usage in one view.
+- [ ] Shared module navigation, cross-module search and contextual actions.
+
+### #21 Polish — performance, security, reliability and UI
+- [~] Reduce high-frequency companion polling while retaining live viseme updates.
+- [~] Project APIs use bounded inputs, parameterised SQL, isolated references and explicit deletion semantics.
+- [ ] Central permission broker and auditable approval records.
+- [ ] Database migration/backup/restore tests and crash-recovery validation.
+- [ ] Idle/active CPU and RAM budgets, lazy-loading and bounded background polling.
+- [ ] Consistent keyboard navigation, accessibility, reduced-motion and error/loading states.
+- [ ] Automated frontend, Python, Rust and Windows build/test gates plus physical Windows validation.
 
 ## Definition of done
 
