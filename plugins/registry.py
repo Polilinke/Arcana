@@ -67,6 +67,8 @@ def validate_package(data:bytes)->dict[str,Any]:
 def install(store:Any,data:bytes)->dict[str,Any]:
     manifest=validate_package(data)
     encoded=json.dumps(manifest,ensure_ascii=False)
+    # A package update must not inherit credentials granted to its previous contents.
+    store.write("DELETE FROM external_plugin_credentials WHERE plugin_id=?",(manifest["id"],))
     store.write("""INSERT INTO external_plugins(id,name,version,description,publisher,manifest,enabled,granted_permissions,created_at)
         VALUES(?,?,?,?,?,?,0,'[]',CURRENT_TIMESTAMP)
         ON CONFLICT(id) DO UPDATE SET name=excluded.name,version=excluded.version,description=excluded.description,
