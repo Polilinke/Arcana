@@ -4,6 +4,7 @@ import json, os
 from pathlib import Path
 from typing import Any
 import httpx
+import msal
 from integrations.secure_store import protect, unprotect
 
 SCOPES=["User.Read","Mail.Read","Mail.Send","Calendars.ReadWrite","Files.Read","Tasks.ReadWrite"]
@@ -17,8 +18,6 @@ class MicrosoftGraph:
     def _app(self,cache=None):
         client_id=os.getenv("MICROSOFT_CLIENT_ID","").strip()
         if not client_id: raise RuntimeError("Set MICROSOFT_CLIENT_ID for Arcana's Microsoft integration.")
-        try: import msal
-        except ImportError as exc: raise RuntimeError("Microsoft integration dependency is missing.") from exc
         return msal.PublicClientApplication(client_id,authority="https://login.microsoftonline.com/consumers",token_cache=cache)
 
     def _cache(self):
