@@ -14,14 +14,14 @@ type Task = {
 };
 
 const statusLabel: Record<string, string> = {
-  planned: "Ready", running: "In progress", completed: "Completed",
+  planned: "Ready", queued: "Queued", running: "In progress", completed: "Completed",
   needs_input: "Needs your input", failed: "Needs attention",
   cancelled: "Cancelled", paused: "Paused", interrupted: "Interrupted"
 };
 const statusTone = (status: string) =>
   ["completed"].includes(status) ? "success" :
   ["failed", "interrupted"].includes(status) ? "danger" :
-  ["running"].includes(status) ? "active" :
+  ["queued", "running"].includes(status) ? "active" :
   ["needs_input", "paused"].includes(status) ? "warning" : "quiet";
 
 function timeLabel(value?: string) {
@@ -53,7 +53,7 @@ export default function TasksPanel() {
     window.addEventListener("arcana:tasks:refresh", handler);
     return () => window.removeEventListener("arcana:tasks:refresh", handler);
   }, []);
-  const hasRunning = items.some(item => item.status === "running");
+  const hasRunning = items.some(item => ["queued", "running"].includes(item.status));
   useEffect(() => {
     if (!hasRunning) return;
     const timer = window.setInterval(() => { void refresh(); }, 1400);
@@ -61,9 +61,9 @@ export default function TasksPanel() {
   }, [hasRunning, selected?.id]);
 
   const visibleItems = useMemo(() => filter === "all" ? items : items.filter(item =>
-    filter === "active" ? ["planned", "running", "needs_input", "paused", "interrupted", "failed"].includes(item.status) : item.status === filter
+    filter === "active" ? ["planned", "queued", "running", "needs_input", "paused", "interrupted", "failed"].includes(item.status) : item.status === filter
   ), [items, filter]);
-  const activeCount = items.filter(item => ["planned", "running", "needs_input", "paused", "interrupted", "failed"].includes(item.status)).length;
+  const activeCount = items.filter(item => ["planned", "queued", "running", "needs_input", "paused", "interrupted", "failed"].includes(item.status)).length;
   const completedCount = items.filter(item => item.status === "completed").length;
   const completedSteps = selected?.steps.filter(step => step.status === "completed").length || 0;
   const progress = selected?.steps.length ? Math.round(completedSteps / selected.steps.length * 100) : 0;
@@ -84,16 +84,13 @@ export default function TasksPanel() {
 
   async function run(id: string) {
     setBusy(true); setMessage("Arcana is working through this plan. You can keep using other workspaces.");
-    void fetch(`${API}/intelligence/tasks/${id}/execute`, { method: "POST" })
-      .then(async response => {
-        const data = await readJson(response);
-        setSelected(data);
-        setMessage(data.status === "completed" ? "Task completed." : `Task is ${statusLabel[data.status] || data.status.toLowerCase()}.`);
-        await refresh();
-      })
-      .catch(error => setMessage(errorText(error)))
-      .finally(() => setBusy(false));
-    await refresh();
+    try {
+      const data = await readJson(await fetch(`${API}/intelligence/tasks/${id}/queue`, { method: "POST" }));
+      setSelected(data);
+      setMessage("Task queued. Arcana will continue it in the background while its worker is running.");
+      await refresh();
+    } catch (error) { setMessage(errorText(error)); }
+    finally { setBusy(false); }
   }
 
   async function cancel(id: string) {
@@ -184,7 +181,7 @@ export default function TasksPanel() {
       <div><span>Saved plans</span><strong>{items.length}</strong></div>
       <div><span>Needs attention</span><strong>{activeCount}</strong></div>
       <div><span>Completed</span><strong>{completedCount}</strong></div>
-      <span className="task-runtime-note"><span className="task-runtime-dot"/> Runs while Arcana is open</span>
+      <span className="task-runtime-note"><span className="task-runtime-dot"/> Runs in background when the worker is active</span>
     </div>
 
     <div className="task-workspace">

@@ -236,6 +236,12 @@ def test_running_task_is_recovered_as_interrupted_without_auto_retry():
         task = manager.create("Check battery", [{"tool": "windows.system_status", "title": "Check battery", "arguments": {}}])
         manager.run_state(task["id"], "running")
         manager.step_state(task["id"], 0, "running")
+        with store._lock:
+            store.connection.execute(
+                "UPDATE task_runs SET updated_at=datetime('now','-20 minutes') WHERE id=?",
+                (task["id"],),
+            )
+            store.connection.commit()
         recovered = TaskManager(store).get(task["id"])
         assert recovered["status"] == "interrupted"
         assert recovered["steps"][0]["status"] == "needs_input"
@@ -251,6 +257,12 @@ def test_interrupted_step_requires_explicit_review_before_retry():
         task = manager.create("Check battery", [{"tool": "windows.system_status", "title": "Check battery", "arguments": {}}])
         manager.run_state(task["id"], "running")
         manager.step_state(task["id"], 0, "running")
+        with store._lock:
+            store.connection.execute(
+                "UPDATE task_runs SET updated_at=datetime('now','-20 minutes') WHERE id=?",
+                (task["id"],),
+            )
+            store.connection.commit()
         manager = TaskManager(store)
         recovered = manager.get(task["id"])
         retried = manager.retry_interrupted_step(task["id"], 0)
@@ -320,3 +332,90 @@ def test_undo_skips_a_todo_that_was_edited_after_creation():
     result = undo_created_records(task, FakeProductivity())
     assert result["undone"] == []
     assert result["skipped"] == ["A to-do was changed after this plan created it"]
+
+def test_queue_task_transitions_only_runnable_states():
+    store = make_store()
+    try:
+        manager = TaskManager(store)
+        task = manager.create("Check battery", [{
+            "tool": "windows.system_status", "title": "Check battery", "arguments": {}
+        }])
+        queued = manager.queue_task(task["id"])
+        assert queued["status"] == "queued"
+        assert manager.claim_next_queued() == task["id"]
+        assert manager.get(task["id"])["status"] == "running"
+        assert manager.claim_next_queued() is None
+    finally:
+        store.close()
+
+
+def test_queue_refuses_interrupted_tasks_until_explicit_review():
+    store = make_store()
+    try:
+        manager = TaskManager(store)
+        task = manager.create("Check battery", [{
+            "tool": "windows.system_status", "title": "Check battery", "arguments": {}
+        }])
+        manager.run_state(task["id"], "running")
+        manager.step_state(task["id"], 0, "running")
+        with store._lock:
+            store.connection.execute(
+                "UPDATE task_runs SET updated_at=datetime('now','-20 minutes') WHERE id=?",
+                (task["id"],),
+            )
+            store.connection.commit()
+        recovered = TaskManager(store).get(task["id"])
+        assert recovered["status"] == "interrupted"
+        assert manager.queue_task(task["id"]) is None
+    finally:
+        store.close()
+
+
+def test_task_worker_drains_queued_tasks_and_stops_cleanly():
+    import threading
+    import time
+    from intelligence.worker import TaskWorker
+
+    class Manager:
+        def __init__(self):
+            self.pending = ["task-1"]
+            self.claimed = []
+        def claim_next_queued(self):
+            return self.pending.pop(0) if self.pending else None
+
+    manager = Manager()
+    finished = threading.Event()
+    worker = TaskWorker(manager, lambda task_id: finished.set(), poll_interval=0.5)
+    worker.start()
+    try:
+        assert finished.wait(2)
+        assert worker.running
+    finally:
+        worker.stop()
+    assert not worker.running
+
+
+def test_two_independent_sqlite_connections_cannot_claim_the_same_task():
+    from concurrent.futures import ThreadPoolExecutor
+    from pathlib import Path
+    from tempfile import TemporaryDirectory
+    from memory.store import MemoryStore
+
+    with TemporaryDirectory() as directory:
+        database = str(Path(directory) / "arcana.db")
+        first_store = MemoryStore(database)
+        second_store = MemoryStore(database)
+        try:
+            first = TaskManager(first_store)
+            second = TaskManager(second_store)
+            task = first.create("Check battery", [{
+                "tool": "windows.system_status", "title": "Check battery", "arguments": {}
+            }])
+            assert first.queue_task(task["id"])["status"] == "queued"
+            with ThreadPoolExecutor(max_workers=2) as pool:
+                claims = list(pool.map(lambda manager: manager.claim_next_queued(), [first, second]))
+            assert claims.count(task["id"]) == 1
+            assert claims.count(None) == 1
+        finally:
+            first_store.close()
+            second_store.close()
