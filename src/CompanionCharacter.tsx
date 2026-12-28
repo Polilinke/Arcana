@@ -1,14 +1,9 @@
 import { type CSSProperties, type PointerEvent } from "react";
 
-export type CompanionAppearance = {
-  "hair.front": string; "hair.back": string; eye: string; outfit: string;
-  glasses: string; "hair.accessory": string; beard: string;
-};
 type Props = {
   emotion: string; intensity?: number; speaking?: boolean;
   viseme?: string; visemeDuration?: number; visemeSequence?: number;
-  appearance: CompanionAppearance; accent: string; hairColor: string; eyeColor: string;
-  scale: number; preset: string;
+  accent: string; eyeColor: string; scale: number;
 };
 
 export default function CompanionCharacter({
