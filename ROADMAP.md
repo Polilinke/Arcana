@@ -21,12 +21,12 @@ Do not mark a feature complete solely because its UI exists. Use the verificatio
 |---|---|---|
 | Autonomous task execution durability | [x] SQLite queue and background worker merged; Windows logon-worker validation remains | [PR #14](https://github.com/Polilinke/Arcana/pull/14) |
 | Browser foundations | [x] First milestone merged; Windows validation remains | [PR #13](https://github.com/Polilinke/Arcana/pull/13) |
-| Browser session and tab management | [~] Session restore, pinned tabs, duplicate tabs and tab search in progress | [PR #15](https://github.com/Polilinke/Arcana/pull/15) |
+| Browser session and tab management | [~] Session restore, pinned tabs, duplicate tabs and tab search in progress | [PR #15](https://github.com/Polilinke/Arcana/pull/15) |\n| Memory, companion, modules and polish | [~] Project workspaces, module launcher and companion controls in progress | [PR #16](https://github.com/Polilinke/Arcana/pull/16) |
 | Official service integrations | [x] 19-service foundation merged; real-account checks and planner write actions remain | [PR #12](https://github.com/Polilinke/Arcana/pull/12) |
 | Standalone companion | [x] Core companion merged; persistence and hardware/voice validation remain | [PR #8](https://github.com/Polilinke/Arcana/pull/8) |
 | Autonomous planning baseline | [x] Planning, registered tools and task controls merged; durability work continues | [PR #7](https://github.com/Polilinke/Arcana/pull/7) |
 
-**Branch discipline:** only merged work is counted as implemented on `main`. PR #14 is merged; PR #15 remains unmerged and must stay marked in progress until merged and validated.
+**Branch discipline:** only merged work is counted as implemented on `main`. PR #14 is merged; PR #15 and PR #16 remain unmerged and must stay marked in progress until merged and validated.
 
 ---
 
