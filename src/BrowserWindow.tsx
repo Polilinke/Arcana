@@ -17,15 +17,15 @@ const HOME = "https://www.bing.com";
 function resolveAddress(value: string) {
   const input = value.trim();
   if (!input) return HOME;
-  if (/\s/.test(input)) return \`https://www.bing.com/search?q=\${encodeURIComponent(input)}\`;
-  const candidate = /^[a-z][a-z0-9+.-]*:\/\//i.test(input) ? input : \`https://\${input}\`;
+  if (/\s/.test(input)) return `https://www.bing.com/search?q=${encodeURIComponent(input)}`;
+  const candidate = /^[a-z][a-z0-9+.-]*:\/\//i.test(input) ? input : `https://${input}`;
   try {
     const parsed = new URL(candidate);
     if (parsed.protocol === "http:" || parsed.protocol === "https:") return parsed.href;
   } catch { /* Treat malformed input as a search query. */ }
-  return \`https://www.bing.com/search?q=\${encodeURIComponent(input)}\`;
+  return `https://www.bing.com/search?q=${encodeURIComponent(input)}`;
 }
-function newTabId() { return \`tab-\${Date.now().toString(36)}-\${Math.random().toString(36).slice(2, 8)}\`; }
+function newTabId() { return `tab-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`; }
 function formatDate(value: number) {
   try { return new Date(value).toLocaleString([], { dateStyle: "medium", timeStyle: "short" }); }
   catch { return ""; }
@@ -169,12 +169,12 @@ export default function BrowserWindow() {
         <div className="browser-brand-mark"><Globe size={16}/></div>
         <strong>ARCANA <span>BROWSER</span></strong>
         <div className="browser-tab-strip" role="tablist" aria-label="Browser tabs">
-          {tabs.map(tab => <div className={\`browser-tab-chip \${tab.id === activeTab?.id ? "active" : ""}\`} key={tab.id}>
+          {tabs.map(tab => <div className={`browser-tab-chip ${tab.id === activeTab?.id ? "active" : ""}`} key={tab.id}>
             <button type="button" className="browser-tab-select" role="tab" aria-selected={tab.id === activeTab?.id} onClick={() => void activateTab(tab.id)} title={tab.url}>
               {tab.privateMode ? <EyeOff size={12}/> : <Globe size={12}/>}
               <span>{tab.title || "New tab"}</span>
             </button>
-            <button type="button" className="browser-tab-close" onClick={() => void closeTab(tab.id)} aria-label={\`Close \${tab.title || "tab"}\`}><X size={12}/></button>
+            <button type="button" className="browser-tab-close" onClick={() => void closeTab(tab.id)} aria-label={`Close ${tab.title || "tab"}`}><X size={12}/></button>
           </div>)}
           <button type="button" className="browser-add-tab" onClick={() => void createTab(false)} title="New tab"><Plus size={15}/></button>
         </div>
@@ -190,7 +190,7 @@ export default function BrowserWindow() {
           <input value={draft} onChange={event => setDraft(event.target.value)} onFocus={event => event.currentTarget.select()} aria-label="Address or search" spellCheck={false} placeholder="Search or enter a website address"/>
           <button type="submit" className="browser-go" aria-label="Go"><Search size={16}/></button>
         </div>
-        <button type="button" className={\`browser-control browser-bookmark-button \${isBookmarked ? "saved" : ""}\`} title={isBookmarked ? "Bookmarked" : "Bookmark this page"} aria-label="Bookmark this page" disabled={!activeTab} onClick={() => void addBookmark()}>{isBookmarked ? <BookmarkCheck size={17}/> : <Bookmark size={17}/>}</button>
+        <button type="button" className={`browser-control browser-bookmark-button ${isBookmarked ? "saved" : ""}`} title={isBookmarked ? "Bookmarked" : "Bookmark this page"} aria-label="Bookmark this page" disabled={!activeTab} onClick={() => void addBookmark()}>{isBookmarked ? <BookmarkCheck size={17}/> : <Bookmark size={17}/>}</button>
       </form>
       <div className="browser-action-row">
         <div className="browser-status-row"><span>{loading ? "Loading page…" : activeTab?.privateMode ? "Private tab" : activeTab?.url.startsWith("https://") ? "HTTPS website" : "Ready"}</span><span className="browser-status-dot"/><span>Website permissions blocked by default</span>{error && <span className="browser-error" role="status">{error}</span>}</div>
@@ -199,7 +199,7 @@ export default function BrowserWindow() {
           <button type="button" className={panel === "history" ? "selected" : ""} onClick={() => panel === "history" ? void hidePanel() : void showPanel("history")} title="History"><History size={14}/></button>
           <button type="button" className={panel === "downloads" ? "selected" : ""} onClick={() => panel === "downloads" ? void hidePanel() : void showPanel("downloads")} title="Downloads"><Download size={14}/></button>
           <button type="button" className={panel === "privacy" ? "selected" : ""} onClick={() => panel === "privacy" ? void hidePanel() : void showPanel("privacy")} title="Privacy"><ShieldCheck size={14}/></button>
-          <button type="button" className={\`browser-private-toggle \${privateNext ? "selected" : ""}\`} onClick={() => setPrivateNext(value => !value)} title="Make the next tab private"><EyeOff size={14}/><span>Private next</span></button>
+          <button type="button" className={`browser-private-toggle ${privateNext ? "selected" : ""}`} onClick={() => setPrivateNext(value => !value)} title="Make the next tab private"><EyeOff size={14}/><span>Private next</span></button>
         </div>
       </div>
     </header>
@@ -229,7 +229,7 @@ export default function BrowserWindow() {
         {confirmAction === "downloads" && <div className="browser-confirm"><span>Remove download records? Saved files will stay on your computer.</span><button onClick={() => void clearDownloads()}>Clear</button><button onClick={() => setConfirmAction(null)}>Cancel</button></div>}
         {downloads.map(item => <article className="browser-manager-item" key={item.id}>
           <div className="browser-manager-item-main"><Download size={15}/><span><strong>{item.fileName}</strong><small>{item.status} · {formatDate(item.startedAt)}</small><small className="browser-download-path">{item.path}</small></span></div>
-          <span className={\`browser-download-status \${item.status}\`}>{item.status}</span>
+          <span className={`browser-download-status ${item.status}`}>{item.status}</span>
         </article>)}
         {!downloads.length && <div className="browser-empty"><Download size={22}/><strong>No downloads yet</strong><span>Files downloaded from websites will appear here.</span></div>}
       </div>}
