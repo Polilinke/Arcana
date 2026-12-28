@@ -4,7 +4,10 @@
   "description": "Default desktop permissions for Arcana.",
   "windows": [
     "main",
-    "companion"
+    "companion",
+    "browser",
+    "browser-shell",
+    "browser-content"
   ],
   "permissions": [
     "core:default",
