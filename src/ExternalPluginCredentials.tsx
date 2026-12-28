@@ -7,13 +7,24 @@ const request=async(path:string,init?:RequestInit)=>readJson(await fetch(API+pat
 export default function ExternalPluginCredentials(){
  const [plugins,setPlugins]=useState<any[]>([]);
  const [keys,setKeys]=useState<Record<string,string>>({});
- const [busy,setBusy]=useState<string|null>(null);
+ const [busy,setBusy]=useState<string|null>(null);\n const [installing,setInstalling]=useState(false);
  const [message,setMessage]=useState("");
  async function refresh(){
   try{const data=await request("/productivity/plugins/external");setPlugins(data.items||[]);}
   catch(error){setMessage(errorText(error));}
  }
  useEffect(()=>{void refresh();},[]);
+ async function installPackage(file?:File){
+  if(!file)return;
+  setInstalling(true);setMessage("");
+  try{
+   const form=new FormData();form.append("file",file);
+   await readJson(await fetch(API+"/productivity/plugins/external/install",{method:"POST",body:form}));
+   setMessage("Plugin package installed. Review its requested permissions and configure any required API key below.");
+   await refresh();
+  }catch(error){setMessage(errorText(error));}
+  finally{setInstalling(false);}
+ }
  async function save(id:string){
   const apiKey=keys[id]||"";
   if(!apiKey.trim())return;
@@ -33,7 +44,7 @@ export default function ExternalPluginCredentials(){
   finally{setBusy(null);}
  }
  return <section className="productivity-form">
-  <h3><KeyRound size={17}/> Installed external plugins</h3>
+  <div className="productivity-form-row" style={{justifyContent:"space-between",alignItems:"center"}}><h3><KeyRound size={17}/> Installed external plugins</h3><label className="secondary-button">{installing?"Installing…":"Install plugin ZIP"}<input type="file" accept=".zip,application/zip" hidden disabled={installing} onChange={event=>{void installPackage(event.target.files?.[0]);event.currentTarget.value="";}}/></label></div>
   <p className="muted small">External plugin packages are declarative at this stage. Add credentials only for plugins that request them; keys are encrypted with Windows DPAPI and are never shown again after saving.</p>
   {message&&<div className="productivity-message" role="status">{message}</div>}
   {!plugins.length&&<p className="muted small">No external plugins installed yet. Install a plugin package to configure its credentials here.</p>}
