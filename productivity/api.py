@@ -29,6 +29,15 @@ class OfficialTaskCreateIn(BaseModel):
     title:str=Field(min_length=1,max_length=500)
     notes:str=Field(default="",max_length=8000)
 
+class GoogleDocCreateIn(BaseModel):
+    title:str=Field(min_length=1,max_length=200)
+    content:str=Field(default="",max_length=100000)
+
+class GoogleSheetUpdateIn(BaseModel):
+    spreadsheet_id:str=Field(min_length=1,max_length=200)
+    range_name:str=Field(min_length=1,max_length=100)
+    values:list[list[Any]]=Field(min_length=1,max_length=100)
+
 class NotionPageCreateIn(BaseModel):
     parent_page_id:str=Field(min_length=10,max_length=100)
     title:str=Field(min_length=1,max_length=200)
@@ -364,6 +373,18 @@ def google_docs_get(document_id: str):
     from productivity.google_calendar import GoogleCalendarError
     try: return _google().docs_get(document_id)
     except GoogleCalendarError as exc: raise HTTPException(502, str(exc)) from exc
+
+@router.post("/google/docs")
+def google_docs_create(body:GoogleDocCreateIn):
+    from productivity.google_calendar import GoogleCalendarError
+    try: return _google().docs_create(body.title,body.content)
+    except GoogleCalendarError as exc: raise HTTPException(502,str(exc)) from exc
+
+@router.put("/google/sheets")
+def google_sheets_update(body:GoogleSheetUpdateIn):
+    from productivity.google_calendar import GoogleCalendarError
+    try: return _google().sheets_update(body.spreadsheet_id,body.range_name,body.values)
+    except GoogleCalendarError as exc: raise HTTPException(502,str(exc)) from exc
 
 @router.get("/google/sheets/{spreadsheet_id}")
 def google_sheets_get(spreadsheet_id: str, range_name: str = Query(default="A1:Z50", max_length=100)):
