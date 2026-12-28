@@ -397,6 +397,10 @@ export default function App() {
         await refreshMessages(result.conversation_id);
       }
     } catch (error) {
+      void fetch(`${API}/companion/state`, {
+        method: "POST", headers: { "content-type": "application/json" },
+        body: JSON.stringify({ emotion: "concerned", intensity: 0.82, gesture: "shrug" }),
+      }).catch(() => undefined);
       const text = `Arcana couldn't answer: ${errorText(error)}`;
       setMessages(current => {
         const copy = [...current];
