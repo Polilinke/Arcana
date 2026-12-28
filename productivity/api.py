@@ -16,6 +16,77 @@ router=APIRouter(prefix="/productivity",tags=["productivity"])
 def official_integrations():
     from integrations.catalog import list_integrations
     return {"items": list_integrations()}
+
+@router.get("/integrations/status")
+def official_integration_status():
+    from integrations.accounts import connection_status
+    return {"items": connection_status(DATA_DIR)}
+
+@router.get("/integrations/wikipedia/search")
+def integration_wikipedia_search(q: str = Query(min_length=1, max_length=200)):
+    from integrations.public_services import wikipedia_search
+    try: return wikipedia_search(q)
+    except (RuntimeError, ValueError) as exc: raise HTTPException(502, str(exc)) from exc
+
+@router.get("/integrations/wikipedia/summary")
+def integration_wikipedia_summary(title: str = Query(min_length=1, max_length=200)):
+    from integrations.public_services import wikipedia_summary
+    try: return wikipedia_summary(title)
+    except (RuntimeError, ValueError) as exc: raise HTTPException(502, str(exc)) from exc
+
+@router.get("/integrations/musicbrainz/search")
+def integration_musicbrainz_search(entity: str = Query(default="recording"), q: str = Query(min_length=1, max_length=200), limit: int = Query(default=10, ge=1, le=25)):
+    from integrations.public_services import musicbrainz_search
+    try: return musicbrainz_search(entity, q, limit)
+    except (RuntimeError, ValueError) as exc: raise HTTPException(502, str(exc)) from exc
+
+@router.get("/integrations/listenbrainz/{username}/listens")
+def integration_listenbrainz_listens(username: str, count: int = Query(default=25, ge=1, le=100)):
+    from integrations.public_services import listenbrainz_user_listens
+    try: return listenbrainz_user_listens(username, count)
+    except (RuntimeError, ValueError) as exc: raise HTTPException(502, str(exc)) from exc
+
+@router.get("/integrations/listenbrainz/{username}/recommendations")
+def integration_listenbrainz_recommendations(username: str):
+    from integrations.public_services import listenbrainz_recommendations
+    try: return listenbrainz_recommendations(username)
+    except (RuntimeError, ValueError) as exc: raise HTTPException(502, str(exc)) from exc
+
+@router.get("/integrations/github/repositories")
+def integration_github_repositories(q: str = Query(min_length=1, max_length=200), limit: int = Query(default=10, ge=1, le=30)):
+    from integrations.http import get_json
+    token = os.getenv("GITHUB_TOKEN", "").strip()
+    headers = {"Accept":"application/vnd.github+json"}
+    if token: headers["Authorization"] = "Bearer " + token
+    try:
+        return get_json("https://api.github.com/search/repositories",
+                        params={"q":q,"per_page":limit,"sort":"stars"}, headers=headers)
+    except RuntimeError as exc: raise HTTPException(502, str(exc)) from exc
+
+@router.get("/integrations/notion/search")
+def integration_notion_search(q: str = Query(default="", max_length=200)):
+    token = os.getenv("NOTION_API_TOKEN", "").strip()
+    if not token: raise HTTPException(503, "Add a Notion integration token in Arcana's local integration settings.")
+    from integrations.http import get_json
+    try:
+        import httpx
+        response = httpx.post("https://api.notion.com/v1/search",
+            headers={"Authorization":"Bearer "+token,"Notion-Version":"2022-06-28","Content-Type":"application/json"},
+            json={"query":q},timeout=15.0)
+        response.raise_for_status()
+        return response.json()
+    except Exception as exc: raise HTTPException(502, "Notion could not complete the search request.") from exc
+
+@router.get("/integrations/discord/bot")
+def integration_discord_bot_status():
+    token = os.getenv("DISCORD_BOT_TOKEN", "").strip()
+    if not token: return {"configured":False,"connected":False}
+    from integrations.http import get_json
+    try:
+        return {"configured":True,"connected":True,"bot":get_json(
+            "https://discord.com/api/v10/users/@me",headers={"Authorization":"Bot "+token})}
+    except RuntimeError as exc: raise HTTPException(502,str(exc)) from exc
+
 db=ProductivityStore()
 _google_calendar = None
 _ai_provider = None
