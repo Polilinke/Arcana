@@ -8,8 +8,8 @@ def connection_status(data_dir: Path) -> dict[str, dict]:
     data_dir=Path(data_dir)
     google_client=Path(os.getenv("GOOGLE_OAUTH_CLIENT_FILE",str(data_dir/"google-oauth-client.json"))).expanduser()
     google_token=data_dir/"google-calendar-token.json"
-    microsoft_client=bool(os.getenv("MICROSOFT_CLIENT_ID","").strip())
-    microsoft_token=data_dir/"microsoft-token-cache.bin"
+    from integrations.microsoft import MicrosoftGraph
+    microsoft_status=MicrosoftGraph(data_dir).status()
     vault=CredentialVault(data_dir)
     statuses={}
     for ident, envs, label in [
@@ -36,8 +36,7 @@ def connection_status(data_dir: Path) -> dict[str, dict]:
     youtube_configured=bool(os.getenv("YOUTUBE_API_KEY","").strip())
     statuses["youtube"]={"configured":youtube_configured,"connected":youtube_configured,"method":"YouTube Data API key"}
     for ident in ("microsoft.outlook","microsoft.onedrive","microsoft.todo"):
-        statuses[ident]={"configured":microsoft_client,"connected":microsoft_token.is_file(),
-                          "method":"Microsoft device-code OAuth"}
+        statuses[ident]=dict(microsoft_status)
     for ident in ("musicbrainz","listenbrainz","wikipedia"):
         statuses[ident]={"configured":True,"connected":True,"method":"Public API"}
     return statuses
