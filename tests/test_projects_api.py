@@ -54,3 +54,16 @@ def test_project_validation_and_duplicate_resource_handling(tmp_path, monkeypatc
     assert client.post(path, json=payload).status_code == 200
     assert len(client.get(f"/projects/{project['id']}").json()["resources"]) == 1
     assert client.post(path, json={"resource_type": "shell", "resource_id": "x"}).status_code == 422
+
+
+def test_project_url_links_require_safe_http_schemes(tmp_path, monkeypatch):
+    client = client_for(tmp_path, monkeypatch)
+    project = client.post("/projects", json={"name": "Links"}).json()
+    path = f"/projects/{project['id']}/resources"
+    assert client.post(path, json={
+        "resource_type": "url", "resource_id": "file:///C:/private.txt"
+    }).status_code == 422
+    assert client.post(path, json={
+        "resource_type": "url", "resource_id": "https://example.com/article"
+    }).status_code == 200
+    assert client.patch(f"/projects/{project['id']}", json={"description": None}).status_code == 200
