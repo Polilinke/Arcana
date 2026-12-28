@@ -5,14 +5,14 @@ export type CompanionAppearance = {
   glasses: string; "hair.accessory": string; beard: string;
 };
 type Props = {
-  emotion: string; intensity?: number; gesture?: string; gestureSequence?: number;
+  emotion: string; intensity?: number; speaking?: boolean;
   viseme?: string; visemeDuration?: number; visemeSequence?: number;
   appearance: CompanionAppearance; accent: string; hairColor: string; eyeColor: string;
   scale: number; preset: string;
 };
 
 export default function CompanionCharacter({
-  emotion, intensity = 0.9, gesture = "", gestureSequence = 0,
+  emotion, intensity = 0.9, speaking = false,
   viseme = "sil", visemeDuration = 100, visemeSequence = 0, accent, eyeColor, scale,
 }: Props) {
   function followPointer(event: PointerEvent<HTMLDivElement>) {
@@ -25,10 +25,11 @@ export default function CompanionCharacter({
   }
   return (
     <div className="kugutu-companion arcana-robot-companion"
-      data-emotion={emotion} data-gesture={gesture} data-gesture-sequence={gestureSequence}
+      data-emotion={emotion} data-speaking={speaking ? "true" : "false"}
       data-viseme={viseme} data-viseme-sequence={visemeSequence} data-viseme-duration={visemeDuration}
       style={{ "--companion-accent": accent, "--companion-eye": eyeColor,
         "--companion-scale": scale, "--emotion-intensity": intensity,
+        "--viseme-duration": `${visemeDuration}ms`,
         "--look-x": "0px", "--look-y": "0px" } as CSSProperties}
       onPointerMove={followPointer}
       onPointerLeave={event => { event.currentTarget.style.setProperty("--look-x", "0px"); event.currentTarget.style.setProperty("--look-y", "0px"); }}
@@ -43,7 +44,6 @@ export default function CompanionCharacter({
         </div>
         <div className="robot-companion-side robot-companion-side-left"/><div className="robot-companion-side robot-companion-side-right"/>
       </div>
-      <div className="robot-companion-orbit robot-companion-orbit-one"/><div className="robot-companion-orbit robot-companion-orbit-two"/>
       <div className="robot-companion-status"><i/> ARCANA INTELLIGENCE</div>
     </div>
   );
