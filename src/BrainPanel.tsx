@@ -6,8 +6,8 @@ type MemoryItem = { id:number; content:string; source:string; created_at:string;
 type Doc = { id:number; name:string; mime:string; characters:number; chunks:number; created_at:string };
 type Providers = { configured:string[]; primary:string; fallback_enabled:boolean; models:Record<string,string>; routing?:any };
 
-export default function BrainPanel() {
- const [section,setSection] = useState("Memory");
+export default function BrainPanel({ initialSection = "Memory" }: { initialSection?: string } = {}) {
+ const [section,setSection] = useState(initialSection);
  const [memories,setMemories] = useState<MemoryItem[]>([]);
  const [docs,setDocs] = useState<Doc[]>([]);
  const [providers,setProviders] = useState<Providers>({configured:[],primary:"gemini",fallback_enabled:true,models:{}});
