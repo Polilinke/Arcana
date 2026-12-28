@@ -212,6 +212,16 @@ def microsoft_todo_lists():
     try: return _microsoft().todo_lists()
     except (RuntimeError,ValueError) as exc: raise HTTPException(502,str(exc)) from exc
 
+@router.post("/microsoft/mail/send")
+def microsoft_mail_send(body:OfficialEmailSendIn):
+    try: return _microsoft().mail_send(body.to,body.subject,body.body)
+    except (RuntimeError,ValueError) as exc: raise HTTPException(502,str(exc)) from exc
+
+@router.post("/microsoft/todo/lists/{list_id}/tasks")
+def microsoft_todo_create(list_id:str,body:OfficialTaskCreateIn):
+    try: return _microsoft().todo_create(list_id,body.title)
+    except (RuntimeError,ValueError) as exc: raise HTTPException(502,str(exc)) from exc
+
 @router.get("/microsoft/todo/lists/{list_id}/tasks")
 def microsoft_todo_tasks(list_id:str):
     try: return _microsoft().todo_tasks(list_id)
@@ -222,6 +232,18 @@ def google_gmail_search(q: str = Query(default="in:inbox", max_length=500), limi
     from productivity.google_calendar import GoogleCalendarError
     try: return _google().gmail_search(q, limit)
     except GoogleCalendarError as exc: raise HTTPException(502, str(exc)) from exc
+
+@router.post("/google/gmail/send")
+def google_gmail_send(body:OfficialEmailSendIn):
+    from productivity.google_calendar import GoogleCalendarError
+    try: return _google().gmail_send(body.to,body.subject,body.body)
+    except GoogleCalendarError as exc: raise HTTPException(502,str(exc)) from exc
+
+@router.post("/google/tasks")
+def google_tasks_create(body:OfficialTaskCreateIn):
+    from productivity.google_calendar import GoogleCalendarError
+    try: return _google().tasks_create(body.title,body.notes)
+    except GoogleCalendarError as exc: raise HTTPException(502,str(exc)) from exc
 
 @router.get("/google/gmail/{message_id}")
 def google_gmail_message(message_id: str):
@@ -401,6 +423,15 @@ class ExternalPluginGrant(BaseModel):
 
 class OfficialIntegrationCredentialIn(BaseModel):
     credential:str=Field(min_length=1,max_length=4096)
+
+class OfficialEmailSendIn(BaseModel):
+    to:str=Field(min_length=3,max_length=320)
+    subject:str=Field(min_length=1,max_length=500)
+    body:str=Field(max_length=50000)
+
+class OfficialTaskCreateIn(BaseModel):
+    title:str=Field(min_length=1,max_length=500)
+    notes:str=Field(default="",max_length=8000)
 
 @router.get("/overview")
 def overview():
