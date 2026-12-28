@@ -236,6 +236,12 @@ def test_running_task_is_recovered_as_interrupted_without_auto_retry():
         task = manager.create("Check battery", [{"tool": "windows.system_status", "title": "Check battery", "arguments": {}}])
         manager.run_state(task["id"], "running")
         manager.step_state(task["id"], 0, "running")
+        with store._lock:
+            store.connection.execute(
+                "UPDATE task_runs SET updated_at=datetime('now','-20 minutes') WHERE id=?",
+                (task["id"],),
+            )
+            store.connection.commit()
         recovered = TaskManager(store).get(task["id"])
         assert recovered["status"] == "interrupted"
         assert recovered["steps"][0]["status"] == "needs_input"
@@ -346,6 +352,12 @@ def test_queue_refuses_interrupted_tasks_until_explicit_review():
         }])
         manager.run_state(task["id"], "running")
         manager.step_state(task["id"], 0, "running")
+        with store._lock:
+            store.connection.execute(
+                "UPDATE task_runs SET updated_at=datetime('now','-20 minutes') WHERE id=?",
+                (task["id"],),
+            )
+            store.connection.commit()
         recovered = TaskManager(store).get(task["id"])
         assert recovered["status"] == "interrupted"
         assert manager.queue_task(task["id"]) is None
