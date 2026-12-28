@@ -877,6 +877,10 @@ async def update_companion_state(request: Request) -> dict[str, object]:
     except (TypeError, ValueError):
         intensity = 0.9
     voice_state.set_emotion(emotion, intensity)
+    if "thinking" in payload:
+        voice_state.set_thinking(bool(payload.get("thinking")))
+    if "listening" in payload:
+        voice_state.set_listening(bool(payload.get("listening")))
     gesture = str(payload.get("gesture", ""))
     if gesture:
         voice_state.set_gesture(gesture)
@@ -886,6 +890,26 @@ async def update_companion_state(request: Request) -> dict[str, object]:
 @app.get("/voice/state")
 async def get_voice_state() -> dict[str, object]:
     return voice_state.snapshot()
+
+
+@app.get("/companion/events")
+async def companion_events() -> StreamingResponse:
+    """Stream companion changes over one local connection instead of rapid HTTP polling."""
+    async def events():
+        version = -1
+        while True:
+            update = await asyncio.to_thread(voice_state.wait_for_update, version, 15.0)
+            if update is None:
+                yield ": keep-alive\\n\\n"
+                continue
+            version, snapshot = update
+            yield f"event: state\\ndata: {json.dumps(snapshot, separators=(',', ':'))}\\n\\n"
+
+    return StreamingResponse(
+        events(),
+        media_type="text/event-stream",
+        headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
+    )
 
 @app.post("/voice/session/start")
 async def start_voice_session() -> dict[str, Any]:
