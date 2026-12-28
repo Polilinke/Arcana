@@ -229,7 +229,7 @@ export default function BrowserWindow() {
         {confirmAction === "downloads" && <div className="browser-confirm"><span>Remove download records? Saved files will stay on your computer.</span><button onClick={() => void clearDownloads()}>Clear</button><button onClick={() => setConfirmAction(null)}>Cancel</button></div>}
         {downloads.map(item => <article className="browser-manager-item" key={item.id}>
           <div className="browser-manager-item-main"><Download size={15}/><span><strong>{item.fileName}</strong><small>{item.status} · {formatDate(item.startedAt)}</small><small className="browser-download-path">{item.path}</small></span></div>
-          <span className={`browser-download-status ${item.status}`}>{item.status}</span>
+          <div className="browser-download-actions"><span className={`browser-download-status ${item.status}`}>{item.status}</span><button type="button" className="browser-icon-button" title="Show in folder" aria-label="Show in folder" onClick={() => void run(() => invoke("reveal_browser_download", { downloadId: item.id }))}><ExternalLink size={14}/></button></div>
         </article>)}
         {!downloads.length && <div className="browser-empty"><Download size={22}/><strong>No downloads yet</strong><span>Files downloaded from websites will appear here.</span></div>}
       </div>}

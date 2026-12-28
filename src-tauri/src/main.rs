@@ -261,12 +261,13 @@ async fn create_browser_tab_inner(app: &AppHandle, tab_id: String, target: Url, 
     for existing in &existing_tabs {
         if let Some(webview) = app.get_webview(&tab_label(&existing.id)?) { let _ = webview.hide(); }
     }
+    if let Ok(mut tabs) = state.tabs.lock() { for tab in tabs.iter_mut() { tab.active = false; } }
     let tab_for_navigation = tab_id.clone();
     let navigation_app = app.clone();
     let title_app = app.clone();
     let title_tab_id = tab_id.clone();
     let download_app = app.clone();
-    let mut builder = WebviewBuilder::new(&label, WebviewUrl::External(target.clone()))
+    let mut builder = WebviewBuilder::new(label.clone(), WebviewUrl::External(target.clone()))
         .auto_resize()
         .incognito(private_mode)
         .on_navigation(move |next_url| {
@@ -478,6 +479,26 @@ fn clear_browser_history(state: tauri::State<BrowserState>) -> Result<(), String
 fn get_browser_downloads(state: tauri::State<BrowserState>) -> Result<Vec<BrowserDownload>, String> {
     state.store.lock().map(|store| store.downloads.iter().rev().cloned().collect()).map_err(|_| "Browser data is unavailable.".into())
 }
+
+#[tauri::command]
+fn reveal_browser_download(app: AppHandle, state: tauri::State<BrowserState>, download_id: String) -> Result<(), String> {
+    let item = state.store.lock().map_err(|_| "Browser downloads are unavailable.".to_string())?
+        .downloads.iter().find(|item| item.id == download_id).cloned()
+        .ok_or_else(|| "That download record no longer exists.".to_string())?;
+    let base = app.path().download_dir()
+        .or_else(|_| app.path().app_data_dir().map(|path| path.join("Downloads")))
+        .map_err(|error| format!("Could not locate the Downloads folder: {error}"))?;
+    let expected = base.canonicalize().map_err(|error| format!("Downloads folder is unavailable: {error}"))?;
+    let path = PathBuf::from(item.path).canonicalize().map_err(|error| format!("Downloaded file is not available: {error}"))?;
+    if !path.starts_with(&expected) {
+        return Err("That file is outside Arcana's Downloads folder.".into());
+    }
+    std::process::Command::new("explorer.exe")
+        .arg(format!("/select,{}", path.display()))
+        .spawn().map(|_| ())
+        .map_err(|error| format!("Could not open File Explorer: {error}"))
+}
+
 #[tauri::command]
 fn clear_browser_download_list(state: tauri::State<BrowserState>) -> Result<(), String> {
     state.store.lock().map_err(|_| "Browser data is unavailable.".to_string())?.downloads.clear();
@@ -593,7 +614,7 @@ fn main() {
             open_browser_window, create_browser_tab, list_browser_tabs, activate_browser_tab,
             close_browser_tab, navigate_browser_tab, set_browser_tab_visibility, browser_back, browser_forward, browser_reload,
             get_browser_bookmarks, add_browser_bookmark, remove_browser_bookmark,
-            get_browser_history, clear_browser_history, get_browser_downloads, clear_browser_download_list,
+            get_browser_history, clear_browser_history, get_browser_downloads, clear_browser_download_list, reveal_browser_download,
             clear_browser_site_data
         ])
         .build(tauri::generate_context!())
