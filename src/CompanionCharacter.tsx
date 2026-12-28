@@ -1,141 +1,50 @@
-import { useEffect, useRef, type CSSProperties, type PointerEvent } from "react";
-import { KugutuCharacterPack, type CharacterPlayer } from "@kugutu/react";
-import type { PartSlotKey } from "@kugutu/schema";
-import {
-  ARCANA_COMPANION_PACK,
-  type CompanionEmotion,
-} from "./companion/characterPack";
+import { type CSSProperties, type PointerEvent } from "react";
 
 export type CompanionAppearance = {
-  "hair.front": string;
-  "hair.back": string;
-  eye: string;
-  outfit: string;
-  glasses: string;
-  "hair.accessory": string;
-  beard: string;
+  "hair.front": string; "hair.back": string; eye: string; outfit: string;
+  glasses: string; "hair.accessory": string; beard: string;
 };
-
 type Props = {
-  emotion: CompanionEmotion;
-  intensity?: number;
-  gesture?: string;
-  gestureSequence?: number;
-  viseme?: string;
-  visemeDuration?: number;
-  visemeSequence?: number;
-  appearance: CompanionAppearance;
-  accent: string;
-  hairColor: string;
-  eyeColor: string;
-  scale: number;
-  preset: string;
-  onPlayerReady?: (player: CharacterPlayer | null) => void;
+  emotion: string; intensity?: number; gesture?: string; gestureSequence?: number;
+  viseme?: string; visemeDuration?: number; visemeSequence?: number;
+  appearance: CompanionAppearance; accent: string; hairColor: string; eyeColor: string;
+  scale: number; preset: string;
 };
 
 export default function CompanionCharacter({
-  emotion, intensity = 0.9, gesture, gestureSequence = 0,
-  viseme = "sil", visemeDuration = 100, visemeSequence = 0,
-  appearance, accent, hairColor, eyeColor, scale, preset, onPlayerReady,
+  emotion, intensity = 0.9, gesture = "", gestureSequence = 0,
+  viseme = "sil", visemeDuration = 100, visemeSequence = 0, accent, eyeColor, scale,
 }: Props) {
-  const playerRef = useRef<CharacterPlayer | null>(null);
-  const previousGesture = useRef(0);
-  const previousViseme = useRef(0);
-
-  useEffect(() => {
-    const player = playerRef.current;
-    if (!player) return;
-    player.setEmotion(emotion, emotion === "neutral" ? 0 : intensity);
-  }, [emotion, intensity]);
-
-  useEffect(() => {
-    const player = playerRef.current;
-    if (!player) return;
-    player.applyPreset(preset);
-    (Object.entries(appearance) as [string, string][]).forEach(([slot, part]) => {
-      if (part) player.setPart(slot as PartSlotKey, part);
-    });
-  }, [appearance, preset]);
-
-  useEffect(() => {
-    const player = playerRef.current;
-    if (!player) return;
-    player.tunePart("outfit", { color: accent });
-    player.tunePart("hair.front", { color: hairColor });
-    player.tunePart("hair.back", { color: hairColor });
-    player.tunePart("eye", { color: eyeColor });
-    player.tunePart("beard", { color: hairColor });
-  }, [accent, hairColor, eyeColor]);
-
-  useEffect(() => {
-    const player = playerRef.current;
-    if (!player || !gesture || gestureSequence === 0 || previousGesture.current === gestureSequence) return;
-    previousGesture.current = gestureSequence;
-    player.playGesture(gesture);
-  }, [gesture, gestureSequence]);
-
-  useEffect(() => {
-    const player = playerRef.current;
-    if (!player || visemeSequence === 0 || previousViseme.current === visemeSequence) return;
-    previousViseme.current = visemeSequence;
-    player.speak([{
-      viseme: viseme || "sil",
-      startMs: 0,
-      endMs: Math.max(45, Math.min(650, visemeDuration || 100)),
-    }]);
-  }, [viseme, visemeDuration, visemeSequence]);
-
-  useEffect(() => {
-    if (visemeSequence === 0 && playerRef.current) playerRef.current.stopSpeaking();
-  }, [visemeSequence]);
-
   function followPointer(event: PointerEvent<HTMLDivElement>) {
     const bounds = event.currentTarget.getBoundingClientRect();
     if (!bounds.width || !bounds.height) return;
     const x = Math.max(-1, Math.min(1, ((event.clientX - bounds.left) / bounds.width - 0.5) * 2));
     const y = Math.max(-1, Math.min(1, ((event.clientY - bounds.top) / bounds.height - 0.5) * 2));
-    playerRef.current?.lookAt({ x, y });
+    event.currentTarget.style.setProperty("--look-x", `${x * 5}px`);
+    event.currentTarget.style.setProperty("--look-y", `${y * 3}px`);
   }
-
   return (
-    <div className="kugutu-companion" onPointerMove={followPointer} onPointerLeave={() => playerRef.current?.lookAt({ x: 0, y: 0 })} style={{
-      "--companion-accent": accent,
-      "--companion-scale": scale,
-    } as CSSProperties}>
-      <KugutuCharacterPack
-        pack={ARCANA_COMPANION_PACK}
-        autoStart
-        random={Math.random}
-        onPlayerReady={(player) => {
-          playerRef.current = player;
-          onPlayerReady?.(player);
-          if (player) {
-            player.setEmotion(emotion, emotion === "neutral" ? 0 : intensity);
-            player.applyPreset(preset);
-            (Object.entries(appearance) as [string, string][]).forEach(([slot, part]) => {
-              if (part) player.setPart(slot as PartSlotKey, part);
-            });
-            player.tunePart("outfit", { color: accent });
-            player.tunePart("hair.front", { color: hairColor });
-            player.tunePart("hair.back", { color: hairColor });
-            player.tunePart("eye", { color: eyeColor });
-            player.tunePart("beard", { color: hairColor });
-            if (gesture && gestureSequence > 0) {
-              previousGesture.current = gestureSequence;
-              player.playGesture(gesture);
-            }
-            if (visemeSequence > 0) {
-              previousViseme.current = visemeSequence;
-              player.speak([{
-                viseme: viseme || "sil",
-                startMs: 0,
-                endMs: Math.max(45, Math.min(650, visemeDuration || 100)),
-              }]);
-            }
-          }
-        }}
-        className="kugutu-companion-svg"
-      />
+    <div className="kugutu-companion arcana-robot-companion"
+      data-emotion={emotion} data-gesture={gesture} data-gesture-sequence={gestureSequence}
+      data-viseme={viseme} data-viseme-sequence={visemeSequence} data-viseme-duration={visemeDuration}
+      style={{ "--companion-accent": accent, "--companion-eye": eyeColor,
+        "--companion-scale": scale, "--emotion-intensity": intensity,
+        "--look-x": "0px", "--look-y": "0px" } as CSSProperties}
+      onPointerMove={followPointer}
+      onPointerLeave={event => { event.currentTarget.style.setProperty("--look-x", "0px"); event.currentTarget.style.setProperty("--look-y", "0px"); }}
+      role="img" aria-label={`Arcana robotic companion, ${emotion} expression`}>
+      <div className="robot-companion-aura"/>
+      <div className="robot-companion-shell">
+        <div className="robot-companion-inner">
+          <div className="robot-companion-brow robot-companion-brow-left"/>
+          <div className="robot-companion-brow robot-companion-brow-right"/>
+          <div className="robot-companion-eyes"><span className="robot-companion-eye"><i/></span><span className="robot-companion-eye"><i/></span></div>
+          <div className="robot-companion-mouth"><i/></div><div className="robot-companion-chin"/><div className="robot-companion-glint"/>
+        </div>
+        <div className="robot-companion-side robot-companion-side-left"/><div className="robot-companion-side robot-companion-side-right"/>
+      </div>
+      <div className="robot-companion-orbit robot-companion-orbit-one"/><div className="robot-companion-orbit robot-companion-orbit-two"/>
+      <div className="robot-companion-status"><i/> ARCANA INTELLIGENCE</div>
     </div>
   );
 }
