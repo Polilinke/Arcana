@@ -3,7 +3,7 @@
 This module stores manifests only. Uploaded packages are never extracted or executed.
 """
 from __future__ import annotations
-import io,json,re,zipfile
+import io,json,re,zipfile,urllib.parse
 from typing import Any
 
 _ID=re.compile(r"^[a-zA-Z0-9][a-zA-Z0-9.-]{2,99}$")
@@ -41,7 +41,28 @@ def validate_package(data:bytes)->dict[str,Any]:
         raise ValueError("Capabilities and permissions must be bounded lists.")
     if any(not isinstance(item,str) or item not in _ALLOWED for item in capabilities+permissions) or not set(permissions).issubset(set(capabilities)):
         raise ValueError("Plugin requests an unknown or undeclared capability.")
-    return {key:manifest[key] for key in required}
+    authentication=manifest.get("authentication",{"type":"none"})
+    if not isinstance(authentication,dict) or authentication.get("type","none") not in {"none","api_key"}:
+        raise ValueError("Authentication must be either none or api_key.")
+    if authentication.get("type","none")=="api_key":
+        if set(authentication)-{"type","provider","help_url","key_name"}:
+            raise ValueError("API-key authentication contains unsupported fields.")
+        provider=str(authentication.get("provider","")).strip()
+        key_name=str(authentication.get("key_name","API key")).strip()
+        help_url=str(authentication.get("help_url","")).strip()
+        parsed=urllib.parse.urlparse(help_url)
+        if not provider or len(provider)>100 or not key_name or len(key_name)>80:
+            raise ValueError("API-key authentication needs a provider and key name.")
+        if parsed.scheme!="https" or not parsed.hostname or parsed.username or parsed.password:
+            raise ValueError("API-key help_url must be a secure HTTPS URL.")
+        authentication={"type":"api_key","provider":provider,"help_url":help_url,"key_name":key_name}
+    else:
+        if set(authentication)-{"type"}:
+            raise ValueError("No-authentication manifests cannot include authentication settings.")
+        authentication={"type":"none"}
+    result={key:manifest[key] for key in required}
+    result["authentication"]=authentication
+    return result
 
 def install(store:Any,data:bytes)->dict[str,Any]:
     manifest=validate_package(data)
