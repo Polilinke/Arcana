@@ -1,5 +1,6 @@
 """Local-first productivity APIs and built-in Arcana capability plugins."""
 from __future__ import annotations
+import os
 import ast, math, operator, json, threading, time, urllib.request, urllib.parse, re
 from html.parser import HTMLParser
 from datetime import datetime, timezone, timedelta
