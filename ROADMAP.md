@@ -472,6 +472,40 @@ Arcana maintains its own curated integrations. The product direction is **not** 
 9. **Deliver productivity modules:** Notes, Planner, Files, Research and Monitor experiences built on shared services rather than heavyweight duplicated apps.
 10. **Finish product quality:** dashboard/theme polish, accessibility, security review, performance budgets, installer, updater and recovery validation.
 
+## Coordinated product milestone — PR #16 (#18–#21)
+
+### #18 Memory — project workspaces and advanced knowledge
+- [~] Local project workspaces with descriptions, project-only instructions and colour identity.
+- [~] Link conversations, documents, notes, tasks, browser research and URLs without copying source content.
+- [~] Explicit project context preview; no automatic cross-project memory sharing.
+- [ ] Project-aware chat and task planning with explicit project selection.
+- [ ] Memory provenance, tags, grouping, edit/delete controls and project knowledge graph.
+- [ ] Advanced retrieval reranking, cross-document comparison and contradiction detection.
+
+### #19 Companion — animation, voice and customisation
+- [~] Preserve the existing 20-expression and viseme-driven character system.
+- [~] Add expression-intensity control and reduce companion polling overhead.
+- [ ] Smooth expression/gesture transitions, contextual state coverage and improved idle/eye animation.
+- [ ] Persist floating-window position, size and display choice.
+- [ ] Voice profiles with per-profile voice, speed and volume; installed-voice diagnostics.
+- [ ] More character packs and a visual character editor.
+
+### #20 Modules — Notes, Planner, Files, Research and Monitor
+- [~] Unified module launcher for Notes, Planner, Files, Research and Monitor, reusing existing service-backed workspaces.
+- [ ] Dedicated Notes and Files workflows with project linking and shared search.
+- [ ] Research collections, saved sources, citations and project-aware reports.
+- [ ] Monitor health, task queue, provider status and resource usage in one view.
+- [ ] Shared module navigation, cross-module search and contextual actions.
+
+### #21 Polish — performance, security, reliability and UI
+- [~] Reduce high-frequency companion polling while retaining live viseme updates.
+- [~] Project APIs use bounded inputs, parameterised SQL, isolated references and explicit deletion semantics.
+- [ ] Central permission broker and auditable approval records.
+- [ ] Database migration/backup/restore tests and crash-recovery validation.
+- [ ] Idle/active CPU and RAM budgets, lazy-loading and bounded background polling.
+- [ ] Consistent keyboard navigation, accessibility, reduced-motion and error/loading states.
+- [ ] Automated frontend, Python, Rust and Windows build/test gates plus physical Windows validation.
+
 ## Definition of done
 
 A feature is not complete merely because its UI exists or its code has been committed to an unmerged branch. It is complete when:
