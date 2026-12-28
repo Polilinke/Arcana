@@ -28,7 +28,7 @@ export default function ProjectsPanel() {
   useEffect(()=>{void refresh();},[]);
   async function create(){
     if(!name.trim()||busy)return;setBusy(true);setMessage("");
-    try{const p=await request("/projects",{method:"POST",body:JSON.stringify({name,description:newDescription,instructions})});setName("");setNewDescription("");setDescription(p.description);setInstructions(p.instructions);setSelected(p.id);setContext(null);await refresh(false);setMessage("Project workspace created.");}
+    try{const p=await request("/projects",{method:"POST",body:JSON.stringify({name,description:newDescription})});setName("");setNewDescription("");setDescription(p.description);setInstructions(p.instructions);setSelected(p.id);setContext(null);await refresh(false);setMessage("Project workspace created.");}
     catch(e){setMessage(errorText(e));}finally{setBusy(false);}
   }
   async function save(){
