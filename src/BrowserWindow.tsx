@@ -3,11 +3,11 @@ import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import {
   ArrowLeft, ArrowRight, Bookmark, BookmarkCheck, Check, Clock3, Download, Globe, History,
-  Home, LockKeyhole, Plus, RotateCw, Search, ShieldCheck, Trash2, X, EyeOff, ExternalLink
+  Home, LockKeyhole, Plus, RotateCw, Search, ShieldCheck, Trash2, X, EyeOff, ExternalLink, Pin, CopyPlus
 } from "lucide-react";
 import "./browser.css";
 
-type BrowserTab = { id: string; title: string; url: string; privateMode: boolean; active: boolean };
+type BrowserTab = { id: string; title: string; url: string; privateMode: boolean; pinned: boolean; active: boolean };
 type BookmarkItem = { id: string; title: string; url: string; addedAt: number };
 type HistoryItem = { id: string; title: string; url: string; visitedAt: number };
 type DownloadItem = { id: string; url: string; fileName: string; path: string; status: string; startedAt: number; finishedAt?: number | null };
@@ -39,6 +39,7 @@ export default function BrowserWindow() {
   const [error, setError] = useState("");
   const [panel, setPanel] = useState<Panel>(null);
   const [privateNext, setPrivateNext] = useState(false);
+  const [tabQuery, setTabQuery] = useState("");
   const [bookmarks, setBookmarks] = useState<BookmarkItem[]>([]);
   const [history, setHistory] = useState<HistoryItem[]>([]);
   const [downloads, setDownloads] = useState<DownloadItem[]>([]);
@@ -46,6 +47,9 @@ export default function BrowserWindow() {
   const [notice, setNotice] = useState("");
 
   const activeTab = useMemo(() => tabs.find(tab => tab.id === activeTabId) || tabs.find(tab => tab.active) || tabs[0], [tabs, activeTabId]);
+  const visibleTabs = useMemo(() => tabs
+    .filter(tab => !tabQuery.trim() || tab.title.toLowerCase().includes(tabQuery.trim().toLowerCase()) || tab.url.toLowerCase().includes(tabQuery.trim().toLowerCase()))
+    .sort((a, b) => Number(b.pinned) - Number(a.pinned)), [tabs, tabQuery]);
 
   async function refreshTabs() {
     try {
@@ -113,6 +117,19 @@ export default function BrowserWindow() {
   }
   async function activateTab(id: string) {
     await run(async () => { await invoke("activate_browser_tab", { tabId: id }); setActiveTabId(id); setPanel(null); await invoke("set_browser_tab_visibility", { tabId: id, visible: true }); });
+  }
+  async function togglePin(id: string) {
+    await run(async () => {
+      await invoke("toggle_browser_tab_pin", { tabId: id });
+      await refreshTabs();
+    });
+  }
+  async function duplicateTab(tab: BrowserTab) {
+    const id = newTabId();
+    await run(async () => {
+      await invoke("create_browser_tab", { tabId: id, url: tab.url, privateMode: tab.privateMode });
+      await refreshTabs();
+    });
   }
   async function closeTab(id: string) {
     await run(async () => {
@@ -182,15 +199,18 @@ export default function BrowserWindow() {
         <div className="browser-brand-mark"><Globe size={16}/></div>
         <strong>ARCANA <span>BROWSER</span></strong>
         <div className="browser-tab-strip" role="tablist" aria-label="Browser tabs">
-          {tabs.map(tab => <div className={`browser-tab-chip ${tab.id === activeTab?.id ? "active" : ""}`} key={tab.id}>
+          {visibleTabs.map(tab => <div className={`browser-tab-chip ${tab.id === activeTab?.id ? "active" : ""} ${tab.pinned ? "pinned" : ""}`} key={tab.id}>
             <button type="button" className="browser-tab-select" role="tab" aria-selected={tab.id === activeTab?.id} onClick={() => void activateTab(tab.id)} title={tab.url}>
               {tab.privateMode ? <EyeOff size={12}/> : <Globe size={12}/>}
               <span>{tab.title || "New tab"}</span>
             </button>
+            <button type="button" className={`browser-tab-action ${tab.pinned ? "selected" : ""}`} onClick={() => void togglePin(tab.id)} title={tab.pinned ? "Unpin tab" : "Pin tab"} aria-label={tab.pinned ? "Unpin tab" : "Pin tab"}><Pin size={11}/></button>
+            <button type="button" className="browser-tab-action" onClick={() => void duplicateTab(tab)} title="Duplicate tab" aria-label="Duplicate tab"><CopyPlus size={11}/></button>
             <button type="button" className="browser-tab-close" onClick={() => void closeTab(tab.id)} aria-label={`Close ${tab.title || "tab"}`}><X size={12}/></button>
           </div>)}
           <button type="button" className="browser-add-tab" onClick={() => void createTab(false)} title="New tab"><Plus size={15}/></button>
         </div>
+        <input className="browser-tab-search" value={tabQuery} onChange={event => setTabQuery(event.target.value)} placeholder="Find tab…" aria-label="Search open tabs"/>
         <span className="browser-runtime">WEBVIEW2</span>
       </div>
       <form className="browser-toolbar" onSubmit={event => { event.preventDefault(); navigate(); }}>
