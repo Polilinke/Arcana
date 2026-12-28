@@ -1,7 +1,10 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 use std::sync::Mutex;
-use tauri::{AppHandle, Emitter, Manager, RunEvent, WebviewUrl, WebviewWindowBuilder};
+use tauri::{AppHandle, Emitter, LogicalPosition, LogicalSize, Manager, RunEvent, WebviewUrl, WebviewWindowBuilder};
+use tauri::webview::WebviewBuilder;
+use tauri::window::WindowBuilder;
+use url::Url;
 use tauri_plugin_global_shortcut::{Code, GlobalShortcutExt, Modifiers, Shortcut, ShortcutState};
 use tauri_plugin_shell::{
     process::{CommandChild, CommandEvent},
@@ -54,6 +57,82 @@ fn open_lastfm_auth(url: String) -> Result<(), String> {
         .spawn()
         .map(|_| ())
         .map_err(|error| format!("Could not open the system browser: {error}"))
+}
+
+
+fn validate_browser_url(raw: &str) -> Result<Url, String> {
+    let parsed = Url::parse(raw).map_err(|_| "Enter a valid web address or search query.".to_string())?;
+    if !matches!(parsed.scheme(), "http" | "https") {
+        return Err("Arcana Browser only opens HTTP and HTTPS websites.".into());
+    }
+    if parsed.host_str().is_none() || !parsed.username().is_empty() || parsed.password().is_some() {
+        return Err("That web address is not supported.".into());
+    }
+    Ok(parsed)
+}
+#[tauri::command]
+async fn open_browser_window(app: AppHandle, url: String) -> Result<(), String> {
+    let target = validate_browser_url(&url)?;
+    if let Some(window) = app.get_window("browser") {
+        let _ = window.show(); let _ = window.set_focus();
+        if let Some(webview) = app.get_webview("browser-content") {
+            webview.navigate(target).map_err(|error| format!("Could not navigate: {error}"))?;
+        }
+        return Ok(());
+    }
+    let window = WindowBuilder::new(&app, "browser").title("Arcana Browser")
+        .inner_size(1280.0, 900.0).min_inner_size(820.0, 620.0).resizable(true)
+        .build().map_err(|error| format!("Could not create Arcana Browser: {error}"))?;
+    let shell = WebviewBuilder::new("browser-shell", WebviewUrl::App("browser.html".into())).auto_resize();
+    window.add_child(shell, LogicalPosition::new(0.0, 0.0), LogicalSize::new(1280.0, 900.0))
+        .map_err(|error| format!("Could not create browser interface: {error}"))?;
+    let navigation_app = app.clone();
+    let page = WebviewBuilder::new("browser-content", WebviewUrl::External(target)).auto_resize()
+        .on_navigation(move |next_url| {
+            let allowed = matches!(next_url.scheme(), "http" | "https");
+            if allowed { let _ = navigation_app.emit_to("browser-shell", "arcana://browser-url", next_url.as_str().to_string()); }
+            allowed
+        });
+    window.add_child(page, LogicalPosition::new(0.0, 132.0), LogicalSize::new(1280.0, 768.0))
+        .map_err(|error| format!("Could not create webpage view: {error}"))?;
+    Ok(())
+}
+#[tauri::command]
+fn navigate_browser(app: AppHandle, url: String) -> Result<(), String> {
+    let target = validate_browser_url(&url)?;
+    app.get_webview("browser-content").ok_or_else(|| "Arcana Browser is not open.".to_string())?
+        .navigate(target).map_err(|error| format!("Could not navigate: {error}"))
+}
+#[tauri::command]
+fn browser_back(app: AppHandle) -> Result<(), String> {
+    app.get_webview("browser-content").ok_or_else(|| "Arcana Browser is not open.".to_string())?
+        .eval("history.back()").map_err(|error| format!("Could not go back: {error}"))
+}
+#[tauri::command]
+fn browser_forward(app: AppHandle) -> Result<(), String> {
+    app.get_webview("browser-content").ok_or_else(|| "Arcana Browser is not open.".to_string())?
+        .eval("history.forward()").map_err(|error| format!("Could not go forward: {error}"))
+}
+#[tauri::command]
+fn browser_reload(app: AppHandle) -> Result<(), String> {
+    app.get_webview("browser-content").ok_or_else(|| "Arcana Browser is not open.".to_string())?
+        .eval("location.reload()").map_err(|error| format!("Could not reload: {error}"))
+}
+#[cfg(test)]
+mod browser_url_tests {
+    use super::validate_browser_url;
+    #[test] fn accepts_web_protocols() {
+        assert!(validate_browser_url("https://example.com").is_ok());
+        assert!(validate_browser_url("http://example.com").is_ok());
+    }
+    #[test] fn rejects_non_web_protocols() {
+        assert!(validate_browser_url("javascript:alert(1)").is_err());
+        assert!(validate_browser_url("file:///C:/Windows/win.ini").is_err());
+        assert!(validate_browser_url("data:text/html,hello").is_err());
+    }
+    #[test] fn rejects_embedded_credentials() {
+        assert!(validate_browser_url("https://user:pass@example.com").is_err());
+    }
 }
 
 fn main() {
@@ -111,7 +190,7 @@ fn main() {
 
             Ok(())
         })
-        .invoke_handler(tauri::generate_handler![open_lastfm_auth, open_companion_window, close_companion_window])
+        .invoke_handler(tauri::generate_handler![open_lastfm_auth, open_companion_window, close_companion_window, open_browser_window, navigate_browser, browser_back, browser_forward, browser_reload])
         .build(tauri::generate_context!())
         .expect("error while building Arcana");
 

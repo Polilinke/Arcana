@@ -297,3 +297,18 @@ Still intentionally incomplete or environment-dependent:
 - [ ] Cross-document comparison and contradiction detection improvements.
 - [ ] Music recommendation evaluation and low-memory performance tuning.
 - [ ] Embed live widgets into the main dashboard with complete resize/layout controls.
+
+
+## Arcana Browser — first milestone
+
+- [x] Standalone browser window using the installed WebView2 runtime
+- [x] Dedicated browser shell with address/search field and navigation controls
+- [x] HTTP/HTTPS-only navigation validation in the native layer
+- [x] Open the browser from Arcana's main workspace
+- [ ] Multiple independent tabs and tab lifecycle
+- [ ] Bookmarks, browsing history and downloads manager
+- [ ] Privacy controls and clear-browsing-data UI
+- [ ] AI page understanding, research and confirmation-gated browser actions
+- [ ] Validate navigation, redirects, downloads, resizing and profile persistence on Windows hardware
+
+The first milestone is intentionally a lightweight single-tab browser. It does not yet provide extension support, private browsing, password management, or autonomous website actions.
