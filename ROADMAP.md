@@ -26,7 +26,7 @@ Do not mark a feature complete solely because its UI exists. Use the verificatio
 | Standalone companion | [x] Core companion merged; persistence and hardware/voice validation remain | [PR #8](https://github.com/Polilinke/Arcana/pull/8) |
 | Autonomous planning baseline | [x] Planning, registered tools and task controls merged; durability work continues | [PR #7](https://github.com/Polilinke/Arcana/pull/7) |
 
-**Branch discipline:** only merged work is counted as implemented on `main`. PR #14 is merged; PR #15 and PR #16 remain unmerged and must stay marked in progress until merged and validated.
+**Branch discipline:** only merged work is counted as implemented on `main`. PRs #14, #15 and #16 are merged. Work on `feature/memory-research-quality` is not counted as implemented on `main` until its changes are merged.
 
 ---
 
@@ -479,11 +479,13 @@ Arcana maintains its own curated integrations. The product direction is **not** 
 ## Coordinated product milestone — PR #16 (#18–#21)
 
 ### #18 Memory — project workspaces and advanced knowledge
-- [~] Local project workspaces with descriptions, project-only instructions and colour identity.
-- [~] Link conversations, documents, notes, tasks, browser research and URLs without copying source content.
-- [~] Explicit project context preview; no automatic cross-project memory sharing.
-- [~] Project-aware task planning with explicit project selection and project-only context; chat is not yet project-scoped.
-- [ ] Memory provenance, tags, grouping, edit/delete controls and project knowledge graph.
+- [x] Local project workspaces with descriptions, project-only instructions and colour identity.
+- [x] Link conversations, documents, notes, tasks, browser research and URLs without copying source content.
+- [x] Explicit project context preview; no automatic cross-project memory sharing.
+- [x] Project-aware task planning with explicit project selection and project-only context.
+- [~] Project-resource tags, link provenance and a bounded project/resource/tag knowledge graph on `feature/memory-research-quality`.
+- [ ] Project-scoped chat and automatic project association for conversations.
+- [ ] Global memory provenance, tagging, grouping, edit/delete controls.
 - [ ] Advanced retrieval reranking, cross-document comparison and contradiction detection.
 
 ### #19 Companion — animation, voice and customisation
@@ -495,7 +497,7 @@ Arcana maintains its own curated integrations. The product direction is **not** 
 - [ ] More character packs and a visual character editor.
 
 ### #20 Modules — Notes, Planner, Files, Research and Monitor
-- [~] Unified module launcher for Notes, Planner, Files, Research and Monitor, reusing existing service-backed workspaces.
+- [x] Unified module launcher for Notes, Planner, Files, Research and Monitor, reusing existing service-backed workspaces.
 - [ ] Dedicated Notes and Files workflows with project linking and shared search.
 - [ ] Research collections, saved sources, citations and project-aware reports.
 - [ ] Monitor health, task queue, provider status and resource usage in one view.
