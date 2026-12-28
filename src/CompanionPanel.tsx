@@ -103,15 +103,19 @@ export default function CompanionPanel({ listening, thinking, micLevel, floating
       setVoiceListening(Boolean(data.listening));
       setVoiceThinking(Boolean(data.thinking));
       if (data.emotion) setEmotion(data.emotion as CompanionEmotion);
+      if (data.last_error) setNotice(String(data.last_error));
       if (typeof data.emotion_intensity === "number") setIntensity(Math.max(0.2, Math.min(1, data.emotion_intensity)));
       if (typeof data.gesture_sequence === "number") {
         setGestureSequence(current => current === data.gesture_sequence ? current : data.gesture_sequence);
-        setGesture(String(data.gesture || ""));
+        const gestureAge = Number(data.gesture_age_ms || 0);
+        setGesture(gestureAge < 2500 ? String(data.gesture || "") : "");
       }
       if (typeof data.viseme_sequence === "number") {
         setVisemeSequence(current => current === data.viseme_sequence ? current : data.viseme_sequence);
-        setViseme(String(data.viseme || "sil"));
-        setVisemeDuration(Number(data.viseme_duration_ms || 100));
+        const totalDuration = Number(data.viseme_duration_ms || 100);
+        const remainingDuration = totalDuration - Math.max(0, Number(data.viseme_age_ms || 0));
+        setViseme(remainingDuration > 0 ? String(data.viseme || "sil") : "sil");
+        setVisemeDuration(Math.max(40, Math.min(650, remainingDuration > 0 ? remainingDuration : 40)));
       }
     };
     let source: EventSource | null = null;
@@ -165,7 +169,7 @@ export default function CompanionPanel({ listening, thinking, micLevel, floating
     return () => window.cancelAnimationFrame(frame);
   }, [micLevel, listening, reducedMotion]);
 
-  const activeState = speaking ? "speaking" : (thinking || voiceThinking) ? "thinking" : (listening || voiceListening) ? "listening" : "idle";
+  const activeState = speaking ? "speaking" : (thinking || voiceThinking || speechPhase === "starting") ? "thinking" : (listening || voiceListening) ? "listening" : "idle";
   const label = activeState === "listening" ? "LISTENING" : activeState === "speaking" ? "SPEAKING" : activeState === "thinking" ? "THINKING" : "STANDBY";
   const description = activeState === "listening"
     ? "I'm listening. Your words are shaping the conversation."
