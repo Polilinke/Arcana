@@ -25,7 +25,7 @@ Do not mark a feature complete solely because its UI exists. Use the verificatio
 | Standalone companion | [x] Core companion merged; persistence and hardware/voice validation remain | [PR #8](https://github.com/Polilinke/Arcana/pull/8) |
 | Autonomous planning baseline | [x] Planning, registered tools and task controls merged; durability work continues | [PR #7](https://github.com/Polilinke/Arcana/pull/7) |
 
-**Branch discipline:** only merged work is counted as implemented on main. In particular, PR #14 is a draft and must remain marked in progress until merged and validated.
+**Branch discipline:** only merged work is counted as implemented on `main`. PR #14 remains open and unmerged, so its work must stay marked in progress until it is merged and validated.
 
 ---
 
@@ -48,9 +48,17 @@ Do not mark a feature complete solely because its UI exists. Use the verificatio
 - [x] Registered knowledge-library search, document reading and summarisation tools.
 - [x] Local extractive summaries and optional provider-assisted summaries, with cloud document processing off by default.
 
-### In progress
-- [~] Durable queued execution through a SQLite-backed worker shared by the foreground service and optional Windows logon worker — [PR #14](https://github.com/Polilinke/Arcana/pull/14).
-- [~] Atomic task claiming across independent database connections and safer worker shutdown — included in PR #14; pending merge and CI/Windows verification.
+### In progress — PR #14
+- [~] Persistent queued state in the existing SQLite task store.
+- [~] Atomic task claiming across independent database connections, preventing the foreground service and optional logon worker from claiming the same task.
+- [~] Single-concurrency worker with bounded polling and graceful shutdown.
+- [~] Foreground service drains queued tasks while Arcana is open.
+- [~] Optional Windows logon worker initialises the Arcana service and drains the same queue after the main window closes.
+- [~] Queue API and Tasks workspace integration with live status polling.
+- [~] Startup recovery marks a running task interrupted only when its last update is older than 15 minutes; uncertain steps still require user review.
+- [~] Descriptive step-activity events that do not copy document contents or secrets into the event journal.
+- [~] Safer shutdown avoids closing shared resources while an active worker call may still be running.
+- [~] This work remains unmerged and is not counted as implemented on `main` — [PR #14](https://github.com/Polilinke/Arcana/pull/14).
 
 ### Planned
 - [ ] Installer-managed background worker lifecycle, with clear install/uninstall and health controls.
@@ -68,9 +76,12 @@ Do not mark a feature complete solely because its UI exists. Use the verificatio
 - [ ] Task policies for offline-only, selective-cloud and cloud-allowed operation.
 
 ### Verification still required
-- [!] Validate long-running jobs, process shutdown, restart recovery and low-memory behaviour on physical Windows hardware.
-- [!] The optional logon worker currently requires a working Python environment/dependencies and user-level Task Scheduler registration; it is not yet a self-contained installed service/sidecar.
-- [!] Verify that a long-running tool call cannot be mistaken for a stale task; heartbeat support is a planned safeguard.
+- [!] Run the Python test suite and Windows CI; verify atomic claiming across independent processes/connections.
+- [!] Validate optional logon-worker installation, startup, shutdown and restart recovery on physical Windows hardware.
+- [!] The optional logon worker still requires a working Python environment, dependencies and user-level Task Scheduler registration; it is not yet a self-contained installed service or sidecar.
+- [!] Test long-running jobs, process shutdown, restart recovery and low-memory behaviour on physical Windows hardware.
+- [!] Verify that long-running tool calls cannot be mistaken for stale tasks; per-step heartbeat support remains planned.
+- [!] Confirm that shutdown never closes shared resources while an active worker call is still using them.
 
 ---
 
