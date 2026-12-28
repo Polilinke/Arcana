@@ -144,6 +144,11 @@ class GoogleCalendar:
 
 
 
+    def calendar_events(self, limit: int = 30) -> dict[str, Any]:
+        now=datetime.now(timezone.utc).isoformat().replace("+00:00","Z")
+        return self._request("GET","https://www.googleapis.com/calendar/v3/calendars/primary/events",
+            params={"timeMin":now,"maxResults":max(1,min(limit,100)),"singleEvents":"true","orderBy":"startTime"})
+
     def gmail_search(self, query: str = "in:inbox", limit: int = 20) -> dict[str, Any]:
         return self._request("GET", "https://gmail.googleapis.com/gmail/v1/users/me/messages",
                              params={"q": query[:500], "maxResults": max(1, min(limit, 50))})
