@@ -419,6 +419,8 @@ def deterministic_plan(task: str, context: str = "") -> list[dict[str, Any]]:
             steps.append({"tool": tool, "title": "Search the requested official integration", "arguments": {argument: match.group(1)[:200]}})
             integration_added = True
             break
+    if integration_added:
+        steps = [step for step in steps if step["tool"] != "windows.search_files"]
     if not integration_added:
         if any(phrase in value for phrase in ("check my gmail", "show my gmail", "latest gmail", "latest emails")):
             steps.append({"tool":"integrations.google_gmail_search","title":"Read recent Gmail messages","arguments":{"query":"in:inbox"}})
