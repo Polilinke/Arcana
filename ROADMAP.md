@@ -19,13 +19,14 @@ Do not mark a feature complete solely because its UI exists. Use the verificatio
 
 | Area | Current state | Source |
 |---|---|---|
-| Autonomous task execution durability | [~] Queue/worker milestone under review; not merged | [PR #14](https://github.com/Polilinke/Arcana/pull/14) |
+| Autonomous task execution durability | [x] SQLite queue and background worker merged; Windows logon-worker validation remains | [PR #14](https://github.com/Polilinke/Arcana/pull/14) |
 | Browser foundations | [x] First milestone merged; Windows validation remains | [PR #13](https://github.com/Polilinke/Arcana/pull/13) |
+| Browser session and tab management | [~] Session restore, pinned tabs, duplicate tabs and tab search in progress | [PR #15](https://github.com/Polilinke/Arcana/pull/15) |
 | Official service integrations | [x] 19-service foundation merged; real-account checks and planner write actions remain | [PR #12](https://github.com/Polilinke/Arcana/pull/12) |
 | Standalone companion | [x] Core companion merged; persistence and hardware/voice validation remain | [PR #8](https://github.com/Polilinke/Arcana/pull/8) |
 | Autonomous planning baseline | [x] Planning, registered tools and task controls merged; durability work continues | [PR #7](https://github.com/Polilinke/Arcana/pull/7) |
 
-**Branch discipline:** only merged work is counted as implemented on main. In particular, PR #14 is a draft and must remain marked in progress until merged and validated.
+**Branch discipline:** only merged work is counted as implemented on `main`. PR #14 is merged; PR #15 remains unmerged and must stay marked in progress until merged and validated.
 
 ---
 
@@ -47,17 +48,19 @@ Do not mark a feature complete solely because its UI exists. Use the verificatio
 - [x] Interrupted in-flight steps are surfaced for review rather than blindly replayed.
 - [x] Registered knowledge-library search, document reading and summarisation tools.
 - [x] Local extractive summaries and optional provider-assisted summaries, with cloud document processing off by default.
+- [x] Persistent queued state in the existing SQLite task store.
+- [x] Atomic task claiming across independent database connections.
+- [x] Single-concurrency background worker with bounded polling and graceful shutdown.
+- [x] Foreground service drains queued tasks while Arcana is open.
+- [x] Optional Windows logon worker can initialise the Arcana service and drain the same queue after the main window closes.
+- [x] Queue API and Tasks workspace integration with live status polling.
+- [x] Startup recovery marks running tasks interrupted only when their last update is older than 15 minutes; uncertain steps still require explicit user review.
+- [x] Descriptive step activity events without copying document contents or secrets into the event journal.
 
-### In progress — PR #14
-- [~] Persistent queued state in the existing SQLite task store.
-- [~] Atomic cross-process task claiming so the foreground service and optional logon worker cannot both claim the same queued task.
-- [~] Single-concurrency CPU-friendly worker with bounded polling and graceful stop.
-- [~] Foreground service drains queued tasks while Arcana is open.
-- [~] Optional logon worker initialises the Arcana service and drains the same queue after the main window closes.
-- [~] Queue API and Tasks workspace integration with live status polling.
-- [~] Startup recovery marks running tasks interrupted only when their last update is older than 15 minutes; uncertain steps still require explicit user review.
-- [~] More descriptive step activity events without copying document contents or secrets into the event journal.
-- [~] All of the above remain unmerged until PR #14 is merged; they are not counted as implemented on main.
+### Background worker verification still required
+- [!] Validate the optional logon worker's installation, startup, shutdown and restart recovery on physical Windows hardware.
+- [!] The optional logon worker still requires a working Python environment, dependencies and user-level Task Scheduler registration; it is not a self-contained installed service or sidecar.
+- [!] Verify long-running tool calls cannot be mistaken for stale tasks; per-step heartbeat support remains planned.
 
 ### Planned
 - [ ] Installer-managed background worker lifecycle, with clear install/uninstall and health controls.
@@ -75,11 +78,8 @@ Do not mark a feature complete solely because its UI exists. Use the verificatio
 - [ ] Task policies for offline-only, selective-cloud and cloud-allowed operation.
 
 ### Verification still required
-- [!] Run Python tests and Windows CI; validate two-process queue claiming, logon worker startup and shutdown on physical Windows hardware before merging PR #14.
-- [!] The optional logon worker currently requires a working Python environment/dependencies and user-level Task Scheduler registration; it is not yet a self-contained installed service/sidecar.
-- [!] Validate long-running jobs, process shutdown, restart recovery and low-memory behaviour on physical Windows hardware.
-- [!] Verify that a long-running tool call cannot be mistaken for a stale task; heartbeat support is a planned safeguard.
-- [!] Confirm that shutdown does not close shared resources while an active worker tool call is still running.
+- [!] Test long-running jobs, process shutdown, restart recovery and low-memory behaviour on physical Windows hardware.
+- [!] Confirm that shutdown does not close shared resources while an active worker tool call is still using them.
 
 ---
 
@@ -98,12 +98,15 @@ Do not mark a feature complete solely because its UI exists. Use the verificatio
 - [x] Website permissions denied by default.
 - [x] Private-tab visits excluded from persistent history.
 
+### In progress — PR #15
+- [~] Restore the last non-private tab session when the browser window is reopened or Arcana restarts.
+- [~] Persist normal-tab session state, including title, URL, pinned state and active tab.
+- [~] Exclude private tabs and their URLs from saved session data, including navigation callbacks that arrive before a tab is registered.
+- [~] Pin and unpin tabs, with pinned tabs sorted before unpinned tabs.
+- [~] Duplicate an existing tab, preserving its URL and private-mode choice.
+- [~] Search open tabs by title or URL.
+
 ### Planned browser foundations
-- [ ] Tab groups with names, colours and collapse/expand.
-- [ ] Optional vertical tabs.
-- [ ] Restore previous sessions and windows after restart.
-- [ ] Pinned tabs and duplicate-tab support.
-- [ ] Search open tabs by title or URL.
 - [ ] Split view for two independent pages.
 - [ ] Reader mode for supported article pages.
 - [ ] Find-in-page.
@@ -154,6 +157,8 @@ Do not mark a feature complete solely because its UI exists. Use the verificatio
 - [!] Private browsing does not hide network activity from websites or network operators. Private downloads still save to disk, and bookmarks remain persistent.
 - [!] Website permissions currently default to deny; per-site exceptions are not yet implemented.
 - [!] Clearing the browser profile must be verified against WebView2 profile locks on Windows.
+- [!] Validate session restoration, tab pinning, duplicate tabs and tab search on physical Windows hardware.
+- [!] Private tabs are intentionally excluded from session restoration; verify that no private-tab URL is written to the persistent browser store.
 
 **Browser milestone 1 is merged.** The next browser work is usability/security improvements and, later, page-grounded AI. AI page understanding and autonomous website actions are not part of the completed first milestone.
 
@@ -456,8 +461,8 @@ Arcana maintains its own curated integrations. The product direction is **not** 
 
 ## Delivery sequence
 
-1. **Finish PR #14:** review the durable queue/worker implementation, resolve CI findings, merge only after checks pass, then validate the optional Windows logon worker on a real machine.
-2. **Harden the browser milestone:** validate WebView2 navigation, downloads, private profiles, data clearing and permissions on Windows; then deliver browser usability improvements.
+1. **Validate PR #14 on Windows:** the SQLite queue and worker are merged; verify the optional logon worker, long-running tasks and shutdown behaviour on a real machine.
+2. **Deliver PR #15:** add safe session restoration and practical tab management; then validate WebView2 behaviour on Windows.
 3. **Complete autonomous execution:** add heartbeat/recovery, execution journal, approval surfaces, cancellation and reliable per-step undo.
 4. **Build Browser AI and Research:** use the shared registered-tool, permission and source-citation architecture; require approval for website writes.
 5. **Deliver Universal Command Centre:** global hotkey, command palette, unified app/file/settings search and safe Windows actions.

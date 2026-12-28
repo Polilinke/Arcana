@@ -21,6 +21,8 @@ struct BrowserTab {
     title: String,
     url: String,
     private_mode: bool,
+    #[serde(default)]
+    pinned: bool,
     active: bool,
 }
 
@@ -54,12 +56,24 @@ struct BrowserDownload {
     finished_at: Option<u64>,
 }
 
+#[derive(Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct SavedBrowserTab {
+    id: String,
+    title: String,
+    url: String,
+    pinned: bool,
+    active: bool,
+}
+
 #[derive(Clone, Serialize, Deserialize, Default)]
 #[serde(rename_all = "camelCase")]
 struct BrowserStore {
     bookmarks: Vec<BrowserBookmark>,
     history: Vec<BrowserHistoryItem>,
     downloads: Vec<BrowserDownload>,
+    #[serde(default)]
+    session_tabs: Vec<SavedBrowserTab>,
 }
 
 struct BrowserState {
@@ -82,6 +96,28 @@ fn persist_browser_store(state: &BrowserState) -> Result<(), String> {
     let temporary = state.data_file.with_extension("json.tmp");
     std::fs::write(&temporary, bytes).map_err(|error| format!("Could not save browser data: {error}"))?;
     std::fs::rename(&temporary, &state.data_file).map_err(|error| format!("Could not finish saving browser data: {error}"))
+}
+
+fn snapshot_session_tabs(tabs: &[BrowserTab]) -> Vec<SavedBrowserTab> {
+    tabs.iter().filter(|tab| !tab.private_mode).map(|tab| SavedBrowserTab {
+        id: tab.id.clone(),
+        title: tab.title.clone(),
+        url: tab.url.clone(),
+        pinned: tab.pinned,
+        active: tab.active,
+    }).collect()
+}
+
+fn persist_browser_session(app: &AppHandle) {
+    let Some(state) = app.try_state::<BrowserState>() else { return; };
+    let snapshot = match state.tabs.lock() {
+        Ok(tabs) => snapshot_session_tabs(&tabs),
+        Err(_) => return,
+    };
+    if let Ok(mut store) = state.store.lock() {
+        store.session_tabs = snapshot;
+    }
+    let _ = persist_browser_store(&state);
 }
 
 fn validate_browser_url(raw: &str) -> Result<Url, String> {
@@ -113,16 +149,21 @@ fn emit_browser_tabs(app: &AppHandle) {
 fn record_visit(app: &AppHandle, tab_id: &str, url: &str, title: Option<String>) {
     let Ok(parsed) = validate_browser_url(url) else { return; };
     let Some(state) = app.try_state::<BrowserState>() else { return; };
-    let mut is_private = false;
-    if let Ok(mut tabs) = state.tabs.lock() {
-        if let Some(tab) = tabs.iter_mut().find(|tab| tab.id == tab_id) {
+    let is_private = match state.tabs.lock() {
+        Ok(mut tabs) => {
+            let Some(tab) = tabs.iter_mut().find(|tab| tab.id == tab_id) else {
+                // A navigation callback can race tab registration. Never assume an
+                // unknown tab is public: that could leak a private URL into history.
+                return;
+            };
             tab.url = parsed.to_string();
             if let Some(value) = title.clone().filter(|value| !value.trim().is_empty()) {
                 tab.title = value;
             }
-            is_private = tab.private_mode;
+            tab.private_mode
         }
-    }
+        Err(_) => return,
+    };
     if !is_private {
         if let Ok(mut store) = state.store.lock() {
             let page_title = title.filter(|value| !value.trim().is_empty())
@@ -140,6 +181,7 @@ fn record_visit(app: &AppHandle, tab_id: &str, url: &str, title: Option<String>)
         }
         let _ = persist_browser_store(&state);
     }
+    persist_browser_session(app);
     let _ = app.emit_to("browser-shell", "arcana://browser-url", serde_json::json!({
         "id": tab_id, "url": parsed.as_str()
     }));
@@ -283,6 +325,7 @@ async fn create_browser_tab_inner(app: &AppHandle, tab_id: String, target: Url, 
                         tab.title = title.clone();
                     }
                 }
+                persist_browser_session(&title_app);
                 let _ = title_app.emit_to("browser-shell", "arcana://browser-title", serde_json::json!({"id": title_tab_id, "title": title}));
                 emit_browser_tabs(&title_app);
             }
@@ -327,6 +370,7 @@ async fn create_browser_tab_inner(app: &AppHandle, tab_id: String, target: Url, 
         title: target.host_str().unwrap_or("New tab").to_string(),
         url: target.to_string(),
         private_mode,
+        pinned: false,
         active: true,
     };
     for existing in &existing_tabs {
@@ -339,6 +383,7 @@ async fn create_browser_tab_inner(app: &AppHandle, tab_id: String, target: Url, 
         for existing in tabs.iter_mut() { existing.active = false; }
         tabs.push(tab.clone());
     }
+    persist_browser_session(app);
     emit_browser_tabs(app);
     Ok(tab)
 }
@@ -348,7 +393,33 @@ async fn open_browser_window(app: AppHandle, url: String) -> Result<(), String> 
     let target = validate_browser_url(&url)?;
     let (window, created) = create_browser_window(&app)?;
     if created {
-        create_browser_tab_inner(&app, "tab-1".into(), target, false).await?;
+        let saved = app.try_state::<BrowserState>()
+            .and_then(|state| state.store.lock().ok().map(|store| store.session_tabs.clone()))
+            .unwrap_or_default();
+        let mut restored_ids = Vec::new();
+        for saved_tab in &saved {
+            if tab_label(&saved_tab.id).is_err() { continue; }
+            let Ok(saved_url) = validate_browser_url(&saved_tab.url) else { continue; };
+            if create_browser_tab_inner(&app, saved_tab.id.clone(), saved_url, false).await.is_ok() {
+                if let Some(state) = app.try_state::<BrowserState>() {
+                    if let Ok(mut tabs) = state.tabs.lock() {
+                        if let Some(tab) = tabs.iter_mut().find(|tab| tab.id == saved_tab.id) {
+                            tab.title = saved_tab.title.clone();
+                            tab.pinned = saved_tab.pinned;
+                        }
+                    }
+                }
+                restored_ids.push(saved_tab.id.clone());
+            }
+        }
+        if restored_ids.is_empty() {
+            create_browser_tab_inner(&app, "tab-1".into(), target, false).await?;
+        } else {
+            let selected = saved.iter().find(|tab| tab.active && restored_ids.contains(&tab.id))
+                .map(|tab| tab.id.clone()).unwrap_or_else(|| restored_ids[0].clone());
+            activate_browser_tab(app.clone(), selected).await?;
+            persist_browser_session(&app);
+        }
     } else {
         let _ = window.show();
         let _ = window.set_focus();
@@ -385,8 +456,23 @@ async fn activate_browser_tab(app: AppHandle, tab_id: String) -> Result<(), Stri
             for tab in current.iter_mut() { tab.active = tab.id == tab_id; }
         }
     }
+    persist_browser_session(&app);
     emit_browser_tabs(&app);
     Ok(())
+}
+
+#[tauri::command]
+fn toggle_browser_tab_pin(app: AppHandle, tab_id: String) -> Result<BrowserTab, String> {
+    let state = app.try_state::<BrowserState>().ok_or_else(|| "Browser tabs are unavailable.".to_string())?;
+    let updated = {
+        let mut tabs = state.tabs.lock().map_err(|_| "Browser tabs are unavailable.".to_string())?;
+        let tab = tabs.iter_mut().find(|tab| tab.id == tab_id).ok_or_else(|| "That tab no longer exists.".to_string())?;
+        tab.pinned = !tab.pinned;
+        tab.clone()
+    };
+    persist_browser_session(&app);
+    emit_browser_tabs(&app);
+    Ok(updated)
 }
 
 #[tauri::command]
@@ -403,6 +489,7 @@ async fn close_browser_tab(app: AppHandle, tab_id: String) -> Result<Vec<Browser
     }
     let snapshot = tabs.clone();
     drop(tabs);
+    persist_browser_session(&app);
     if let Some(active) = snapshot.iter().find(|tab| tab.active) {
         if let Some(webview) = app.get_webview(&tab_label(&active.id)?) { let _ = webview.show(); let _ = webview.set_focus(); }
     }
@@ -526,10 +613,17 @@ async fn clear_browser_site_data(app: AppHandle) -> Result<(), String> {
         .map_err(|error| format!("Could not recreate browser profile: {error}"))?;
     for tab in &tabs {
         create_browser_tab_inner(&app, tab.id.clone(), validate_browser_url(&tab.url)?, tab.private_mode).await?;
+        if let Ok(mut current) = state.tabs.lock() {
+            if let Some(restored) = current.iter_mut().find(|restored| restored.id == tab.id) {
+                restored.title = tab.title.clone();
+                restored.pinned = tab.pinned;
+            }
+        }
     }
     if let Some(active) = tabs.iter().find(|tab| tab.active) {
         activate_browser_tab(app.clone(), active.id.clone()).await?;
     }
+    persist_browser_session(&app);
     Ok(())
 }
 
@@ -547,6 +641,18 @@ mod browser_url_tests {
     }
     #[test] fn rejects_embedded_credentials() {
         assert!(validate_browser_url("https://user:pass@example.com").is_err());
+    }
+    #[test] fn session_snapshot_excludes_private_tabs_and_keeps_pins() {
+        use super::{snapshot_session_tabs, BrowserTab};
+        let tabs = vec![
+            BrowserTab { id: "normal".into(), title: "Normal".into(), url: "https://example.com".into(), private_mode: false, pinned: true, active: true },
+            BrowserTab { id: "private".into(), title: "Private".into(), url: "https://private.example".into(), private_mode: true, pinned: false, active: false },
+        ];
+        let saved = snapshot_session_tabs(&tabs);
+        assert_eq!(saved.len(), 1);
+        assert_eq!(saved[0].id, "normal");
+        assert!(saved[0].pinned);
+        assert!(saved[0].active);
     }
     #[test] fn rejects_invalid_tab_labels() {
         assert!(super::tab_label("../bad").is_err());
@@ -615,7 +721,7 @@ fn main() {
         .invoke_handler(tauri::generate_handler![
             open_lastfm_auth, open_companion_window, close_companion_window,
             open_browser_window, create_browser_tab, list_browser_tabs, activate_browser_tab,
-            close_browser_tab, navigate_browser_tab, set_browser_tab_visibility, browser_back, browser_forward, browser_reload,
+            close_browser_tab, navigate_browser_tab, set_browser_tab_visibility, toggle_browser_tab_pin, browser_back, browser_forward, browser_reload,
             get_browser_bookmarks, add_browser_bookmark, remove_browser_bookmark,
             get_browser_history, clear_browser_history, get_browser_downloads, clear_browser_download_list, reveal_browser_download,
             clear_browser_site_data
