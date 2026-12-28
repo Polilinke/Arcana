@@ -320,3 +320,58 @@ def test_undo_skips_a_todo_that_was_edited_after_creation():
     result = undo_created_records(task, FakeProductivity())
     assert result["undone"] == []
     assert result["skipped"] == ["A to-do was changed after this plan created it"]
+
+def test_queue_task_transitions_only_runnable_states():
+    store = make_store()
+    try:
+        manager = TaskManager(store)
+        task = manager.create("Check battery", [{
+            "tool": "windows.system_status", "title": "Check battery", "arguments": {}
+        }])
+        queued = manager.queue_task(task["id"])
+        assert queued["status"] == "queued"
+        assert manager.claim_next_queued() == task["id"]
+        assert manager.get(task["id"])["status"] == "running"
+        assert manager.claim_next_queued() is None
+    finally:
+        store.close()
+
+
+def test_queue_refuses_interrupted_tasks_until_explicit_review():
+    store = make_store()
+    try:
+        manager = TaskManager(store)
+        task = manager.create("Check battery", [{
+            "tool": "windows.system_status", "title": "Check battery", "arguments": {}
+        }])
+        manager.run_state(task["id"], "running")
+        manager.step_state(task["id"], 0, "running")
+        recovered = TaskManager(store).get(task["id"])
+        assert recovered["status"] == "interrupted"
+        assert manager.queue_task(task["id"]) is None
+    finally:
+        store.close()
+
+
+def test_task_worker_drains_queued_tasks_and_stops_cleanly():
+    import threading
+    import time
+    from intelligence.worker import TaskWorker
+
+    class Manager:
+        def __init__(self):
+            self.pending = ["task-1"]
+            self.claimed = []
+        def claim_next_queued(self):
+            return self.pending.pop(0) if self.pending else None
+
+    manager = Manager()
+    finished = threading.Event()
+    worker = TaskWorker(manager, lambda task_id: finished.set(), poll_interval=0.5)
+    worker.start()
+    try:
+        assert finished.wait(2)
+        assert worker.running
+    finally:
+        worker.stop()
+    assert not worker.running
