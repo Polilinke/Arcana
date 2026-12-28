@@ -1,8 +1,8 @@
 import { useEffect, useRef, useState, type CSSProperties, type MutableRefObject } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { API } from "./service";
-import CompanionCharacter, { type CompanionAppearance } from "./CompanionCharacter";
-import { COMPANION_EMOTIONS, COMPANION_PARTS, COMPANION_PRESETS, type CompanionEmotion, type CompanionPreset } from "./companion/characterPack";
+import CompanionCharacter from "./CompanionCharacter";
+import { COMPANION_EMOTIONS, type CompanionEmotion } from "./companion/characterPack";
 
 type Props = {
   listening: boolean;
@@ -13,50 +13,27 @@ type Props = {
 
 type CompanionPreferences = {
   accent: string;
-  hairColor: string;
   eyeColor: string;
   scale: number;
-  preset: string;
-  appearance: CompanionAppearance;
 };
 
 const STORAGE_KEY = "arcana.companion.preferences.v1";
 const DEFAULT_PREFERENCES: CompanionPreferences = {
   accent: "#57d8f4",
-  hairColor: "#263b55",
   eyeColor: "#75dfff",
   scale: 1,
-  preset: "friendly-guide",
-  appearance: {
-    "hair.front": "hair-front-bangs",
-    "hair.back": "hair-back-bob",
-    eye: "eye-round",
-    outfit: "outfit-hoodie",
-    glasses: "glasses-none",
-    "hair.accessory": "hair-accessory-none",
-    beard: "beard-none",
-  },
 };
 function loadPreferences(): CompanionPreferences {
   try {
     const saved = JSON.parse(localStorage.getItem(STORAGE_KEY) || "null");
     if (!saved || typeof saved !== "object") return DEFAULT_PREFERENCES;
-    const appearance = { ...DEFAULT_PREFERENCES.appearance };
-    for (const slot of Object.keys(COMPANION_PARTS) as (keyof CompanionAppearance)[]) {
-      const candidate = saved.appearance?.[slot];
-      if (typeof candidate === "string" && (COMPANION_PARTS[slot] as readonly string[]).includes(candidate)) {
-        appearance[slot] = candidate;
-      }
-    }
     const accent = typeof saved.accent === "string" && /^#[0-9a-fA-F]{6}$/.test(saved.accent)
       ? saved.accent : DEFAULT_PREFERENCES.accent;
-    const hairColor = typeof saved.hairColor === "string" && /^#[0-9a-fA-F]{6}$/.test(saved.hairColor) ? saved.hairColor : DEFAULT_PREFERENCES.hairColor;
-    const eyeColor = typeof saved.eyeColor === "string" && /^#[0-9a-fA-F]{6}$/.test(saved.eyeColor) ? saved.eyeColor : DEFAULT_PREFERENCES.eyeColor;
+    const eyeColor = typeof saved.eyeColor === "string" && /^#[0-9a-fA-F]{6}$/.test(saved.eyeColor)
+      ? saved.eyeColor : DEFAULT_PREFERENCES.eyeColor;
     const scale = typeof saved.scale === "number" && Number.isFinite(saved.scale)
       ? Math.max(0.7, Math.min(1.35, saved.scale)) : DEFAULT_PREFERENCES.scale;
-    const preset = (COMPANION_PRESETS as readonly string[]).includes(saved.preset)
-      ? saved.preset as CompanionPreset : DEFAULT_PREFERENCES.preset;
-    return { accent, hairColor, eyeColor, scale, preset, appearance };
+    return { accent, eyeColor, scale };
   } catch { return DEFAULT_PREFERENCES; }
 }
 
@@ -195,12 +172,9 @@ export default function CompanionPanel({ listening, thinking, micLevel, floating
       viseme={viseme}
       visemeDuration={visemeDuration}
       visemeSequence={visemeSequence}
-      appearance={preferences.appearance}
       accent={preferences.accent}
-      hairColor={preferences.hairColor}
       eyeColor={preferences.eyeColor}
       scale={preferences.scale}
-      preset={preferences.preset}
     />
   );
 
