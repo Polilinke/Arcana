@@ -393,3 +393,29 @@ def test_task_worker_drains_queued_tasks_and_stops_cleanly():
     finally:
         worker.stop()
     assert not worker.running
+
+
+def test_two_independent_sqlite_connections_cannot_claim_the_same_task():
+    from concurrent.futures import ThreadPoolExecutor
+    from pathlib import Path
+    from tempfile import TemporaryDirectory
+    from memory.store import MemoryStore
+
+    with TemporaryDirectory() as directory:
+        database = str(Path(directory) / "arcana.db")
+        first_store = MemoryStore(database)
+        second_store = MemoryStore(database)
+        try:
+            first = TaskManager(first_store)
+            second = TaskManager(second_store)
+            task = first.create("Check battery", [{
+                "tool": "windows.system_status", "title": "Check battery", "arguments": {}
+            }])
+            assert first.queue_task(task["id"])["status"] == "queued"
+            with ThreadPoolExecutor(max_workers=2) as pool:
+                claims = list(pool.map(lambda manager: manager.claim_next_queued(), [first, second]))
+            assert claims.count(task["id"]) == 1
+            assert claims.count(None) == 1
+        finally:
+            first_store.close()
+            second_store.close()
