@@ -9,6 +9,7 @@ from __future__ import annotations
 import json
 import os
 import sqlite3
+from contextlib import contextmanager
 from datetime import datetime, timezone
 from pathlib import Path
 from uuid import uuid4
@@ -21,6 +22,15 @@ DATABASE = DATA_DIR / "projects.db"
 router = APIRouter(prefix="/projects", tags=["projects"])
 
 RESOURCE_TYPES = {"conversation", "document", "note", "task", "browser_research", "url"}
+
+
+@contextmanager
+def _db():
+    db = _connect()
+    try:
+        yield db
+    finally:
+        db.close()
 
 
 def _now() -> str:
@@ -87,7 +97,7 @@ def _require(db: sqlite3.Connection, project_id: str) -> sqlite3.Row:
 
 @router.get("")
 def list_projects() -> dict:
-    with _connect() as db:
+    with _db() as db:
         rows = db.execute("SELECT * FROM projects ORDER BY updated_at DESC").fetchall()
         return {"items": [_project_row(row, db) for row in rows]}
 
