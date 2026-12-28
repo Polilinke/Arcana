@@ -18,7 +18,7 @@ A reference stores only its type, identifier and optional label. It does not dup
 ## Context and privacy
 The `GET /projects/{id}/context` endpoint returns project metadata, instructions and resource references. It does not automatically retrieve linked document text, conversation history or global memories. Callers must explicitly select a project and separately request the source resource through its existing permission-aware service.
 
-The context response includes `context_policy=project_only_unless_user_explicitly_shares`. When a project is selected in the Planner, task planning uses that project description, instructions and resource references instead of global memories. Linked resource contents are not silently loaded; the planner is told they are references only. Chat is not yet project-scoped.
+The context response includes `context_policy=project_only_unless_user_explicitly_shares`. When a project is selected in the Planner, task planning uses that project description, instructions and resource references instead of global memories. Linked resource contents are not silently loaded; the planner is told they are references only. Chat is not yet project-scoped. Project-selected tasks persist the resulting project context with their plan so the execution engine uses the same scoped context.
 
 ## API
 - `GET /projects` — list projects and linked references.
