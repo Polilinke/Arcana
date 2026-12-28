@@ -191,6 +191,9 @@ class ExternalPluginGrant(BaseModel):
     enabled:bool
     permissions:list[str]=Field(default_factory=list,max_length=8)
 
+class ExternalPluginInvoke(BaseModel):
+    input:dict[str,Any]=Field(default_factory=dict)
+
 @router.get("/overview")
 def overview():
     return {"todos":db.rows("SELECT * FROM todos ORDER BY CASE priority WHEN 'urgent' THEN 0 WHEN 'high' THEN 1 WHEN 'normal' THEN 2 ELSE 3 END,due_at LIMIT 8"),
@@ -297,6 +300,43 @@ def grant_external_plugin(ident:str,body:ExternalPluginGrant):
 def remove_external_plugin(ident:str):
     from plugins.registry import remove
     return {"deleted":remove(db,ident)}
+
+@router.post("/plugins/external/{ident}/invoke")
+def invoke_external_plugin(ident:str,body:ExternalPluginInvoke):
+    import uuid
+    from plugins.runtime import PluginRuntimeError, run_wasm, execute_actions
+    from productivity.store import DATA_DIR
+    row=db.one("SELECT * FROM external_plugins WHERE id=?",(ident,))
+    if not row:
+        raise HTTPException(404,"Plugin not found.")
+    manifest=json.loads(row["manifest"])
+    if not row["enabled"]:
+        raise HTTPException(403,"Plugin is disabled.")
+    if manifest.get("runtime")!="wasi":
+        raise HTTPException(409,"This plugin is declarative and has no executable module.")
+    plugin={**row,"granted_permissions":json.loads(row["granted_permissions"])}
+    module=DATA_DIR/"plugins"/ident/manifest["version"]/"plugin.wasm"
+    try:
+        response=run_wasm(module,body.input)
+        actions=response.get("actions",[])
+        results=execute_actions(db,plugin,actions)
+        db.write("INSERT INTO plugin_audit VALUES(?,?,?,?,?)",
+                 (uuid.uuid4().hex,ident,"invoke",json.dumps({"action_count":len(actions),"action_names":[a.get("name","unknown") for a in actions if isinstance(a,dict)]}),now_iso()))
+        return {"plugin_id":ident,"results":results}
+    except PluginRuntimeError as exc:
+        db.write("INSERT INTO plugin_audit VALUES(?,?,?,?,?)",
+                 (uuid.uuid4().hex,ident,"invoke_denied",json.dumps({"reason":str(exc)[:240]}),now_iso()))
+        raise HTTPException(422,str(exc)) from exc
+    except Exception as exc:
+        db.write("INSERT INTO plugin_audit VALUES(?,?,?,?,?)",
+                 (uuid.uuid4().hex,ident,"invoke_failed",json.dumps({"error_type":type(exc).__name__}),now_iso()))
+        raise HTTPException(502,"Plugin execution failed. See the local plugin audit log.") from exc
+
+@router.get("/plugins/external/{ident}/audit")
+def external_plugin_audit(ident:str):
+    if not db.one("SELECT id FROM external_plugins WHERE id=?",(ident,)):
+        raise HTTPException(404,"Plugin not found.")
+    return {"items":db.rows("SELECT event,detail,created_at FROM plugin_audit WHERE plugin_id=? ORDER BY created_at DESC LIMIT 100",(ident,))}
 @router.patch("/plugins/{plugin_id}")
 def set_plugin(plugin_id:str,body:dict[str,bool]):
     item=db.one("SELECT * FROM plugins WHERE id=?",(plugin_id,))
