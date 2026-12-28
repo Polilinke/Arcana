@@ -266,12 +266,18 @@ Still intentionally incomplete or environment-dependent:
 - [ ] Add more character packs and a richer visual character editor.
 
 ### Priority 3: Official service integrations
-- [ ] First-party integrations catalogue with service descriptions, connection status and per-service settings.
+- [x] Add the first-party integrations package and catalogue API; no external ZIP package is needed.
+- [x] Add the Integrations workspace showing all 19 selected services, authentication method, free-access caveats and implementation status.
+- [x] Add catalogue tests for service coverage, unique IDs and required metadata.
 - [ ] Shared account-connection layer for OAuth 2.0 Authorization Code + PKCE, secure token storage, refresh and revocation.
 - [ ] Shared API client foundation with timeouts, retries, rate-limit handling, safe error reporting and provider-specific validation.
-- [ ] Google integrations: expand existing Google Calendar OAuth/sync; add Gmail and Drive using official Google APIs.
-- [ ] Microsoft integrations through Microsoft Graph: Outlook Mail, Calendar, OneDrive and Teams where supported by permissions and API availability.
-- [ ] Additional first-party services: GitHub, Spotify and other providers selected for clear user value.
+- [ ] Google: expand existing Calendar OAuth to Gmail, Drive, Docs, Sheets and Tasks using least-privilege scopes.
+- [ ] Microsoft: Outlook, OneDrive and Microsoft To Do through Microsoft Graph and personal-account-compatible permissions.
+- [ ] Music: complete Last.fm integration and add MusicBrainz and ListenBrainz APIs.
+- [ ] AI: retain Gemini and Groq provider support and unify their connection diagnostics.
+- [ ] Research and developer tools: Wikipedia and GitHub public/authenticated API actions.
+- [ ] Productivity and communication: Notion and Discord integrations within their official API restrictions.
+- [ ] YouTube: consolidate existing supported YouTube functionality with official YouTube API actions where available.
 - [ ] Per-integration permission scopes, consent explanations, disconnect/revoke controls and AI-planner action registration.
 - [ ] Provider-specific connection diagnostics and credential validation without exposing secrets to logs or the AI model.
 - [ ] Integration tests with mocked provider responses plus live verification when developer credentials are available.

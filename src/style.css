@@ -1388,3 +1388,5 @@ body.companion-window-body #root { width:100%; height:100%; overflow:hidden; bac
 @media(prefers-reduced-motion:reduce) {
   .kugutu-companion,.companion-character-panel::after,.companion-window-glow { transition:none!important; }
 }
+
+.integration-status{flex-shrink:0;align-self:center;border:1px solid var(--line);border-radius:999px;padding:5px 9px;font-size:10px;font-weight:650;letter-spacing:.02em;color:var(--text-muted);white-space:nowrap}.integration-status.available{color:#76d6ad;border-color:color-mix(in srgb,#76d6ad 38%,var(--line));background:color-mix(in srgb,#76d6ad 9%,transparent)}.integration-status.planned{color:var(--text-muted);background:var(--bg)}
