@@ -10,7 +10,8 @@
     "description": {"type": "string", "maxLength": 500},
     "publisher": {"type": "string", "maxLength": 100},
     "capabilities": {"type": "array", "maxItems": 8, "uniqueItems": true, "items": {"enum": ["tasks.read", "tasks.write", "notes.read", "notes.write", "calendar.read", "calendar.write", "reminders.write", "web.search"]}},
-    "permissions": {"type": "array", "maxItems": 8, "uniqueItems": true, "items": {"enum": ["tasks.read", "tasks.write", "notes.read", "notes.write", "calendar.read", "calendar.write", "reminders.write", "web.search"]}}
+    "permissions": {"type": "array", "maxItems": 8, "uniqueItems": true, "items": {"enum": ["tasks.read", "tasks.write", "notes.read", "notes.write", "calendar.read", "calendar.write", "reminders.write", "web.search"]}},
+    "authentication": {"oneOf": [{"type": "object", "properties": {"type": {"const": "none"}}, "required": ["type"], "additionalProperties": false}, {"type": "object", "properties": {"type": {"const": "api_key"}, "provider": {"type": "string", "minLength": 1, "maxLength": 100}, "help_url": {"type": "string", "format": "uri", "pattern": "^https://"}, "key_name": {"type": "string", "minLength": 1, "maxLength": 80}}, "required": ["type", "provider", "help_url", "key_name"], "additionalProperties": false}]}
   },
   "additionalProperties": false
 }
