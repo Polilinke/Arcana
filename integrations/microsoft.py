@@ -89,3 +89,28 @@ class MicrosoftGraph:
     def todo_tasks(self,list_id:str)->dict:
         if not list_id or len(list_id)>200 or "/" in list_id: raise ValueError("Invalid Microsoft To Do list ID.")
         return self.request("/me/todo/lists/"+list_id+"/tasks",{"$top":100})
+
+    def todo_create(self,list_id:str,title:str)->dict:
+        if not list_id or len(list_id)>200 or "/" in list_id or not title.strip() or len(title)>500:
+            raise ValueError("A valid Microsoft To Do list and task title are required.")
+        return self._request_post("/me/todo/lists/"+list_id+"/tasks",{"title":title.strip()})
+
+    def _request_post(self,path:str,payload:dict)->dict:
+        if not path.startswith("/") or ".." in path: raise ValueError("Invalid Microsoft Graph path.")
+        try:
+            response=httpx.post(GRAPH+path,json=payload,headers={"Authorization":"Bearer "+self._token()},
+                                timeout=20.0,follow_redirects=False)
+            response.raise_for_status()
+            return response.json() if response.content else {}
+        except httpx.HTTPStatusError as exc:
+            status=exc.response.status_code
+            messages={401:"Microsoft sign-in expired. Reconnect your account.",403:"Microsoft account permission is missing.",429:"Microsoft Graph rate limit reached. Try again later."}
+            raise RuntimeError(messages.get(status,f"Microsoft Graph returned HTTP {status}.")) from exc
+        except httpx.HTTPError as exc: raise RuntimeError("Microsoft Graph is temporarily unavailable.") from exc
+
+    def mail_send(self,to:str,subject:str,body:str)->dict:
+        if not to.strip() or len(to)>320 or not subject.strip() or len(subject)>500 or len(body)>50000:
+            raise ValueError("Recipient, subject and a valid message body are required.")
+        return self._request_post("/me/sendMail",{"message":{"subject":subject.strip(),"body":{"contentType":"Text","content":body},
+            "toRecipients":[{"emailAddress":{"address":to.strip()}}]},"saveToSentItems":True})
+
