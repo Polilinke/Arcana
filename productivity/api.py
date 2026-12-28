@@ -280,7 +280,12 @@ def plugins(): return {"items":db.rows("SELECT * FROM plugins ORDER BY category,
 @router.get("/plugins/external")
 def external_plugins():
     from plugins.registry import list_plugins
-    return {"items":list_plugins(db)}
+    from plugins.credentials import credential_status
+    items=list_plugins(db)
+    for item in items:
+        authentication=item["manifest"].get("authentication",{"type":"none"})
+        item["credential_configured"]=credential_status(db,item["id"]) if authentication.get("type")=="api_key" else True
+    return {"items":items}
 
 @router.post("/plugins/external/install")
 async def install_external_plugin(file:UploadFile=File(...)):
