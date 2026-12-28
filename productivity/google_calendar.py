@@ -12,6 +12,9 @@ from pathlib import Path
 from typing import Any
 
 import requests
+from google_auth_oauthlib.flow import InstalledAppFlow
+from google.oauth2.credentials import Credentials
+from google.auth.transport.requests import Request
 
 SCOPES=[
     "https://www.googleapis.com/auth/gmail.readonly",
@@ -55,11 +58,6 @@ class GoogleCalendar:
     def connect(self)->dict[str,Any]:
         if not self.client_file.is_file():
             raise GoogleCalendarError("Google OAuth Desktop client file is missing. Add google-oauth-client.json to Arcana's data folder.")
-        try:
-            from google_auth_oauthlib.flow import InstalledAppFlow
-            from google.oauth2.credentials import Credentials
-        except ImportError as exc:
-            raise GoogleCalendarError("Install the optional Google Calendar dependencies first.") from exc
         flow=InstalledAppFlow.from_client_secrets_file(str(self.client_file),SCOPES)
         credentials=flow.run_local_server(host="127.0.0.1",port=0,open_browser=True,access_type="offline",prompt="consent")
         self.data_dir.mkdir(parents=True,exist_ok=True)
@@ -71,8 +69,6 @@ class GoogleCalendar:
         if not self.token_file.is_file():
             raise GoogleCalendarError("Google Calendar is not connected.")
         try:
-            from google.oauth2.credentials import Credentials
-            from google.auth.transport.requests import Request
             credentials=Credentials.from_authorized_user_file(str(self.token_file),SCOPES)
             granted=set(credentials.scopes or [])
             missing=set(SCOPES)-granted
