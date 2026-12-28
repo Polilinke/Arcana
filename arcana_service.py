@@ -1255,6 +1255,7 @@ def _task_manager():
 
 class TaskPlanRequest(BaseModel):
     task: str = Field(min_length=1, max_length=500)
+    project_id: str | None = Field(default=None, max_length=64)
 
 @app.post("/intelligence/tasks")
 @app.post("/intelligence/tasks/plan")
@@ -1262,10 +1263,31 @@ async def plan_intelligence_task(body: TaskPlanRequest):
     from intelligence.task_engine import deterministic_plan, ai_plan, TaskError
     from intelligence.memory_context import prepare_task_plan
     manager = _task_manager()
-    context_bundle = await asyncio.to_thread(
-        prepare_task_plan, body.task, store, bool(settings.get("local_memory_planning", True))
-    )
-    context = context_bundle.get("context", "")
+    if body.project_id:
+        # Explicit project selection creates a project-only context boundary.
+        # Do not blend global memories into this plan unless the user later
+        # chooses to share them through a dedicated project-sharing action.
+        from projects.api import get_project_context
+        project = await asyncio.to_thread(get_project_context, body.project_id)
+        resource_lines = [
+            f"- {item['resource_type']}: {item['label'] or item['resource_id']} (reference: {item['resource_id']})"
+            for item in project["resources"]
+        ]
+        context_parts = [
+            f"Selected project: {project['name']}",
+            f"Project description: {project['description']}",
+            f"Project-specific instructions: {project['instructions']}",
+            "Linked resource references (contents have not been loaded):",
+            *resource_lines,
+            "Use only this project context. Do not assume the contents of linked resources.",
+        ]
+        context = "\n".join(part for part in context_parts if part)
+        context_bundle = {"context": context, "item_count": len(project["resources"]), "project_id": body.project_id}
+    else:
+        context_bundle = await asyncio.to_thread(
+            prepare_task_plan, body.task, store, bool(settings.get("local_memory_planning", True))
+        )
+        context = context_bundle.get("context", "")
     policy = str(settings.get("cloud_ai_policy", "selective"))
     steps = None
     used_ai = False
@@ -1285,7 +1307,7 @@ async def plan_intelligence_task(body: TaskPlanRequest):
         raise HTTPException(status_code=422, detail=str(exc)) from exc
     mode = "ai" if used_ai else "local"
     return {**created, "memory_context_items": context_bundle.get("item_count", 0),
-            "planning_mode": mode, "planner": mode}
+            "project_id": body.project_id, "planning_mode": mode, "planner": mode}
 
 @app.get("/intelligence/tasks")
 async def list_intelligence_tasks():
