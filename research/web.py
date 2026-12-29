@@ -216,7 +216,10 @@ class ResearchClient:
                         return {"text": "", "published_at": ""}
                     raw = bytearray()
                     for chunk in response.iter_bytes():
-                        raw.extend(chunk)
+                        remaining = 250_000 - len(raw)
+                        if remaining <= 0:
+                            break
+                        raw.extend(chunk[:remaining])
                         if len(raw) >= 250_000:
                             break
                     encoding = response.encoding or "utf-8"
