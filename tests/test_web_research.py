@@ -11,6 +11,7 @@ def test_current_information_detection_is_selective():
     assert ResearchClient.is_current_info_request("What happened today?")
     assert not ResearchClient.is_current_info_request("Explain how photosynthesis works")
     assert not ResearchClient.is_current_info_request("What is the Pythagorean theorem?")
+    assert not ResearchClient.is_current_info_request("Explain electric current in a circuit.")
 
 
 def test_duckduckgo_result_parser_extracts_title_url_and_snippet():
@@ -36,7 +37,9 @@ def test_research_brief_includes_multiple_sources_and_citation_numbers(monkeypat
         SearchResult("Source One", "https://one.example/news", "First source snippet"),
         SearchResult("Source Two", "https://two.example/news", "Second source snippet"),
     ])
-    monkeypatch.setattr(client, "_fetch_page", lambda url: "Extracted article text.")
+    monkeypatch.setattr(client, "_fetch_page_details", lambda url: {
+        "text": "Extracted article text.", "published_at": "2026-12-29"
+    })
     brief = client.research("latest policy changes")
     assert "[1] Source One" in brief
     assert "[2] Source Two" in brief
