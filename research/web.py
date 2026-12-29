@@ -156,11 +156,15 @@ class ResearchClient:
     @staticmethod
     def is_current_info_request(message: str) -> bool:
         text = message.casefold()
-        explicit = re.search(r"\b(search (the )?(web|internet)|look (it )?up online|browse (the )?web|find (online )?sources)\b", text)
+        explicit = re.search(
+            r"\\b(search (the )?(web|internet)|look (it )?up online|browse (the )?web|find (online )?sources)\\b",
+            text,
+        )
         current = re.search(
-            r"\b(latest|today|currently|current|recent|this week|this month|right now|"
-            r"breaking|live|202[5-9]|20[3-9]\d|news|updates?|new policy|new rules?|"
-            r"recently announced|diplomatic developments?|election results?|current affairs)\b",
+            r"\\b(latest|today|yesterday|recent|this week|this month|right now|"
+            r"breaking|live|202[5-9]|20[3-9]\\d|news|updates?|new policy|new rules?|"
+            r"recently announced|diplomatic developments?|election results?|current affairs|"
+            r"current (?:news|events|policy|rules?|price|status|president|minister|version|weather|diplomatic developments?))\\b",
             text,
         )
         return bool(explicit or current)
@@ -200,22 +204,23 @@ class ResearchClient:
             current = url
             for _ in range(4):
                 if not _safe_public_url(current):
-                    return ""
+                    return {"text": "", "published_at": ""}
                 response = client.get(current)
                 if response.is_redirect:
-                    target = urljoin(current, response.headers.get("location", ""))
-                    current = target
+                    current = urljoin(current, response.headers.get("location", ""))
                     continue
                 response.raise_for_status()
-                content_type = response.headers.get("content-type", "").casefold()
-                if "text/html" not in content_type:
-                    return ""
+                if "text/html" not in response.headers.get("content-type", "").casefold():
+                    return {"text": "", "published_at": ""}
                 parser = _PageParser()
                 parser.feed(response.text[:250_000])
                 parser.close()
-                body = re.sub(r"\n{3,}", "\n\n", " ".join(parser.text))
-                return body[:MAX_PAGE_CHARS]
-        return ""
+                body = re.sub(r"\\n{3,}", "\\n\\n", " ".join(parser.text))
+                return {"text": body[:MAX_PAGE_CHARS], "published_at": parser.published_at}
+        return {"text": "", "published_at": ""}
+
+    def _fetch_page(self, url: str) -> str:
+        return self._fetch_page_details(url)["text"]
 
     def research(self, query: str) -> str:
         results = self.search(query)
