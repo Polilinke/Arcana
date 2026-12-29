@@ -43,6 +43,8 @@ class _SearchParser(HTMLParser):
         classes = values.get("class", "").split()
         if tag == "a" and "result__a" in classes:
             self._finish_capture()
+            if self._current and self._current.get("title"):
+                self.results.append(self._current)
             self._current = {"title": "", "url": values.get("href", ""), "snippet": ""}
             self._capture = "title"
             self._buffer = []
