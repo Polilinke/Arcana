@@ -159,7 +159,7 @@ class ResearchClient:
     def is_current_info_request(message: str) -> bool:
         text = message.casefold()
         explicit = re.search(
-            r"\b(search (the )?(web|internet)|look (it )?up online|browse (the )?web|find (online )?sources)\b",
+            r"\b(search (the )?(web|internet|online)|look (it )?up online|browse (the )?web|find (online )?sources)\b",
             text,
         )
         current = re.search(
