@@ -837,19 +837,26 @@ async def research_search(request: ResearchRequest) -> dict[str, Any]:
             extracted = ""
             if index < MAX_FETCH_PAGES:
                 try:
-                    extracted = await asyncio.to_thread(client._fetch_page, result.url)
+                    details = await asyncio.to_thread(client._fetch_page_details, result.url)
+                    extracted = details["text"]
+                    published_at = details["published_at"]
                 except Exception:
                     extracted = ""
+                    published_at = ""
+            else:
+                published_at = ""
             source = {
                 "number": index + 1,
                 "title": result.title,
                 "url": result.url,
                 "snippet": result.snippet,
+                "published_at": published_at,
                 "content": extracted[:6000],
             }
             sources.append(source)
             evidence.append(
                 f"[{index + 1}] {result.title}\\nURL: {result.url}\\n"
+                f"Publication date: {published_at or '(not exposed by source)'}\\n"
                 f"Search snippet: {result.snippet}\\n"
                 f"Page extract: {extracted[:6000] or '(not available)'}"
             )
