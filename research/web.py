@@ -157,14 +157,14 @@ class ResearchClient:
     def is_current_info_request(message: str) -> bool:
         text = message.casefold()
         explicit = re.search(
-            r"\\b(search (the )?(web|internet)|look (it )?up online|browse (the )?web|find (online )?sources)\\b",
+            r"\b(search (the )?(web|internet)|look (it )?up online|browse (the )?web|find (online )?sources)\b",
             text,
         )
         current = re.search(
-            r"\\b(latest|today|yesterday|recent|this week|this month|right now|"
-            r"breaking|live|202[5-9]|20[3-9]\\d|news|updates?|new policy|new rules?|"
+            r"\b(latest|today|yesterday|recent|this week|this month|right now|"
+            r"breaking|live|202[5-9]|20[3-9]\d|news|updates?|new policy|new rules?|"
             r"recently announced|diplomatic developments?|election results?|current affairs|"
-            r"current (?:news|events|policy|rules?|price|status|president|minister|version|weather|diplomatic developments?))\\b",
+            r"current (?:news|events|policy|rules?|price|status|president|minister|version|weather|diplomatic developments?))\b",
             text,
         )
         return bool(explicit or current)
@@ -215,7 +215,7 @@ class ResearchClient:
                 parser = _PageParser()
                 parser.feed(response.text[:250_000])
                 parser.close()
-                body = re.sub(r"\\n{3,}", "\\n\\n", " ".join(parser.text))
+                body = re.sub(r"\n{3,}", "\n\n", " ".join(parser.text))
                 return {"text": body[:MAX_PAGE_CHARS], "published_at": parser.published_at}
         return {"text": "", "published_at": ""}
 
@@ -237,13 +237,17 @@ class ResearchClient:
         remaining = MAX_TOTAL_CHARS
         for index, result in enumerate(results, start=1):
             page_text = ""
+            published_at = ""
             if index <= MAX_FETCH_PAGES:
                 try:
-                    page_text = self._fetch_page(result.url)
+                    details = self._fetch_page_details(result.url)
+                    page_text = details["text"]
+                    published_at = details["published_at"]
                 except (httpx.HTTPError, ValueError, OSError):
                     page_text = ""
             block = (
                 f"\n[{index}] {result.title}\nURL: {result.url}\n"
+                f"Publication date (source metadata): {published_at or '(not exposed by source)'}\n"
                 f"Search snippet: {result.snippet or '(no snippet returned)'}\n"
                 f"Extracted page text: {page_text or '(page text unavailable; use snippet only)'}\n"
             )
