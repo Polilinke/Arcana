@@ -24,7 +24,6 @@ Do not mark a feature complete solely because its UI exists. Use the verificatio
 | Browser session and tab management | [~] Session restore, pinned tabs, duplicate tabs and tab search in progress | [PR #15](https://github.com/Polilinke/Arcana/pull/15) |\n| Memory, companion, modules and polish | [~] Project workspaces, module launcher and companion controls in progress | [PR #16](https://github.com/Polilinke/Arcana/pull/16) |
 | Official service integrations | [x] 19-service foundation merged; real-account checks and planner write actions remain | [PR #12](https://github.com/Polilinke/Arcana/pull/12) |
 | Live web research | [~] Automatic current-question search and multi-source Research workspace in progress | [research branch](https://github.com/Polilinke/Arcana/tree/feature/live-web-research) |
-| Live web research | [~] Automatic current-question search and multi-source Research workspace in progress | [research branch](https://github.com/Polilinke/Arcana/tree/feature/live-web-research) |
 | Standalone companion | [x] Core companion merged; persistence and hardware/voice validation remain | [PR #8](https://github.com/Polilinke/Arcana/pull/8) |
 | Autonomous planning baseline | [x] Planning, registered tools and task controls merged; durability work continues | [PR #7](https://github.com/Polilinke/Arcana/pull/7) |
 
