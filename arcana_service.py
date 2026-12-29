@@ -105,6 +105,9 @@ class ChatRequest(BaseModel):
     text: str = Field(min_length=1, max_length=MAX_MESSAGE_LENGTH)
     conversation_id: int | None = None
 
+class ResearchRequest(BaseModel):
+    query: str = Field(min_length=2, max_length=500)
+
 
 class ConversationRequest(BaseModel):
     title: str | None = None
@@ -213,6 +216,7 @@ def _configure_providers() -> None:
     if api_key or groq_key:
         from brain.assistant import Jarvis
         from providers.manager import build_provider_router
+        from research.web import ResearchClient
         preferred = str(settings.get("primary_provider", "gemini"))
         if preferred == "gemini" and not api_key and groq_key:
             preferred = "groq"
@@ -224,7 +228,7 @@ def _configure_providers() -> None:
                 str(settings.get("gemini_model") or ""), str(settings.get("groq_model") or "")
             )
             provider.response_style = str(settings.get("response_style", "Balanced"))
-            assistant = Jarvis(provider, store)
+            assistant = Jarvis(provider, store, research_client=ResearchClient())
             assistant.auto_memory = bool(settings.get("auto_memory", True))
         except ValueError:
             assistant = None
@@ -818,6 +822,33 @@ async def chat_stream(request: ChatStreamRequest) -> StreamingResponse:
 
     return StreamingResponse(events(), media_type="text/event-stream",
                              headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"})
+
+
+@app.post("/research/search")
+async def research_search(request: ResearchRequest) -> dict[str, Any]:
+    """Run an explicit, bounded web search and return linked evidence for the Research workspace."""
+    from research.web import ResearchClient, MAX_FETCH_PAGES
+    client = ResearchClient()
+    try:
+        results = await asyncio.to_thread(client.search, request.query)
+        sources = []
+        for index, result in enumerate(results):
+            extracted = ""
+            if index < MAX_FETCH_PAGES:
+                try:
+                    extracted = await asyncio.to_thread(client._fetch_page, result.url)
+                except Exception:
+                    extracted = ""
+            sources.append({
+                "id": index + 1,
+                "title": result.title,
+                "url": result.url,
+                "snippet": result.snippet,
+                "content": extracted[:6000],
+            })
+        return {"query": request.query.strip(), "sources": sources, "count": len(sources)}
+    except Exception as exc:
+        raise HTTPException(status_code=502, detail="Live web search is temporarily unavailable. Check your internet connection and try again.") from exc
 
 
 @app.post("/chat")
