@@ -37,10 +37,32 @@ AUTO_MEMORY_EXCLUSIONS = (
 
 
 class Jarvis:
-    def __init__(self, provider: GeminiProvider, store: MemoryStore) -> None:
+    def __init__(self, provider: GeminiProvider, store: MemoryStore, research_client=None) -> None:
         self.provider = provider
         self.store = store
+        self.research_client = research_client
         self.auto_memory = True  # set from the Privacy settings
+
+    def _message_with_live_research(self, message: str) -> str:
+        """Add bounded current web evidence only when the request calls for fresh facts."""
+        from research.web import ResearchClient
+        if not ResearchClient.is_current_info_request(message):
+            return message
+        if self.research_client is None:
+            return (
+                message + "\n\n<LIVE_WEB_RESEARCH>\n"
+                "Live web search is not configured in this runtime. Do not claim to have checked current sources "
+                "or invent current developments. Clearly state that live search is unavailable.\n"
+                "</LIVE_WEB_RESEARCH>"
+            )
+        try:
+            evidence = self.research_client.research(message)
+        except Exception as exc:
+            evidence = (
+                "Live web search failed. Do not present current claims as verified. "
+                f"Search error category: {type(exc).__name__}."
+            )
+        return message + "\n\n<LIVE_WEB_RESEARCH>\n" + evidence + "\n</LIVE_WEB_RESEARCH>"
 
     def respond(self, message: str, conversation_id: int | None = None) -> tuple[str, bool]:
         command = message.strip()
@@ -64,7 +86,8 @@ class Jarvis:
             self.store.recent_history(limit=MAX_HISTORY_MESSAGES, conversation_id=conversation_id)
         )
         try:
-            reply = self.provider.reply(message, recent_history, relevant_memories)
+            provider_message = self._message_with_live_research(message)
+            reply = self.provider.reply(provider_message, recent_history, relevant_memories)
         except Exception:
             return "I couldn't reach Gemini. Check your connection and API key, then try again.", False
 
@@ -106,7 +129,8 @@ class Jarvis:
         relevant_memories = self._relevant_memories(message)
         pieces: list[str] = []
         try:
-            for piece in self.provider.stream_reply(message, history, relevant_memories):
+            provider_message = self._message_with_live_research(message)
+            for piece in self.provider.stream_reply(provider_message, history, relevant_memories):
                 pieces.append(piece)
                 yield {"type": "delta", "text": piece}
         except Exception:
