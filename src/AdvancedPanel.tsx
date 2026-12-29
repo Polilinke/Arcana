@@ -75,7 +75,7 @@ export default function AdvancedPanel() {
     if(result)setMemoryResults(result.items||[]);
   }
   async function research() {
-    const result=await run("Research report generated.",()=>call("/productivity/research/report",post({query:researchQuery})));
+    const result=await run("Live research report generated.",()=>call("/research/search",post({query:researchQuery})));
     if(result)setReport(result);
   }
   async function extractPage() {
@@ -203,10 +203,10 @@ export default function AdvancedPanel() {
 
       <article className="settings-card advanced-card">
         <h2><FileSearch size={18}/> Web research</h2>
-        <p className="muted small">Arcana searches the web, extracts readable page content and creates a report with inline numbered source references.</p>
+        <p className="muted small">Arcana searches multiple live public sources, extracts readable pages and builds a cited synthesis. Chat also searches automatically when a question needs current information.</p>
         <input value={researchQuery} onChange={e=>setResearchQuery(e.target.value)} placeholder="Research question…"/>
         <button className="primary-button" disabled={busy||!researchQuery.trim()} onClick={()=>void research()}>Create cited research report</button>
-        {report&&<div className="advanced-result"><strong>Research report</strong><p className="pre-wrap">{report.report}</p>{(report.sources||[]).map((x:any)=><a key={x.number} href={x.url} target="_blank" rel="noreferrer">[{x.number}] {x.title||x.url}</a>)}</div>}
+        {report&&<div className="advanced-result"><strong>Research report</strong><small>{report.count||0} sources · {report.searched_at?new Date(report.searched_at).toLocaleString():"Search complete"}</small><p className="pre-wrap">{report.report||report.warning||"No report was returned."}</p>{report.warning&&<small>{report.warning}</small>}{(report.sources||[]).map((x:any)=><div key={x.number}><a href={x.url} target="_blank" rel="noreferrer">[{x.number}] {x.title||x.url}</a>{x.published_at&&<small>Published: {x.published_at}</small>}{x.snippet&&<small>{x.snippet}</small>}</div>)}</div>}
         <details><summary>Extract one webpage</summary><input value={pageUrl} onChange={e=>setPageUrl(e.target.value)} placeholder="https://example.com/article"/><button className="secondary-button" disabled={busy||!pageUrl.trim()} onClick={()=>void extractPage()}>Extract page</button>{page&&<div className="advanced-result"><strong>{page.title}</strong><p>{page.text?.slice(0,2500)}</p></div>}</details>
       </article>
 

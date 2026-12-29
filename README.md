@@ -64,6 +64,7 @@ The local service binds only to `127.0.0.1:8765` and exposes:
 - `PATCH /conversations/{id}`, `DELETE /conversations/{id}` — rename or delete a chat
 - `GET /messages` — compatibility endpoint for recent messages
 - `POST /chat` — send a message to a selected conversation
+- `POST /research/search` — search public web sources, extract bounded page text and generate a cited research brief
 - `POST /listen` — transcribe one phrase locally with Vosk
 - `POST /voice/session/start`, `POST /voice/session/stop` — start/stop the opt-in local wake-word listener
 - `GET /voice/session/status`, `GET /voice/session/events` — voice session state and recognised phrase events
@@ -91,6 +92,10 @@ The older Qt desktop app has been removed. The Tauri app replaces it.
 Typed chat sends the message, bounded recent conversation history, and relevant saved memories to the configured AI provider (Gemini by default, or Groq when selected by the fallback router). If both keys are configured, Groq is contacted only when Gemini fails before producing streamed text. The local database remains on this device. **LISTEN** captures audio only after it is requested; Vosk performs transcription locally and only the recognized text is sent to the configured AI provider when you submit it. The service binds to the loopback interface and is started and stopped with the Tauri application.
 
 The Tauri interface loads its fonts from the app itself and makes no font requests to external sites.
+
+## Live web research
+
+Arcana automatically searches the public web for clearly time-sensitive questions and explicit requests to browse online. The existing Modules → Research workspace also supports manual multi-source research, bounded article extraction and AI-generated cited briefs. Search uses DuckDuckGo's public HTML results and requires no search API key. See [docs/RESEARCH.md](docs/RESEARCH.md) for behaviour, privacy and limitations.
 
 ## Phase 1 Brain
 

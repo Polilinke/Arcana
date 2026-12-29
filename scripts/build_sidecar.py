@@ -60,6 +60,7 @@ def main() -> int:
         "--hidden-import", "speech_recognition",
         "--hidden-import", "vosk",
         "--hidden-import", "pyaudio",
+        "--hidden-import", "research.web",
         str(ROOT / "arcana_service.py"),
     ]
     # Optional packages are collected only when the builder explicitly installed
