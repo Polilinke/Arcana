@@ -23,6 +23,7 @@ Do not mark a feature complete solely because its UI exists. Use the verificatio
 | Browser foundations | [x] First milestone merged; Windows validation remains | [PR #13](https://github.com/Polilinke/Arcana/pull/13) |
 | Browser session and tab management | [~] Session restore, pinned tabs, duplicate tabs and tab search in progress | [PR #15](https://github.com/Polilinke/Arcana/pull/15) |\n| Memory, companion, modules and polish | [~] Project workspaces, module launcher and companion controls in progress | [PR #16](https://github.com/Polilinke/Arcana/pull/16) |
 | Official service integrations | [x] 19-service foundation merged; real-account checks and planner write actions remain | [PR #12](https://github.com/Polilinke/Arcana/pull/12) |
+| Live web research | [~] Automatic current-question search and multi-source Research workspace in progress | [research branch](https://github.com/Polilinke/Arcana/tree/feature/live-web-research) |
 | Standalone companion | [x] Core companion merged; persistence and hardware/voice validation remain | [PR #8](https://github.com/Polilinke/Arcana/pull/8) |
 | Autonomous planning baseline | [x] Planning, registered tools and task controls merged; durability work continues | [PR #7](https://github.com/Polilinke/Arcana/pull/7) |
 
@@ -284,6 +285,14 @@ Arcana maintains its own curated integrations. The product direction is **not** 
 - [x] Local study-session tracking and 30-day learning/activity insights.
 - [x] Optional provider-assisted summaries with cloud document processing off by default and separately controlled.
 
+### In progress — live web research
+- [~] Keyless DuckDuckGo public-web search adapter with bounded result and page extraction.
+- [~] Automatically detect clearly time-sensitive questions and explicit web-search requests in normal chat.
+- [~] Ground Gemini/Groq answers in untrusted source evidence and require numbered inline citations.
+- [~] Extend the Modules → Research workspace with multi-source search, page extraction and AI-generated cited synthesis.
+- [~] Source links, search timestamps and explicit no-results/search-failure fallback.
+- [!] Validate DuckDuckGo access, source extraction and citation quality across real Windows networks; search engines may block automated requests or return incomplete results.
+
 ### Planned
 - [ ] Unified memory search, edit, tagging, grouping and deletion controls.
 - [ ] Memory provenance: show why a memory exists and which source supports it.
@@ -298,7 +307,7 @@ Arcana maintains its own curated integrations. The product direction is **not** 
 - [ ] Automatic project briefs and handover summaries.
 - [ ] Context-aware recommendations with explainable reasons and user correction controls.
 - [ ] Voice-driven research and follow-up tasks over the local library.
-- [ ] Stronger JavaScript-rendered page extraction and multi-source research.
+- [ ] Stronger JavaScript-rendered page extraction, publication-date extraction and multi-source contradiction detection.
 
 ### Optional dependency and performance notes
 - [!] Semantic embeddings require the optional SentenceTransformers model to be installed/cached; the lightweight build can use lexical fallback. Do not download large models silently.
