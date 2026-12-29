@@ -207,15 +207,22 @@ class ResearchClient:
             for _ in range(4):
                 if not _safe_public_url(current):
                     return {"text": "", "published_at": ""}
-                response = client.get(current)
-                if response.is_redirect:
-                    current = urljoin(current, response.headers.get("location", ""))
-                    continue
-                response.raise_for_status()
-                if "text/html" not in response.headers.get("content-type", "").casefold():
-                    return {"text": "", "published_at": ""}
+                with client.stream("GET", current) as response:
+                    if response.is_redirect:
+                        current = urljoin(current, response.headers.get("location", ""))
+                        continue
+                    response.raise_for_status()
+                    if "text/html" not in response.headers.get("content-type", "").casefold():
+                        return {"text": "", "published_at": ""}
+                    raw = bytearray()
+                    for chunk in response.iter_bytes():
+                        raw.extend(chunk)
+                        if len(raw) >= 250_000:
+                            break
+                    encoding = response.encoding or "utf-8"
+                    page_source = bytes(raw[:250_000]).decode(encoding, errors="replace")
                 parser = _PageParser()
-                parser.feed(response.text[:250_000])
+                parser.feed(page_source)
                 parser.close()
                 body = re.sub(r"\n{3,}", "\n\n", " ".join(parser.text))
                 return {"text": body[:MAX_PAGE_CHARS], "published_at": parser.published_at}
