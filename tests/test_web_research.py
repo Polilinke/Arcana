@@ -8,6 +8,7 @@ from research.web import ResearchClient, SearchResult, _SearchParser
 def test_current_information_detection_is_selective():
     assert ResearchClient.is_current_info_request("What is the latest diplomatic news?")
     assert ResearchClient.is_current_info_request("Search the web for recent policy updates")
+    assert ResearchClient.is_current_info_request("Search online for the latest announcements")
     assert ResearchClient.is_current_info_request("What happened today?")
     assert not ResearchClient.is_current_info_request("Explain how photosynthesis works")
     assert not ResearchClient.is_current_info_request("What is the Pythagorean theorem?")
